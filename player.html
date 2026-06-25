@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Keyframe.it — Runtime Player</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font: 14px/1.4 system-ui, sans-serif;
+        background: #0e1218;
+        color: #d7dde6;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+        padding: 18px;
+      }
+      h1 { font-size: 16px; margin: 4px 0; font-weight: 600; }
+      .sub { color: #8b96a5; font-size: 12px; margin: 0; }
+      canvas {
+        background: repeating-conic-gradient(#1a1f28 0% 25%, #161b22 0% 50%) 50% / 22px 22px;
+        border: 1px solid #2a3340;
+        border-radius: 10px;
+        max-width: 100%;
+      }
+      .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; max-width: 560px; }
+      button, label.file, select {
+        background: #1c2531;
+        color: #d7dde6;
+        border: 1px solid #2a3340;
+        border-radius: 6px;
+        padding: 6px 12px;
+        font: inherit;
+        cursor: pointer;
+      }
+      button.on { background: #4f93f7; color: #08111f; border-color: #4f93f7; }
+      button:hover:not(.on) { background: #243042; }
+      .row { display: flex; gap: 8px; align-items: center; }
+      input[type='range'] { width: 120px; }
+      .log {
+        width: min(560px, 100%);
+        height: 88px;
+        overflow: auto;
+        background: #11161d;
+        border: 1px solid #2a3340;
+        border-radius: 8px;
+        padding: 8px 10px;
+        font-family: ui-monospace, monospace;
+        font-size: 12px;
+        color: #9fe6b3;
+      }
+      .muted { color: #8b96a5; }
+      input[type='file'] { display: none; }
+    </style>
+  </head>
+  <body>
+    <h1>◆ Keyframe.it — Runtime Player</h1>
+    <p class="sub">A standalone embed using <code>createPlayer</code>. Events drive sound; load your own saved <code>.json</code>.</p>
+
+    <canvas id="stage" width="480" height="480"></canvas>
+
+    <div class="controls" id="clips"></div>
+    <div class="controls">
+      <button id="playpause" class="on">⏸ Pause</button>
+      <button id="loop" class="on">🔁 Loop</button>
+      <label class="row">speed <input id="speed" type="range" min="0.1" max="2" step="0.1" value="1" /> <span id="speedval">1.0×</span></label>
+      <label class="file">📂 Load .json<input id="file" type="file" accept="application/json,.json" /></label>
+    </div>
+
+    <div class="log" id="log"><span class="muted">Event log — footsteps play a click via WebAudio.</span></div>
+
+    <script type="module">
+      import { createPlayer } from './src/runtime.ts'
+      import { buildIdleTemplateDoc } from './src/example.ts'
+
+      const canvas = document.getElementById('stage')
+      const clipsEl = document.getElementById('clips')
+      const logEl = document.getElementById('log')
+      const playBtn = document.getElementById('playpause')
+      const loopBtn = document.getElementById('loop')
+      const speed = document.getElementById('speed')
+      const speedVal = document.getElementById('speedval')
+
+      // tiny WebAudio blip so events are audible without any asset files
+      let audio
+      function blip(freq, dur = 0.06) {
+        audio = audio || new (window.AudioContext || window.webkitAudioContext)()
+        const o = audio.createOscillator()
+        const g = audio.createGain()
+        o.frequency.value = freq
+        o.type = 'triangle'
+        g.gain.setValueAtTime(0.18, audio.currentTime)
+        g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + dur)
+        o.connect(g).connect(audio.destination)
+        o.start()
+        o.stop(audio.currentTime + dur)
+      }
+
+      function log(msg) {
+        const line = document.createElement('div')
+        line.textContent = `${performance.now().toFixed(0).padStart(6)}ms  ${msg}`
+        logEl.prepend(line)
+        while (logEl.childNodes.length > 40) logEl.lastChild.remove()
+      }
+
+      let player = null
+      let loop = true
+      let playing = true
+
+      async function load(doc) {
+        if (player) player.destroy()
+        player = await createPlayer(canvas, doc, {
+          autoplay: true,
+          loop,
+          speed: +speed.value,
+          fit: 'contain',
+          onEvent: (name) => {
+            log(`⚑ event: ${name}`)
+            blip(name === 'footstepL' ? 440 : name === 'footstepR' ? 330 : 660)
+          },
+        })
+        playing = true
+        playBtn.textContent = '⏸ Pause'
+        playBtn.classList.add('on')
+        // build a button per clip
+        clipsEl.innerHTML = ''
+        for (const a of doc.animations) {
+          const b = document.createElement('button')
+          b.textContent = a.name
+          b.onclick = () => {
+            player.setAnimation(a.name)
+            player.play()
+            playing = true
+            playBtn.textContent = '⏸ Pause'
+            playBtn.classList.add('on')
+            ;[...clipsEl.children].forEach((c) => c.classList.toggle('on', c === b))
+            log(`▶ clip: ${a.name}`)
+          }
+          clipsEl.appendChild(b)
+        }
+        clipsEl.firstChild?.classList.add('on')
+      }
+
+      playBtn.onclick = () => {
+        playing = !playing
+        if (playing) player.play()
+        else player.pause()
+        playBtn.textContent = playing ? '⏸ Pause' : '▶ Play'
+        playBtn.classList.toggle('on', playing)
+      }
+      loopBtn.onclick = () => {
+        loop = !loop
+        player.setLoop(loop)
+        loopBtn.classList.toggle('on', loop)
+      }
+      speed.oninput = () => {
+        speedVal.textContent = (+speed.value).toFixed(1) + '×'
+        player?.setSpeed(+speed.value)
+      }
+      document.getElementById('file').onchange = async (e) => {
+        const f = e.target.files?.[0]
+        if (!f) return
+        try {
+          await load(JSON.parse(await f.text()))
+          log(`📂 loaded ${f.name}`)
+        } catch (err) {
+          log('⚠ could not load: ' + err.message)
+        }
+      }
+
+      // start with the built-in template (idle / walk / wave — the walk fires footstep events)
+      load(buildIdleTemplateDoc())
+    </script>
+  </body>
+</html>

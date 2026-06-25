@@ -1,0 +1,1421 @@
+import { useEffect, useRef, useState } from 'react'
+import { useStore } from '../store'
+import { ColorPicker } from './ColorPicker'
+
+type Tool = 'move' | 'brush' | 'eraser' | 'magic' | 'wand' | 'fill' | 'clone' | 'lasso' | 'eyedropper' | 'pan'
+const NAV = 150
+const TOOL_LABELS: Record<Tool, string> = {
+  move: '✥ Move layer',
+  brush: '🖌 Brush',
+  eraser: '🧽 Eraser',
+  fill: '🪣 Fill',
+  magic: '✨ Magic erase',
+  wand: '🪄 Magic wand (select)',
+  clone: '🅒 Clone stamp',
+  lasso: '🪢 Lasso select',
+  eyedropper: '💧 Eyedropper',
+  pan: '🖐 Pan',
+}
+type Pt2 = { x: number; y: number }
+const MAX_W = 760
+const MAX_H = 600
+
+type Pt = { x: number; y: number }
+type Layer = { id: string; name: string; visible: boolean; opacity: number; mode: GlobalCompositeOperation }
+
+const BLEND_MODES: [GlobalCompositeOperation, string][] = [
+  ['source-over', 'Normal'],
+  ['multiply', 'Multiply'],
+  ['screen', 'Screen'],
+  ['overlay', 'Overlay'],
+  ['darken', 'Darken'],
+  ['lighten', 'Lighten'],
+  ['color-dodge', 'Dodge'],
+  ['color-burn', 'Burn'],
+  ['hard-light', 'Hard light'],
+  ['soft-light', 'Soft light'],
+  ['difference', 'Difference'],
+  ['hue', 'Hue'],
+  ['saturation', 'Saturation'],
+  ['color', 'Color'],
+  ['luminosity', 'Luminosity'],
+  ['lighter', 'Add'],
+]
+type Snap = {
+  dims: { w: number; h: number }
+  activeId: string
+  layers: { meta: Layer; data: ImageData }[]
+}
+
+const newId = () => 'L' + Math.random().toString(36).slice(2, 8)
+const makeCanvas = (w: number, h: number) => {
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  return c
+}
+const hexToRgba = (hex: string, a: number) => {
+  const r = parseInt(hex.slice(1, 3), 16)
+  const g = parseInt(hex.slice(3, 5), 16)
+  const b = parseInt(hex.slice(5, 7), 16)
+  return `rgba(${r},${g},${b},${a})`
+}
+
+/** A layered part editor: soft brush, eraser, magic-erase, fill, clone stamp, lasso select,
+ * outline/shadow effects, canvas expand, flip & colour adjust — flatten to one image,
+ * or pull any layer out as its own movable/recolourable asset. */
+export function ImageEditor() {
+  const session = useStore((s) => s.editorSession)
+  const editorView = useStore((s) => s.editorView)
+  const setEditorView = useStore((s) => s.setEditorView)
+  const close = useStore((s) => s.closeImageEditor)
+  const updateImageAsset = useStore((s) => s.updateImageAsset)
+  const addImage = useStore((s) => s.addImage)
+
+  const dispRef = useRef<HTMLCanvasElement>(null)
+  const overlayRef = useRef<HTMLCanvasElement>(null)
+  const cursorRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const stageWrapRef = useRef<HTMLDivElement>(null)
+  const navRef = useRef<HTMLCanvasElement>(null)
+  const panStart = useRef<{ px: number; py: number; x: number; y: number } | null>(null)
+  const navDragging = useRef(false)
+  // layer canvases, keyed by layer id (metadata lives in `layers` state)
+  const canvases = useRef<Map<string, HTMLCanvasElement>>(new Map())
+  const undoStack = useRef<Snap[]>([])
+  const drawing = useRef(false)
+  const lastPt = useRef<Pt | null>(null)
+  const cloneSrc = useRef<Pt | null>(null)
+  const cloneOffset = useRef<Pt | null>(null)
+  const strokeSnap = useRef<HTMLCanvasElement | null>(null)
+  const selMask = useRef<HTMLCanvasElement | null>(null) // raster selection mask (white=selected), null=whole image
+  const scratchRef = useRef<HTMLCanvasElement | null>(null) // reused buffer for masked paint ops
+  const lassoPts = useRef<Pt[]>([])
+  const moveRef = useRef<{ x: number; y: number; src: HTMLCanvasElement } | null>(null) // move-tool drag
+  // free-transform of the active layer
+  const tfSrc = useRef<HTMLCanvasElement | null>(null)
+  const tfBox = useRef<{ x: number; y: number; w: number; h: number }>({ x: 0, y: 0, w: 1, h: 1 })
+  const tf = useRef<{ s: number; rot: number; tx: number; ty: number }>({ s: 1, rot: 0, tx: 0, ty: 0 })
+  const tfDrag = useRef<{ mode: 'move' | 'scale' | 'rotate'; sx: number; sy: number; s0: number; rot0: number; d0: number; a0: number } | null>(null)
+  const transformingRef = useRef(false)
+  const tfActions = useRef<{ enter: () => void; apply: () => void; cancel: () => void }>({ enter: () => {}, apply: () => {}, cancel: () => {} })
+
+  const [tool, setTool] = useState<Tool>('eraser')
+  const [size, setSize] = useState(18)
+  const [hardness, setHardness] = useState(85)
+  const [color, setColor] = useState('#ffffff') // foreground colour
+  const [bgColor, setBgColor] = useState('#000000') // background colour
+  const [tol, setTol] = useState(40)
+  const [fxSize, setFxSize] = useState(4)
+  const [margin, setMargin] = useState(24)
+  const [bri, setBri] = useState(0) // signed: 0 = no change, ±100 → CSS (100±100)%
+  const [con, setCon] = useState(0)
+  const [sat, setSat] = useState(0)
+  const [dims, setDims] = useState({ w: 1, h: 1 })
+  const [stageBox, setStageBox] = useState({ w: 0, h: 0 })
+  const [zoom, setZoom] = useState(1)
+  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [spacePan, setSpacePan] = useState(false) // hold Space → temporary pan
+  const [navOpen, setNavOpen] = useState(false) // collapsible navigator
+  const [transforming, setTransforming] = useState(false) // free-transform mode (active layer)
+  const [picker, setPicker] = useState<{ which: 'fg' | 'bg'; x: number; y: number } | null>(null)
+  const [layers, setLayers] = useState<Layer[]>([])
+  const [activeId, setActiveId] = useState('')
+  const [canUndo, setCanUndo] = useState(false)
+  const [hasSel, setHasSel] = useState(false)
+  const [hasCloneSrc, setHasCloneSrc] = useState(false)
+  const [flash, setFlash] = useState('')
+
+  // load the session src as the base layer
+  useEffect(() => {
+    if (!session) return
+    const img = new Image()
+    img.onload = () => {
+      const w = img.naturalWidth
+      const h = img.naturalHeight
+      const base = makeCanvas(w, h)
+      base.getContext('2d')!.drawImage(img, 0, 0)
+      const id = newId()
+      canvases.current = new Map([[id, base]])
+      undoStack.current = []
+      selMask.current = null
+      cloneSrc.current = null
+      setLayers([{ id, name: 'Base', visible: true, opacity: 1, mode: 'source-over' }])
+      setActiveId(id)
+      setCanUndo(false)
+      setHasSel(false)
+      setHasCloneSrc(false)
+      setFlash('')
+      setDims({ w, h })
+      setZoom(1)
+      setPan({ x: 0, y: 0 })
+      setBri(0)
+      setCon(0)
+      setSat(0)
+    }
+    img.src = session.src
+  }, [session?.src])
+
+  // fit the image into the available stage area (measured); falls back before first measure
+  const padW = Math.max(40, stageBox.w - 24)
+  const padH = Math.max(40, stageBox.h - 24)
+  const scale = stageBox.w > 0 ? Math.min(padW / dims.w, padH / dims.h) : Math.min(MAX_W / dims.w, MAX_H / dims.h, 1)
+  const effScale = scale * zoom // on-screen px per native px
+  const Vw = stageBox.w > 0 ? stageBox.w : MAX_W // full canvas viewport (centre column)
+  const Vh = stageBox.h > 0 ? stageBox.h : MAX_H
+  const cw = dims.w * effScale // document size on screen
+  const ch = dims.h * effScale
+  const filter = `brightness(${100 + bri}%) contrast(${100 + con}%) saturate(${100 + sat}%)`
+  const drawTool: Tool = spacePan ? 'pan' : tool // Space temporarily forces the pan tool
+  const showBrushCursor = !transforming && (drawTool === 'brush' || drawTool === 'eraser' || drawTool === 'clone')
+  // navigator thumbnail size (longest side = NAV)
+  const navW = dims.w >= dims.h ? NAV : Math.round(NAV * (dims.w / dims.h))
+  const navH = dims.w >= dims.h ? Math.round(NAV * (dims.h / dims.w)) : NAV
+
+  // free-transform: apply the active transform around the box centre to a context
+  const tfCenter = () => ({ x: tfBox.current.x + tfBox.current.w / 2, y: tfBox.current.y + tfBox.current.h / 2 })
+  const applyTf = (ctx: CanvasRenderingContext2D) => {
+    const c = tfCenter()
+    ctx.translate(c.x + tf.current.tx, c.y + tf.current.ty)
+    ctx.rotate(tf.current.rot)
+    ctx.scale(tf.current.s, tf.current.s)
+    ctx.translate(-c.x, -c.y)
+  }
+  // map a source point through the active transform (for handle positions / hit-testing)
+  const tfMap = (px: number, py: number): Pt2 => {
+    const c = tfCenter()
+    let x = (px - c.x) * tf.current.s
+    let y = (py - c.y) * tf.current.s
+    const cos = Math.cos(tf.current.rot)
+    const sin = Math.sin(tf.current.rot)
+    return { x: x * cos - y * sin + c.x + tf.current.tx, y: x * sin + y * cos + c.y + tf.current.ty }
+  }
+
+  // keep the pan within bounds for a given zoom
+  const clampPan = (p: Pt, z = zoom): Pt => {
+    const w = dims.w * scale * z
+    const h = dims.h * scale * z
+    // centre the document when it's smaller than the viewport, else keep it covering
+    const ax = w <= Vw ? (Vw - w) / 2 : Math.min(0, Math.max(Vw - w, p.x))
+    const ay = h <= Vh ? (Vh - h) / 2 : Math.min(0, Math.max(Vh - h, p.y))
+    return { x: ax, y: ay }
+  }
+
+  // draw the navigator thumbnail + the current viewport rectangle
+  const updateNav = () => {
+    const nav = navRef.current
+    const disp = dispRef.current
+    if (!nav || !disp) return
+    if (nav.width !== navW) nav.width = navW
+    if (nav.height !== navH) nav.height = navH
+    const n = nav.getContext('2d')!
+    n.clearRect(0, 0, navW, navH)
+    n.drawImage(disp, 0, 0, navW, navH)
+    // rectangle = portion of the document currently visible in the viewport
+    const vx0 = Math.max(0, -pan.x)
+    const vx1 = Math.min(cw, Vw - pan.x)
+    const vy0 = Math.max(0, -pan.y)
+    const vy1 = Math.min(ch, Vh - pan.y)
+    n.strokeStyle = '#5cf'
+    n.lineWidth = 1.5
+    n.strokeRect((vx0 / cw) * navW + 0.5, (vy0 / ch) * navH + 0.5, ((vx1 - vx0) / cw) * navW - 1, ((vy1 - vy0) / ch) * navH - 1)
+  }
+
+  // composite all visible layers onto the display canvas (active layer gets the live adjust filter)
+  const recomposite = () => {
+    const disp = dispRef.current
+    if (!disp) return
+    if (disp.width !== dims.w) disp.width = dims.w
+    if (disp.height !== dims.h) disp.height = dims.h
+    const ctx = disp.getContext('2d')!
+    ctx.clearRect(0, 0, disp.width, disp.height)
+    for (const L of layers) {
+      if (!L.visible) continue
+      const cv = canvases.current.get(L.id)
+      if (!cv) continue
+      ctx.globalAlpha = L.opacity
+      ctx.globalCompositeOperation = L.mode
+      ctx.filter = L.id === activeId ? filter : 'none'
+      if (L.id === activeId && transforming && tfSrc.current) {
+        ctx.save()
+        applyTf(ctx)
+        ctx.drawImage(tfSrc.current, 0, 0)
+        ctx.restore()
+      } else {
+        ctx.drawImage(cv, 0, 0)
+      }
+    }
+    ctx.globalAlpha = 1
+    ctx.globalCompositeOperation = 'source-over'
+    ctx.filter = 'none'
+    updateNav()
+  }
+  useEffect(recomposite, [layers, activeId, dims, bri, con, sat, transforming])
+  // redraw the navigator rectangle when the view (zoom/pan) changes or it's expanded
+  useEffect(updateNav, [zoom, pan, dims, navOpen])
+  // keep pan in-bounds / re-centred when zoom, document, or viewport size changes
+  useEffect(() => setPan((p) => clampPan(p)), [zoom, dims, stageBox])
+  // measure the stage area so the canvas fills the available full-screen space
+  useEffect(() => {
+    const el = stageWrapRef.current
+    if (!el) return
+    const measure = () => {
+      const r = el.getBoundingClientRect()
+      if (r.width > 0 && r.height > 0) setStageBox({ w: r.width, h: r.height })
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    window.addEventListener('resize', measure)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [session?.src, editorView])
+
+  // keyboard shortcuts — only while the editor is the active full-screen view
+  useEffect(() => {
+    if (!session || !editorView) return
+    const isField = (t: EventTarget | null) => {
+      const n = (t as HTMLElement)?.tagName
+      return n === 'INPUT' || n === 'TEXTAREA' || n === 'SELECT'
+    }
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey
+      if (mod && (e.key === '=' || e.key === '+')) { e.preventDefault(); zoomCentered(zoom * 1.3); return }
+      if (mod && e.key === '-') { e.preventDefault(); zoomCentered(zoom / 1.3); return }
+      if (mod && e.key === '0') { e.preventDefault(); fitView(); return }
+      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return }
+      if (mod) return // leave other Ctrl/Cmd combos alone
+      if (isField(e.target)) return
+      if (transformingRef.current) {
+        if (e.key === 'Enter') { e.preventDefault(); tfActions.current.apply(); return }
+        if (e.key === 'Escape') { e.preventDefault(); tfActions.current.cancel(); return }
+      }
+      if (e.code === 'Space') { e.preventDefault(); setSpacePan(true); return }
+      if (e.key === 't' || e.key === 'T') { if (transformingRef.current) tfActions.current.apply(); else tfActions.current.enter(); return }
+      if (e.key === 'Escape') { e.preventDefault(); if (selMask.current) clearSel(); else setEditorView(false); return }
+      if (e.key === '[') { setSize((s) => Math.max(1, s - Math.max(1, Math.round(s * 0.18)))); return }
+      if (e.key === ']') { setSize((s) => Math.min(200, s + Math.max(1, Math.round(s * 0.18)))); return }
+      if (e.key === '+' || e.key === '=') { zoomCentered(zoom * 1.3); return }
+      if (e.key === '-' || e.key === '_') { zoomCentered(zoom / 1.3); return }
+      if (e.key === 'x' || e.key === 'X') { const c = color; setColor(bgColor); setBgColor(c); return } // swap fg/bg
+      if (e.key === 'd' || e.key === 'D') { setColor('#000000'); setBgColor('#ffffff'); return } // default colours
+      const map: Record<string, Tool> = { v: 'move', b: 'brush', e: 'eraser', g: 'fill', w: 'wand', k: 'magic', s: 'clone', l: 'lasso', i: 'eyedropper', h: 'pan' }
+      const t = map[e.key.toLowerCase()]
+      if (t) setTool(t)
+    }
+    const onKeyUp = (e: KeyboardEvent) => { if (e.code === 'Space') setSpacePan(false) }
+    const onBlur = () => setSpacePan(false)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onBlur)
+    }
+  }, [session, editorView, zoom, pan, color, bgColor])
+
+  if (!session) return null
+
+  const active = () => canvases.current.get(activeId)!
+  const actx = () => active().getContext('2d', { willReadFrequently: true })!
+
+  // ---- selection (raster mask) ----
+  const scratch = () => {
+    let sc = scratchRef.current
+    if (!sc || sc.width !== dims.w || sc.height !== dims.h) {
+      sc = makeCanvas(dims.w, dims.h)
+      scratchRef.current = sc
+    }
+    return sc
+  }
+  // run a draw operation, limited to the selection mask if one exists
+  const composeMasked = (draw: (ctx: CanvasRenderingContext2D) => void, erase: boolean) => {
+    const layer = actx()
+    if (!selMask.current) {
+      layer.save()
+      if (erase) layer.globalCompositeOperation = 'destination-out'
+      draw(layer)
+      layer.restore()
+      return
+    }
+    const sc = scratch()
+    const sctx = sc.getContext('2d')!
+    sctx.save()
+    sctx.globalCompositeOperation = 'source-over'
+    sctx.clearRect(0, 0, dims.w, dims.h)
+    draw(sctx)
+    sctx.globalCompositeOperation = 'destination-in'
+    sctx.drawImage(selMask.current, 0, 0)
+    sctx.restore()
+    layer.save()
+    if (erase) layer.globalCompositeOperation = 'destination-out'
+    layer.drawImage(sc, 0, 0)
+    layer.restore()
+  }
+  const drawOverlay = () => {
+    const ov = overlayRef.current
+    if (!ov) return
+    const octx = ov.getContext('2d')!
+    octx.clearRect(0, 0, ov.width, ov.height)
+    // in-progress lasso polyline
+    if (lassoPts.current.length > 1) {
+      const pts = lassoPts.current
+      octx.beginPath()
+      octx.moveTo(pts[0].x, pts[0].y)
+      for (let i = 1; i < pts.length; i++) octx.lineTo(pts[i].x, pts[i].y)
+      octx.lineWidth = 1.5 / scale
+      octx.setLineDash([6 / scale, 4 / scale])
+      octx.strokeStyle = '#fff'
+      octx.stroke()
+      octx.strokeStyle = '#000'
+      octx.lineDashOffset = 5 / scale
+      octx.stroke()
+      octx.setLineDash([])
+      octx.lineDashOffset = 0
+    } else if (selMask.current) {
+      // tint the selected region
+      octx.save()
+      octx.drawImage(selMask.current, 0, 0)
+      octx.globalCompositeOperation = 'source-in'
+      octx.fillStyle = 'rgba(90, 200, 255, 0.3)'
+      octx.fillRect(0, 0, ov.width, ov.height)
+      octx.restore()
+    }
+    if (cloneSrc.current) {
+      const c = cloneSrc.current
+      octx.strokeStyle = '#5cf'
+      octx.lineWidth = 1.5 / scale
+      octx.beginPath()
+      octx.moveTo(c.x - 6 / scale, c.y)
+      octx.lineTo(c.x + 6 / scale, c.y)
+      octx.moveTo(c.x, c.y - 6 / scale)
+      octx.lineTo(c.x, c.y + 6 / scale)
+      octx.stroke()
+    }
+    if (transforming && tfSrc.current) {
+      const b = tfBox.current
+      const corners = [tfMap(b.x, b.y), tfMap(b.x + b.w, b.y), tfMap(b.x + b.w, b.y + b.h), tfMap(b.x, b.y + b.h)]
+      const rot = tfRotateHandle()
+      const top = tfMap(b.x + b.w / 2, b.y)
+      octx.lineWidth = 1.4 / scale
+      octx.strokeStyle = '#5cf'
+      octx.beginPath()
+      octx.moveTo(corners[0].x, corners[0].y)
+      for (let i = 1; i < 4; i++) octx.lineTo(corners[i].x, corners[i].y)
+      octx.closePath()
+      octx.stroke()
+      // rotate handle stem
+      octx.beginPath()
+      octx.moveTo(top.x, top.y)
+      octx.lineTo(rot.x, rot.y)
+      octx.stroke()
+      const hs = 5 / scale
+      octx.fillStyle = '#fff'
+      octx.strokeStyle = '#2b6cff'
+      for (const c of [...corners, rot]) {
+        octx.beginPath()
+        octx.rect(c.x - hs, c.y - hs, hs * 2, hs * 2)
+        octx.fill()
+        octx.stroke()
+      }
+    }
+  }
+  const tfRotateHandle = (): Pt2 => {
+    const b = tfBox.current
+    const top = tfMap(b.x + b.w / 2, b.y)
+    const c = tfMap(b.x + b.w / 2, b.y + b.h / 2)
+    const dx = top.x - c.x
+    const dy = top.y - c.y
+    const len = Math.hypot(dx, dy) || 1
+    const out = 28 / scale
+    return { x: top.x + (dx / len) * out, y: top.y + (dy / len) * out }
+  }
+
+  // ---- undo (full snapshot of every layer) ----
+  const snapshot = () => {
+    const snap: Snap = {
+      dims: { ...dims },
+      activeId,
+      layers: layers.map((L) => {
+        const cv = canvases.current.get(L.id)!
+        return { meta: { ...L }, data: cv.getContext('2d')!.getImageData(0, 0, cv.width, cv.height) }
+      }),
+    }
+    undoStack.current.push(snap)
+    if (undoStack.current.length > 12) undoStack.current.shift()
+    setCanUndo(true)
+  }
+  const undo = () => {
+    const snap = undoStack.current.pop()
+    if (!snap) return
+    const map = new Map<string, HTMLCanvasElement>()
+    for (const L of snap.layers) {
+      const cv = makeCanvas(L.data.width, L.data.height)
+      cv.getContext('2d')!.putImageData(L.data, 0, 0)
+      map.set(L.meta.id, cv)
+    }
+    canvases.current = map
+    setDims(snap.dims)
+    setLayers(snap.layers.map((L) => L.meta))
+    setActiveId(snap.activeId)
+    setCanUndo(undoStack.current.length > 0)
+  }
+
+  const flashMsg = (m: string) => {
+    setFlash(m)
+    window.setTimeout(() => setFlash(''), 2600)
+  }
+
+  // screen → native pixel coords (canvas rect already reflects zoom + pan)
+  const toPx = (e: React.PointerEvent): Pt => {
+    const r = dispRef.current!.getBoundingClientRect()
+    return { x: ((e.clientX - r.left) / r.width) * dims.w, y: ((e.clientY - r.top) / r.height) * dims.h }
+  }
+
+  // soft round dab (hardness → radial falloff), limited to the selection if any
+  const paintDab = (x: number, y: number) => {
+    const erase = drawTool === 'eraser'
+    const col = erase ? '#000000' : color
+    const r = size / 2
+    const h = hardness / 100
+    composeMasked((ctx) => {
+      ctx.beginPath()
+      ctx.arc(x, y, r, 0, Math.PI * 2)
+      if (h >= 0.99) {
+        ctx.fillStyle = col
+      } else {
+        const g = ctx.createRadialGradient(x, y, Math.max(0.01, r * h), x, y, r)
+        g.addColorStop(0, hexToRgba(col, 1))
+        g.addColorStop(1, hexToRgba(col, 0))
+        ctx.fillStyle = g
+      }
+      ctx.fill()
+    }, erase)
+    recomposite()
+  }
+
+  const cloneDab = (x: number, y: number) => {
+    const snap = strokeSnap.current!
+    const off = cloneOffset.current!
+    composeMasked((ctx) => {
+      ctx.save()
+      ctx.beginPath()
+      ctx.arc(x, y, size / 2, 0, Math.PI * 2)
+      ctx.clip()
+      ctx.drawImage(snap, off.x, off.y)
+      ctx.restore()
+    }, false)
+    recomposite()
+  }
+
+  const magicErase = (px: number, py: number) => {
+    const ctx = actx()
+    const w = dims.w
+    const h = dims.h
+    const id = ctx.getImageData(0, 0, w, h)
+    const d = id.data
+    const sx = Math.floor(px)
+    const sy = Math.floor(py)
+    if (sx < 0 || sy < 0 || sx >= w || sy >= h) return
+    const si = (sy * w + sx) * 4
+    const tr = d[si], tg = d[si + 1], tb = d[si + 2], ta = d[si + 3]
+    const tolSq = 3 * tol * tol
+    const stack = [sy * w + sx]
+    const seen = new Uint8Array(w * h)
+    while (stack.length) {
+      const p = stack.pop()!
+      if (seen[p]) continue
+      seen[p] = 1
+      const o = p * 4
+      const dr = d[o] - tr, dg = d[o + 1] - tg, db = d[o + 2] - tb, da = d[o + 3] - ta
+      if (dr * dr + dg * dg + db * db + da * da > tolSq) continue
+      d[o + 3] = 0
+      const x = p % w
+      const y = (p / w) | 0
+      if (x > 0) stack.push(p - 1)
+      if (x < w - 1) stack.push(p + 1)
+      if (y > 0) stack.push(p - w)
+      if (y < h - 1) stack.push(p + w)
+    }
+    ctx.putImageData(id, 0, 0)
+    recomposite()
+  }
+
+  const floodFill = (px: number, py: number) => {
+    const ctx = actx()
+    const w = dims.w
+    const h = dims.h
+    const id = ctx.getImageData(0, 0, w, h)
+    const d = id.data
+    const sx = Math.floor(px)
+    const sy = Math.floor(py)
+    if (sx < 0 || sy < 0 || sx >= w || sy >= h) return
+    const si = (sy * w + sx) * 4
+    const tr = d[si], tg = d[si + 1], tb = d[si + 2], ta = d[si + 3]
+    const fr = parseInt(color.slice(1, 3), 16)
+    const fg = parseInt(color.slice(3, 5), 16)
+    const fb = parseInt(color.slice(5, 7), 16)
+    const tolSq = 3 * tol * tol
+    const mask = selMask.current ? selMask.current.getContext('2d')!.getImageData(0, 0, w, h).data : null
+    const inSel = (i: number) => !mask || mask[i * 4 + 3] > 127
+    const stack = [sy * w + sx]
+    const seen = new Uint8Array(w * h)
+    while (stack.length) {
+      const p = stack.pop()!
+      if (seen[p]) continue
+      seen[p] = 1
+      const o = p * 4
+      const dr = d[o] - tr, dg = d[o + 1] - tg, db = d[o + 2] - tb, da = d[o + 3] - ta
+      if (dr * dr + dg * dg + db * db + da * da > tolSq) continue
+      if (!inSel(p)) continue
+      const x = p % w
+      const y = (p / w) | 0
+      d[o] = fr; d[o + 1] = fg; d[o + 2] = fb; d[o + 3] = 255
+      if (x > 0) stack.push(p - 1)
+      if (x < w - 1) stack.push(p + 1)
+      if (y > 0) stack.push(p - w)
+      if (y < h - 1) stack.push(p + w)
+    }
+    ctx.putImageData(id, 0, 0)
+    recomposite()
+  }
+
+  // magic wand: flood-select contiguous similar pixels from what's on screen → a mask
+  const magicWand = (px: number, py: number) => {
+    const src = dispRef.current!
+    const w = dims.w
+    const h = dims.h
+    const d = src.getContext('2d')!.getImageData(0, 0, w, h).data
+    const sx = Math.floor(px)
+    const sy = Math.floor(py)
+    if (sx < 0 || sy < 0 || sx >= w || sy >= h) return
+    const si = (sy * w + sx) * 4
+    const tr = d[si], tg = d[si + 1], tb = d[si + 2], ta = d[si + 3]
+    const tolSq = 3 * tol * tol
+    const stack = [sy * w + sx]
+    const sel = new Uint8Array(w * h)
+    while (stack.length) {
+      const p = stack.pop()!
+      if (sel[p]) continue
+      const o = p * 4
+      const dr = d[o] - tr, dg = d[o + 1] - tg, db = d[o + 2] - tb, da = d[o + 3] - ta
+      if (dr * dr + dg * dg + db * db + da * da > tolSq) continue
+      sel[p] = 1
+      const x = p % w
+      const y = (p / w) | 0
+      if (x > 0) stack.push(p - 1)
+      if (x < w - 1) stack.push(p + 1)
+      if (y > 0) stack.push(p - w)
+      if (y < h - 1) stack.push(p + w)
+    }
+    const mask = makeCanvas(w, h)
+    const mctx = mask.getContext('2d')!
+    const out = mctx.createImageData(w, h)
+    for (let p = 0; p < sel.length; p++)
+      if (sel[p]) {
+        const o = p * 4
+        out.data[o] = 255
+        out.data[o + 1] = 255
+        out.data[o + 2] = 255
+        out.data[o + 3] = 255
+      }
+    mctx.putImageData(out, 0, 0)
+    selMask.current = mask
+    setHasSel(true)
+    drawOverlay()
+  }
+
+  // eyedropper: sample the composite colour under the cursor → foreground colour
+  const eyedrop = (px: number, py: number) => {
+    const src = dispRef.current!
+    const sx = Math.floor(px)
+    const sy = Math.floor(py)
+    if (sx < 0 || sy < 0 || sx >= dims.w || sy >= dims.h) return
+    const d = src.getContext('2d')!.getImageData(sx, sy, 1, 1).data
+    if (d[3] === 0) return // ignore fully transparent
+    const hex = '#' + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join('')
+    setColor(hex)
+  }
+
+  // rasterise the lasso polygon into the selection mask
+  const commitLasso = () => {
+    if (lassoPts.current.length < 3) {
+      lassoPts.current = []
+      return
+    }
+    const mask = makeCanvas(dims.w, dims.h)
+    const mctx = mask.getContext('2d')!
+    mctx.fillStyle = '#fff'
+    mctx.beginPath()
+    mctx.moveTo(lassoPts.current[0].x, lassoPts.current[0].y)
+    for (let i = 1; i < lassoPts.current.length; i++) mctx.lineTo(lassoPts.current[i].x, lassoPts.current[i].y)
+    mctx.closePath()
+    mctx.fill()
+    selMask.current = mask
+    lassoPts.current = []
+    setHasSel(true)
+  }
+
+  // ---- free-transform of the active layer ----
+  const enterTransform = () => {
+    const src = makeCanvas(dims.w, dims.h)
+    src.getContext('2d')!.drawImage(active(), 0, 0)
+    tfSrc.current = src
+    const b = contentBounds()
+    tfBox.current = b.maxX < 0 ? { x: 0, y: 0, w: dims.w, h: dims.h } : { x: b.minX, y: b.minY, w: b.maxX - b.minX + 1, h: b.maxY - b.minY + 1 }
+    tf.current = { s: 1, rot: 0, tx: 0, ty: 0 }
+    setTransforming(true)
+  }
+  const applyTransform = () => {
+    if (tfSrc.current) {
+      snapshot()
+      const out = makeCanvas(dims.w, dims.h)
+      const o = out.getContext('2d')!
+      applyTf(o)
+      o.drawImage(tfSrc.current, 0, 0)
+      canvases.current.set(activeId, out)
+    }
+    tfSrc.current = null
+    setTransforming(false)
+    recomposite()
+  }
+  const cancelTransform = () => {
+    tfSrc.current = null
+    setTransforming(false)
+    recomposite()
+  }
+  const pointInQuad = (p: Pt2, q: Pt2[]) => {
+    let inside = false
+    for (let i = 0, j = 3; i < 4; j = i++) {
+      if ((q[i].y > p.y) !== (q[j].y > p.y) && p.x < ((q[j].x - q[i].x) * (p.y - q[i].y)) / (q[j].y - q[i].y) + q[i].x) inside = !inside
+    }
+    return inside
+  }
+  const tfHit = (p: Pt2): 'move' | 'scale' | 'rotate' | null => {
+    const b = tfBox.current
+    const hs = 10 / effScale
+    const corners = [tfMap(b.x, b.y), tfMap(b.x + b.w, b.y), tfMap(b.x + b.w, b.y + b.h), tfMap(b.x, b.y + b.h)]
+    const rot = tfRotateHandle()
+    if (Math.hypot(p.x - rot.x, p.y - rot.y) <= hs) return 'rotate'
+    for (const c of corners) if (Math.hypot(p.x - c.x, p.y - c.y) <= hs) return 'scale'
+    if (pointInQuad(p, corners)) return 'move'
+    return null
+  }
+  const tfCenterMapped = () => ({ x: tfCenter().x + tf.current.tx, y: tfCenter().y + tf.current.ty })
+
+  const onDown = (e: React.PointerEvent) => {
+    try { dispRef.current!.setPointerCapture(e.pointerId) } catch {}
+    if (transforming) {
+      const p = toPx(e)
+      const hit = tfHit(p)
+      if (!hit) return
+      const cm = tfCenterMapped()
+      drawing.current = true
+      tfDrag.current = {
+        mode: hit,
+        sx: p.x, sy: p.y,
+        s0: tf.current.s, rot0: tf.current.rot,
+        d0: Math.hypot(p.x - cm.x, p.y - cm.y) || 1,
+        a0: Math.atan2(p.y - cm.y, p.x - cm.x),
+      }
+      return
+    }
+    if (drawTool === 'pan') {
+      panStart.current = { px: e.clientX, py: e.clientY, x: pan.x, y: pan.y }
+      drawing.current = true
+      return
+    }
+    const p = toPx(e)
+    if (drawTool === 'move') {
+      snapshot()
+      const src = makeCanvas(dims.w, dims.h)
+      src.getContext('2d')!.drawImage(active(), 0, 0)
+      moveRef.current = { x: p.x, y: p.y, src }
+      drawing.current = true
+      return
+    }
+    if (drawTool === 'eyedropper') {
+      eyedrop(p.x, p.y)
+      return
+    }
+    if (drawTool === 'wand') {
+      magicWand(p.x, p.y)
+      return
+    }
+    if (drawTool === 'magic') {
+      snapshot()
+      magicErase(p.x, p.y)
+      return
+    }
+    if (drawTool === 'fill') {
+      snapshot()
+      floodFill(p.x, p.y)
+      return
+    }
+    if (drawTool === 'lasso') {
+      lassoPts.current = [p]
+      drawing.current = true
+      return
+    }
+    if (drawTool === 'clone') {
+      if (e.altKey || !cloneSrc.current) {
+        cloneSrc.current = { x: p.x, y: p.y }
+        setHasCloneSrc(true)
+        drawOverlay()
+        return
+      }
+      snapshot()
+      const snap = makeCanvas(dims.w, dims.h)
+      snap.getContext('2d')!.drawImage(active(), 0, 0)
+      strokeSnap.current = snap
+      cloneOffset.current = { x: p.x - cloneSrc.current.x, y: p.y - cloneSrc.current.y }
+      drawing.current = true
+      lastPt.current = p
+      cloneDab(p.x, p.y)
+      return
+    }
+    // brush / eraser
+    snapshot()
+    drawing.current = true
+    lastPt.current = p
+    paintDab(p.x, p.y)
+  }
+
+  const onMove = (e: React.PointerEvent) => {
+    if (transforming) {
+      if (!tfDrag.current || !drawing.current) return
+      const p = toPx(e)
+      const d = tfDrag.current
+      if (d.mode === 'move') {
+        tf.current.tx += p.x - d.sx
+        tf.current.ty += p.y - d.sy
+        d.sx = p.x
+        d.sy = p.y
+      } else if (d.mode === 'scale') {
+        const cm = tfCenterMapped()
+        tf.current.s = Math.max(0.04, d.s0 * ((Math.hypot(p.x - cm.x, p.y - cm.y) || 1) / d.d0))
+      } else {
+        const cm = tfCenterMapped()
+        tf.current.rot = d.rot0 + (Math.atan2(p.y - cm.y, p.x - cm.x) - d.a0)
+      }
+      recomposite()
+      drawOverlay()
+      return
+    }
+    if (drawTool === 'pan') {
+      if (panStart.current) {
+        const s = panStart.current
+        setPan(clampPan({ x: s.x + (e.clientX - s.px), y: s.y + (e.clientY - s.py) }))
+      }
+      return
+    }
+    const p = toPx(e)
+    if (drawTool === 'move') {
+      if (moveRef.current) {
+        const m = moveRef.current
+        const ctx = actx()
+        ctx.clearRect(0, 0, dims.w, dims.h)
+        ctx.drawImage(m.src, p.x - m.x, p.y - m.y)
+        recomposite()
+      }
+      return
+    }
+    if (cursorRef.current && showBrushCursor) {
+      const sr = stageRef.current!.getBoundingClientRect()
+      cursorRef.current.style.transform = `translate(${e.clientX - sr.left}px, ${e.clientY - sr.top}px)`
+    }
+    if (!drawing.current) return
+    if (drawTool === 'lasso') {
+      lassoPts.current.push(p)
+      drawOverlay()
+      return
+    }
+    const a = lastPt.current!
+    const dab = drawTool === 'clone' ? cloneDab : paintDab
+    const dist = Math.hypot(p.x - a.x, p.y - a.y)
+    const steps = Math.max(1, Math.floor(dist / Math.max(1, size / 4)))
+    for (let i = 1; i <= steps; i++) dab(a.x + ((p.x - a.x) * i) / steps, a.y + ((p.y - a.y) * i) / steps)
+    lastPt.current = p
+  }
+
+  const onUp = () => {
+    if (transforming) {
+      tfDrag.current = null
+      drawing.current = false
+      return
+    }
+    if (drawTool === 'move') {
+      moveRef.current = null
+      drawing.current = false
+      return
+    }
+    if (drawTool === 'pan') {
+      panStart.current = null
+      drawing.current = false
+      return
+    }
+    if (drawTool === 'lasso' && drawing.current) {
+      commitLasso()
+      drawOverlay()
+    }
+    drawing.current = false
+    lastPt.current = null
+  }
+
+  const clearSel = () => {
+    selMask.current = null
+    lassoPts.current = []
+    setHasSel(false)
+    drawOverlay()
+  }
+  const deleteSel = (inside: boolean) => {
+    if (!selMask.current) return
+    snapshot()
+    const ctx = actx()
+    ctx.save()
+    // inside → erase masked area; keep-only → keep masked area
+    ctx.globalCompositeOperation = inside ? 'destination-out' : 'destination-in'
+    ctx.drawImage(selMask.current, 0, 0)
+    ctx.restore()
+    clearSel()
+    recomposite()
+  }
+
+  // ---- whole-image transforms (all layers) ----
+  const eachLayer = (fn: (cv: HTMLCanvasElement) => HTMLCanvasElement) => {
+    const map = new Map<string, HTMLCanvasElement>()
+    for (const L of layers) map.set(L.id, fn(canvases.current.get(L.id)!))
+    canvases.current = map
+  }
+  const flip = (horizontal: boolean) => {
+    snapshot()
+    const w = dims.w
+    const h = dims.h
+    eachLayer((src) => {
+      const out = makeCanvas(w, h)
+      const o = out.getContext('2d')!
+      o.translate(horizontal ? w : 0, horizontal ? 0 : h)
+      o.scale(horizontal ? -1 : 1, horizontal ? 1 : -1)
+      o.drawImage(src, 0, 0)
+      return out
+    })
+    recomposite()
+    setLayers((ls) => [...ls])
+  }
+
+  // alpha bounds across all layers
+  const contentBounds = () => {
+    const w = dims.w
+    const h = dims.h
+    const comp = makeCanvas(w, h)
+    const cc = comp.getContext('2d')!
+    for (const L of layers) cc.drawImage(canvases.current.get(L.id)!, 0, 0)
+    const d = cc.getImageData(0, 0, w, h).data
+    let minX = w, minY = h, maxX = -1, maxY = -1
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++)
+        if (d[(y * w + x) * 4 + 3] > 8) {
+          if (x < minX) minX = x
+          if (x > maxX) maxX = x
+          if (y < minY) minY = y
+          if (y > maxY) maxY = y
+        }
+    return { minX, minY, maxX, maxY }
+  }
+  const trim = () => {
+    const { minX, minY, maxX, maxY } = contentBounds()
+    if (maxX < 0 || (minX === 0 && minY === 0 && maxX === dims.w - 1 && maxY === dims.h - 1)) return
+    snapshot()
+    const tw = maxX - minX + 1
+    const th = maxY - minY + 1
+    eachLayer((src) => {
+      const out = makeCanvas(tw, th)
+      out.getContext('2d')!.drawImage(src, minX, minY, tw, th, 0, 0, tw, th)
+      return out
+    })
+    selMask.current = null
+    setHasSel(false)
+    setDims({ w: tw, h: th })
+  }
+  const expand = () => {
+    const m = Math.max(0, Math.round(margin))
+    if (!m) return
+    snapshot()
+    const nw = dims.w + m * 2
+    const nh = dims.h + m * 2
+    eachLayer((src) => {
+      const out = makeCanvas(nw, nh)
+      out.getContext('2d')!.drawImage(src, m, m)
+      return out
+    })
+    selMask.current = null
+    setHasSel(false)
+    setDims({ w: nw, h: nh })
+  }
+
+  // ---- effects on the active layer ----
+  const effectOutline = () => {
+    snapshot()
+    const w = dims.w
+    const h = dims.h
+    const src = active()
+    // coloured silhouette of the layer
+    const sil = makeCanvas(w, h)
+    const sc = sil.getContext('2d')!
+    sc.drawImage(src, 0, 0)
+    sc.globalCompositeOperation = 'source-in'
+    sc.fillStyle = color
+    sc.fillRect(0, 0, w, h)
+    // stamp the silhouette around a ring, then the original on top
+    const out = makeCanvas(w, h)
+    const oc = out.getContext('2d')!
+    const N = 20
+    for (let i = 0; i < N; i++) {
+      const a = (Math.PI * 2 * i) / N
+      oc.drawImage(sil, Math.cos(a) * fxSize, Math.sin(a) * fxSize)
+    }
+    oc.drawImage(src, 0, 0)
+    const ctx = actx()
+    ctx.clearRect(0, 0, w, h)
+    ctx.drawImage(out, 0, 0)
+    recomposite()
+    flashMsg(`Outline added to “${layers.find((l) => l.id === activeId)?.name}”`)
+  }
+  const effectShadow = () => {
+    snapshot()
+    const w = dims.w
+    const h = dims.h
+    const src = active()
+    const out = makeCanvas(w, h)
+    const oc = out.getContext('2d')!
+    oc.shadowColor = 'rgba(0,0,0,0.55)'
+    oc.shadowBlur = fxSize * 1.6
+    oc.shadowOffsetX = fxSize * 0.7
+    oc.shadowOffsetY = fxSize * 0.7
+    oc.drawImage(src, 0, 0)
+    const ctx = actx()
+    ctx.clearRect(0, 0, w, h)
+    ctx.drawImage(out, 0, 0)
+    recomposite()
+    flashMsg('Drop shadow added')
+  }
+
+  // ---- layer operations ----
+  const addLayer = () => {
+    const id = newId()
+    canvases.current.set(id, makeCanvas(dims.w, dims.h))
+    setLayers((ls) => {
+      const i = ls.findIndex((l) => l.id === activeId)
+      const next = ls.slice()
+      next.splice(i + 1, 0, { id, name: `Layer ${ls.length}`, visible: true, opacity: 1, mode: 'source-over' })
+      return next
+    })
+    setActiveId(id)
+  }
+  const duplicateLayer = () => {
+    const id = newId()
+    const cp = makeCanvas(dims.w, dims.h)
+    cp.getContext('2d')!.drawImage(active(), 0, 0)
+    canvases.current.set(id, cp)
+    setLayers((ls) => {
+      const i = ls.findIndex((l) => l.id === activeId)
+      const next = ls.slice()
+      next.splice(i + 1, 0, { ...ls[i], id, name: ls[i].name + ' copy' })
+      return next
+    })
+    setActiveId(id)
+  }
+  const deleteLayer = () => {
+    if (layers.length <= 1) return
+    const i = layers.findIndex((l) => l.id === activeId)
+    canvases.current.delete(activeId)
+    const next = layers.filter((l) => l.id !== activeId)
+    setLayers(next)
+    setActiveId(next[Math.min(i, next.length - 1)].id)
+  }
+  const moveLayer = (dir: -1 | 1) => {
+    setLayers((ls) => {
+      const i = ls.findIndex((l) => l.id === activeId)
+      const j = i + dir
+      if (j < 0 || j >= ls.length) return ls
+      const next = ls.slice()
+      ;[next[i], next[j]] = [next[j], next[i]]
+      return next
+    })
+  }
+  const mergeDown = () => {
+    const i = layers.findIndex((l) => l.id === activeId)
+    if (i <= 0) return
+    const below = layers[i - 1]
+    const belowCtx = canvases.current.get(below.id)!.getContext('2d')!
+    belowCtx.globalAlpha = layers[i].opacity
+    belowCtx.drawImage(active(), 0, 0)
+    belowCtx.globalAlpha = 1
+    canvases.current.delete(activeId)
+    setLayers((ls) => ls.filter((l) => l.id !== activeId))
+    setActiveId(below.id)
+  }
+  const setActiveMode = (v: GlobalCompositeOperation) => {
+    setLayers((ls) => ls.map((l) => (l.id === activeId ? { ...l, mode: v } : l)))
+  }
+  const setActiveOpacity = (v: number) => {
+    setLayers((ls) => ls.map((l) => (l.id === activeId ? { ...l, opacity: v } : l)))
+  }
+  const toggleVisible = (id: string) => {
+    setLayers((ls) => ls.map((l) => (l.id === id ? { ...l, visible: !l.visible } : l)))
+  }
+  const renameLayer = (id: string, name: string) => {
+    setLayers((ls) => ls.map((l) => (l.id === id ? { ...l, name } : l)))
+  }
+
+  // bake the live colour adjust into the active layer
+  const bakeAdjust = () => {
+    if (bri === 0 && con === 0 && sat === 0) return
+    const w = dims.w
+    const h = dims.h
+    const tmp = makeCanvas(w, h)
+    tmp.getContext('2d')!.drawImage(active(), 0, 0)
+    const ctx = actx()
+    ctx.clearRect(0, 0, w, h)
+    ctx.filter = filter
+    ctx.drawImage(tmp, 0, 0)
+    ctx.filter = 'none'
+    setBri(0)
+    setCon(0)
+    setSat(0)
+  }
+
+  const flatten = () => {
+    bakeAdjust()
+    const out = makeCanvas(dims.w, dims.h)
+    const oc = out.getContext('2d')!
+    for (const L of layers) {
+      if (!L.visible) continue
+      oc.globalAlpha = L.opacity
+      oc.globalCompositeOperation = L.mode
+      oc.drawImage(canvases.current.get(L.id)!, 0, 0)
+    }
+    oc.globalAlpha = 1
+    oc.globalCompositeOperation = 'source-over'
+    return out
+  }
+
+  const saveLayerAsImage = () => {
+    bakeAdjust()
+    const w = dims.w
+    const h = dims.h
+    const src = active()
+    const d = src.getContext('2d')!.getImageData(0, 0, w, h).data
+    let minX = w, minY = h, maxX = -1, maxY = -1
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++)
+        if (d[(y * w + x) * 4 + 3] > 8) {
+          if (x < minX) minX = x
+          if (x > maxX) maxX = x
+          if (y < minY) minY = y
+          if (y > maxY) maxY = y
+        }
+    if (maxX < 0) {
+      flashMsg('That layer is empty.')
+      return
+    }
+    const tw = maxX - minX + 1
+    const th = maxY - minY + 1
+    const out = makeCanvas(tw, th)
+    out.getContext('2d')!.drawImage(src, minX, minY, tw, th, 0, 0, tw, th)
+    const name = layers.find((l) => l.id === activeId)?.name || 'layer'
+    addImage({ id: 'img-' + Math.random().toString(36).slice(2, 9), name, src: out.toDataURL('image/png'), width: tw, height: th })
+    flashMsg(`Saved “${name}” as a new image (${tw}×${th})`)
+  }
+
+  const saveAndClose = () => {
+    const out = flatten()
+    const url = out.toDataURL('image/png')
+    if (session.imageId) updateImageAsset(session.imageId, url, out.width, out.height)
+    else session.onApply?.(url, out.width, out.height)
+    close()
+  }
+
+  // zoom keeping a native point fixed under a given viewport position
+  const zoomAround = (z1: number, nx: number, ny: number, vx: number, vy: number) => {
+    const z = Math.min(16, Math.max(1, z1))
+    setZoom(z)
+    setPan(clampPan({ x: vx - nx * scale * z, y: vy - ny * scale * z }, z))
+  }
+  const onWheel = (e: React.WheelEvent) => {
+    e.preventDefault()
+    const r = dispRef.current!.getBoundingClientRect()
+    const nx = ((e.clientX - r.left) / r.width) * dims.w
+    const ny = ((e.clientY - r.top) / r.height) * dims.h
+    const sr = stageRef.current!.getBoundingClientRect()
+    zoomAround(zoom * (e.deltaY < 0 ? 1.2 : 1 / 1.2), nx, ny, e.clientX - sr.left, e.clientY - sr.top)
+  }
+  // zoom toward the centre of the viewport (button / slider)
+  const zoomCentered = (z1: number) => {
+    const nx = (Vw / 2 - pan.x) / effScale
+    const ny = (Vh / 2 - pan.y) / effScale
+    zoomAround(z1, nx, ny, Vw / 2, Vh / 2)
+  }
+  const fitView = () => {
+    setZoom(1)
+    setPan({ x: 0, y: 0 })
+  }
+  const navTo = (e: React.PointerEvent) => {
+    const r = navRef.current!.getBoundingClientRect()
+    const fx = (e.clientX - r.left) / r.width
+    const fy = (e.clientY - r.top) / r.height
+    setPan(clampPan({ x: -(fx * cw - Vw / 2), y: -(fy * ch - Vh / 2) }))
+  }
+  const onNavDown = (e: React.PointerEvent) => {
+    try { navRef.current!.setPointerCapture(e.pointerId) } catch {}
+    navDragging.current = true
+    navTo(e)
+  }
+  const onNavMove = (e: React.PointerEvent) => {
+    if (navDragging.current) navTo(e)
+  }
+  const onNavUp = () => {
+    navDragging.current = false
+  }
+
+  const activeOpacity = layers.find((l) => l.id === activeId)?.opacity ?? 1
+  const activeMode = layers.find((l) => l.id === activeId)?.mode ?? 'source-over'
+
+  // keep refs fresh so the keyboard handler always calls the latest closures
+  transformingRef.current = transforming
+  tfActions.current = { enter: enterTransform, apply: applyTransform, cancel: cancelTransform }
+
+  return (
+    <div className={'ie-fullscreen' + (editorView ? '' : ' ie-hidden')}>
+      <div className="ie-topbar">
+        <span className="brand">◆ Keyframe.it</span>
+        <div className="ie-tabs">
+          <button onClick={() => setEditorView(false)} title="Back to the rig / animation workspace (your edits stay open)">🦴 Studio</button>
+          <button className="on">🖼 Image Editor</button>
+        </div>
+        <span className="ie-title">✏️ {session.name}{flash && <em className="ie-flash"> — {flash}</em>}</span>
+        <div className="spacer" />
+        <button onClick={close} title="Discard edits and close">Cancel</button>
+        <button className="accent on" onClick={saveAndClose} title="Flatten all layers and save back onto the image">💾 Apply</button>
+      </div>
+      <div className="ie-body">
+        <div className="ie-tools">
+          <button className={tool === 'move' ? 'on' : ''} onClick={() => setTool('move')} title="Move — drag to reposition the active layer (V)">✥</button>
+          <div className="ie-tools-sep" />
+          <button className={tool === 'brush' ? 'on' : ''} onClick={() => setTool('brush')} title="Brush (B)">🖌</button>
+          <button className={tool === 'eraser' ? 'on' : ''} onClick={() => setTool('eraser')} title="Eraser (E)">🧽</button>
+          <button className={tool === 'fill' ? 'on' : ''} onClick={() => setTool('fill')} title="Fill — flood-fill a region with the colour (G)">🪣</button>
+          <button className={tool === 'eyedropper' ? 'on' : ''} onClick={() => setTool('eyedropper')} title="Eyedropper — pick a colour from the image (I)">💧</button>
+          <div className="ie-tools-sep" />
+          <button className={tool === 'magic' ? 'on' : ''} onClick={() => setTool('magic')} title="Magic erase — click a colour to flood-remove it (K)">✨</button>
+          <button className={tool === 'wand' ? 'on' : ''} onClick={() => setTool('wand')} title="Magic wand — click to select a similar-colour region (W)">🪄</button>
+          <button className={tool === 'lasso' ? 'on' : ''} onClick={() => setTool('lasso')} title="Lasso — drag a freeform selection (L)">🪢</button>
+          <div className="ie-tools-sep" />
+          <button className={tool === 'clone' ? 'on' : ''} onClick={() => setTool('clone')} title="Clone stamp — alt-click a source, then paint to copy (S)">🅒</button>
+          <button className={tool === 'pan' ? 'on' : ''} onClick={() => setTool('pan')} title="Pan / hand — drag to move when zoomed in (H, or hold Space)">🖐</button>
+          <div className="ie-tools-sep" />
+          <div className="ie-swatches" title="Foreground / background colours — click to pick, X swaps, D resets">
+            <button
+              className="sw-bg"
+              style={{ background: bgColor }}
+              onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setPicker({ which: 'bg', x: r.right + 8, y: r.top - 40 }) }}
+              title="Background colour"
+            />
+            <button
+              className="sw-fg"
+              style={{ background: color }}
+              onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setPicker({ which: 'fg', x: r.right + 8, y: r.top - 20 }) }}
+              title="Foreground colour"
+            />
+            <button className="sw-swap" onClick={() => { const c = color; setColor(bgColor); setBgColor(c) }} title="Swap colours (X)">⇄</button>
+            <button className="sw-def" onClick={() => { setColor('#000000'); setBgColor('#ffffff') }} title="Default black / white (D)">◳</button>
+          </div>
+        </div>
+        <div className="ie-stagewrap" ref={stageWrapRef}>
+          <div className="ie-stage" ref={stageRef} style={{ width: Vw, height: Vh }} onWheel={onWheel}>
+            <div className="ie-content" style={{ width: cw, height: ch, transform: `translate(${pan.x}px, ${pan.y}px)` }}>
+              <canvas
+                ref={dispRef}
+                className="ie-canvas"
+                width={dims.w}
+                height={dims.h}
+                style={{ width: cw, height: ch, cursor: transforming ? 'default' : drawTool === 'move' ? 'move' : drawTool === 'pan' ? (drawing.current ? 'grabbing' : 'grab') : showBrushCursor ? 'none' : 'crosshair' }}
+                onPointerDown={onDown}
+                onPointerMove={onMove}
+                onPointerUp={onUp}
+                onPointerLeave={() => { if (cursorRef.current) cursorRef.current.style.opacity = '0' }}
+                onPointerEnter={() => { if (cursorRef.current && showBrushCursor) cursorRef.current.style.opacity = '1' }}
+              />
+              <canvas ref={overlayRef} className="ie-overlay" width={dims.w} height={dims.h} style={{ width: cw, height: ch }} />
+            </div>
+            {showBrushCursor && (
+              <div ref={cursorRef} className="ie-brushcursor" style={{ width: size * effScale, height: size * effScale, opacity: 0 }} />
+            )}
+            {transforming && (
+              <div className="ie-tfbar">
+                <span>⛶ Transforming — drag corners to scale, the top handle to rotate, inside to move</span>
+                <button onClick={cancelTransform} title="Cancel (Esc)">✕ Cancel</button>
+                <button className="accent on" onClick={applyTransform} title="Apply (Enter)">✓ Apply</button>
+              </div>
+            )}
+            </div>
+          </div>
+          <div className="ie-side">
+            <div className="ie-toolname">{TOOL_LABELS[tool]}</div>
+
+            <div className="ie-sec">
+              <button className="ie-collapse" onClick={() => setNavOpen((v) => !v)} title="Pop out the navigator + zoom controls">
+                <span className="chev">{navOpen ? '▾' : '▸'}</span> 🧭 Navigator &amp; zoom <span className="muted">{Math.round(effScale * 100)}%</span>
+              </button>
+            </div>
+
+            {(tool === 'brush' || tool === 'eraser' || tool === 'clone') && (
+              <label className="field"><span>size</span><input type="range" min={1} max={200} value={size} onChange={(e) => setSize(+e.target.value)} /><span className="range-val">{size}</span></label>
+            )}
+            {(tool === 'brush' || tool === 'eraser') && (
+              <label className="field"><span>hardness</span><input type="range" min={0} max={100} value={hardness} onChange={(e) => setHardness(+e.target.value)} /><span className="range-val">{hardness}</span></label>
+            )}
+            {(tool === 'brush' || tool === 'fill') && (
+              <label className="field"><span>colour</span><input type="color" value={color} onChange={(e) => setColor(e.target.value)} /></label>
+            )}
+            {(tool === 'magic' || tool === 'fill' || tool === 'wand') && (
+              <label className="field"><span>tolerance</span><input type="range" min={0} max={120} value={tol} onChange={(e) => setTol(+e.target.value)} /><span className="range-val">{tol}</span></label>
+            )}
+            {tool === 'clone' && (
+              <div className="ie-hint">{hasCloneSrc ? 'Source set — paint to copy. Alt-click to move source.' : 'Alt-click (or click) to set the clone source.'}</div>
+            )}
+            {(tool === 'lasso' || tool === 'wand') && (
+              <div className="ie-group">
+                <button className="mini" disabled={!hasSel} onClick={() => deleteSel(true)}>Delete in</button>
+                <button className="mini" disabled={!hasSel} onClick={() => deleteSel(false)}>Keep only</button>
+                <button className="mini" disabled={!hasSel} onClick={clearSel}>Clear</button>
+              </div>
+            )}
+
+            <div className="ie-sec">
+              <div className="ie-sec-h">Effects <span className="muted">(active layer)</span></div>
+              <div className="ie-group">
+                <button className="mini" onClick={effectOutline} title="Add a coloured outline (uses the brush colour)">▢ Outline</button>
+                <button className="mini" onClick={effectShadow}>◍ Shadow</button>
+                <label className="field tiny"><span>w</span><input type="range" min={1} max={40} value={fxSize} onChange={(e) => setFxSize(+e.target.value)} /><span className="range-val">{fxSize}</span></label>
+              </div>
+            </div>
+
+            <div className="ie-group">
+              <button className="mini" onClick={() => flip(true)}>⇄ Flip H</button>
+              <button className="mini" onClick={() => flip(false)}>⇅ Flip V</button>
+              <button className="mini" onClick={trim} title="Crop transparent margins">⌑ Trim</button>
+              <button className="mini" onClick={expand} title="Add a transparent margin all round so art can extend further">⤢ Expand</button>
+              <input className="ie-num" type="number" min={0} max={500} value={margin} onChange={(e) => setMargin(+e.target.value)} title="Expand margin (px)" />
+            </div>
+
+            <div className="ie-group">
+              <button
+                className={'mini wide' + (transforming ? ' on accent' : '')}
+                onClick={() => (transforming ? applyTransform() : enterTransform())}
+                title="Free-transform the active layer — scale & rotate with handles (T)"
+              >
+                {transforming ? '✓ Apply transform' : '⛶ Transform layer'}
+              </button>
+            </div>
+
+            <div className="ie-adjust">
+              <div className="ie-sec-h">
+                Adjust <span className="muted">(0 = no change)</span>
+                <button className="mini" onClick={() => { setBri(0); setCon(0); setSat(0) }} title="Reset to 0">↺</button>
+              </div>
+              <label className="field"><span>bright</span><input type="range" min={-100} max={100} value={bri} onChange={(e) => setBri(+e.target.value)} /><input className="ie-adjnum" type="number" min={-100} max={100} value={bri} onChange={(e) => setBri(Math.max(-100, Math.min(100, Math.round(+e.target.value) || 0)))} /></label>
+              <label className="field"><span>contrast</span><input type="range" min={-100} max={100} value={con} onChange={(e) => setCon(+e.target.value)} /><input className="ie-adjnum" type="number" min={-100} max={100} value={con} onChange={(e) => setCon(Math.max(-100, Math.min(100, Math.round(+e.target.value) || 0)))} /></label>
+              <label className="field"><span>saturate</span><input type="range" min={-100} max={100} value={sat} onChange={(e) => setSat(+e.target.value)} /><input className="ie-adjnum" type="number" min={-100} max={100} value={sat} onChange={(e) => setSat(Math.max(-100, Math.min(100, Math.round(+e.target.value) || 0)))} /></label>
+            </div>
+
+            <div className="ie-sec">
+              <div className="ie-sec-h">
+                Layers
+                <span className="ie-layer-btns">
+                  <button className="mini" onClick={addLayer} title="Add a layer">＋</button>
+                  <button className="mini" onClick={duplicateLayer} title="Duplicate active layer">⧉</button>
+                  <button className="mini" onClick={() => moveLayer(1)} title="Move up">▲</button>
+                  <button className="mini" onClick={() => moveLayer(-1)} title="Move down">▼</button>
+                  <button className="mini" onClick={mergeDown} title="Merge active layer down" disabled={layers.findIndex((l) => l.id === activeId) <= 0}>⤓</button>
+                  <button className="mini danger" onClick={deleteLayer} title="Delete active layer" disabled={layers.length <= 1}>✕</button>
+                </span>
+              </div>
+              <div className="ie-layers">
+                {layers.slice().reverse().map((L) => (
+                  <div key={L.id} className={'ie-layer' + (L.id === activeId ? ' on' : '')} onClick={() => setActiveId(L.id)}>
+                    <button
+                      className="ie-eye"
+                      onClick={(e) => { e.stopPropagation(); toggleVisible(L.id) }}
+                      title={L.visible ? 'Hide' : 'Show'}
+                    >
+                      {L.visible ? '👁' : '◌'}
+                    </button>
+                    <input
+                      className="ie-layer-name"
+                      value={L.name}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => renameLayer(L.id, e.target.value)}
+                    />
+                  </div>
+                ))}
+              </div>
+              <label className="field"><span>blend</span>
+                <select className="ie-blend" value={activeMode} onChange={(e) => setActiveMode(e.target.value as GlobalCompositeOperation)}>
+                  {BLEND_MODES.map(([v, label]) => (
+                    <option key={v} value={v}>{label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="field"><span>opacity</span><input type="range" min={0} max={1} step={0.05} value={activeOpacity} onChange={(e) => setActiveOpacity(+e.target.value)} /></label>
+              <button className="mini wide" onClick={saveLayerAsImage} title="Pull the active layer out as its own image asset you can place on a bone, move and recolour">
+                ⤴ Save layer as new image
+              </button>
+            </div>
+
+            <div className="ie-group">
+              <button className="mini" disabled={!canUndo} onClick={undo}>↶ Undo</button>
+              {hasSel && <span className="pmeta sel-on">⬚ selection</span>}
+              <span className="pmeta">{dims.w}×{dims.h}</span>
+            </div>
+          </div>
+        </div>
+        {navOpen && (
+          <div className="ie-navfloat">
+            <div className="ie-navfloat-h">
+              <span>🧭 Navigator <span className="muted">{Math.round(effScale * 100)}%</span></span>
+              <button onClick={() => setNavOpen(false)} title="Close">✕</button>
+            </div>
+            <div className="ie-nav">
+              <canvas
+                ref={navRef}
+                width={navW}
+                height={navH}
+                onPointerDown={onNavDown}
+                onPointerMove={onNavMove}
+                onPointerUp={onNavUp}
+                title="Navigator — click or drag to pan"
+              />
+            </div>
+            <div className="ie-group ie-navzoom">
+              <button className="mini" onClick={() => zoomCentered(zoom / 1.3)} disabled={zoom <= 1} title="Zoom out">－</button>
+              <button className="mini" onClick={fitView} title="Fit image to view">⤢ Fit</button>
+              <button className="mini" onClick={() => zoomCentered(zoom * 1.3)} disabled={zoom >= 16} title="Zoom in">＋</button>
+            </div>
+            <input className="ie-navzoom-range" type="range" min={1} max={16} step={0.1} value={zoom} onChange={(e) => zoomCentered(+e.target.value)} title="Zoom" />
+          </div>
+        )}
+        {picker && (
+          <ColorPicker
+            value={picker.which === 'fg' ? color : bgColor}
+            anchor={{ x: picker.x, y: picker.y }}
+            onChange={(hex) => (picker.which === 'fg' ? setColor(hex) : setBgColor(hex))}
+            onClose={() => setPicker(null)}
+          />
+        )}
+      </div>
+  )
+}

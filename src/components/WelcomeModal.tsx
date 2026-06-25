@@ -1,0 +1,72 @@
+import { useStore } from '../store'
+import { SYMBOL_KINDS, SYMBOL_SIZES } from '../symbol'
+
+const SYMBOL_ICON: Record<string, string> = { gem: '💎', coin: '🪙', seven: '7️⃣', bell: '🔔', cherry: '🍒' }
+
+/**
+ * The start screen: shown on a fresh launch (no saved project) and re-openable from the brand. Pick
+ * an example, a starter template, or a slot symbol — or jump to saved projects.
+ */
+export function WelcomeModal() {
+  const open = useStore((s) => s.welcomeOpen)
+  // subscribe to doc so "Skip" can tell whether anything is loaded yet
+  const doc = useStore((s) => s.doc)
+  if (!open) return null
+
+  const s = useStore.getState()
+  const pick = (fn: () => void) => { fn(); s.setWelcomeOpen(false) }
+  const isEmpty = (doc.bones?.length ?? 0) <= 1 && !(doc.animations?.length)
+  const dismiss = () => { if (isEmpty) s.loadExample(); s.setWelcomeOpen(false) }
+
+  return (
+    <div className="modal-overlay welcome-overlay" onPointerDown={(e) => e.target === e.currentTarget && dismiss()}>
+      <div className="welcome">
+        <div className="welcome-head">
+          <div className="welcome-brand"><span className="wb-gold">◆</span> <span className="wb-white">Keyframe</span><span className="wb-gold">.</span><span className="wb-white">it</span></div>
+          <div className="welcome-tag">2D skeletal animation for game-ready sprites</div>
+        </div>
+
+        <div className="welcome-cols">
+          <section>
+            <h3>Create</h3>
+            <div className="wel-card wel-symbol">
+              <div className="wel-card-top"><span>🆕</span><div><b>New Slot Symbol</b><i>Blank cell to drop your art into — pick a size:</i></div></div>
+              <div className="wel-sizes">
+                {SYMBOL_SIZES.map((sz) => (
+                  <button key={sz} onClick={() => pick(() => s.loadBlankSymbol(sz))} title={`Blank ${sz}×${sz} symbol`}>{sz}²</button>
+                ))}
+              </div>
+            </div>
+            <button className="wel-card" onClick={() => pick(() => s.loadExample())}>
+              <span>🐱</span><div><b>Character Example</b><i>Rigged character with clips to explore</i></div>
+            </button>
+            <button className="wel-card" onClick={() => pick(() => s.newDoc())}>
+              <span>◆</span><div><b>Empty Project</b><i>Start from scratch (just a root bone)</i></div>
+            </button>
+          </section>
+
+          <section>
+            <h3>Slot symbols</h3>
+            <div className="wel-grid">
+              {SYMBOL_KINDS.map(({ kind, label }) => (
+                <button key={kind} className="wel-card sm" onClick={() => pick(() => s.loadSlotSymbol(kind))}>
+                  <span>{SYMBOL_ICON[kind] ?? '💎'}</span><b>{label}</b>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section>
+            <h3>Open</h3>
+            <button className="wel-card" onClick={() => { s.setWelcomeOpen(false); s.setProjectsOpen(true) }}>
+              <span>📁</span><div><b>My Projects</b><i>Recent & saved projects</i></div>
+            </button>
+            <div className="welcome-hint">Open a <code>.json</code> any time from the toolbar menus. Your work autosaves.</div>
+          </section>
+        </div>
+
+        <button className="welcome-skip" onClick={dismiss}>Skip →</button>
+      </div>
+    </div>
+  )
+}

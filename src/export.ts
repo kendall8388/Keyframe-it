@@ -1,0 +1,602 @@
+import type { Animation, SkeletonDoc } from './types'
+import { meshGeometry, orderedSlots, poseWorld, resolveAttachment, resolveAttachmentLayers, resolveColor, resolveDeformPosed, WHITE } from './engine/pose'
+import { springSequence, stepSprings, type SpringState } from './engine/physics'
+import { constrainedLocals } from './engine/pose'
+import { blendOp, tintSource } from './engine/tint'
+import { ClipStack } from './engine/clip'
+import { applyToPoint, multiply, transformToMatrix, type Mat } from './math'
+import { getImage, onImageLoaded } from './engine/imageCache'
+import { encodeGif, type GifFrame } from './engine/gif'
+import { drawMesh } from './engine/mesh'
+import { skinVertices } from './engine/skin'
+import { resolveImageId } from './store'
+import { packImages } from './engine/atlas'
+import runtimeSrc from 'virtual:spine-runtime'
+
+export interface ExportOpts {
+  fps: number
+  size: number // max dimension of the framed character (px)
+  background: string | null // null = transparent
+  skinId?: string | null
+}
+
+interface Bounds {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** Ensure every asset is decoded INTO the shared cache that `getImage` reads, so off-screen
+ * rasterizing finds it on the first call (vs. `preloadImages`, which decodes throwaways). */
+function warmImageCache(doc: SkeletonDoc): Promise<void> {
+  return new Promise((resolve) => {
+    const pending = () => doc.images.some((a) => !getImage(a)) // getImage kicks off the decode
+    if (!pending()) return resolve()
+    const off = onImageLoaded(() => {
+      if (!pending()) {
+        off()
+        resolve()
+      }
+    })
+  })
+}
+
+/** Ensure every used image is decoded before we render frames off-screen. */
+export async function preloadImages(doc: SkeletonDoc): Promise<void> {
+  await Promise.all(
+    doc.images.map(
+      (a) =>
+        new Promise<void>((res) => {
+          const img = new Image()
+          img.onload = () => res()
+          img.onerror = () => res()
+          img.src = a.src
+          if (img.complete) res()
+        }),
+    ),
+  )
+}
+
+function poseBounds(
+  doc: SkeletonDoc,
+  anim: Animation | null,
+  samples: number,
+  skinId: string | null,
+): Bounds {
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  const times = anim
+    ? Array.from({ length: samples }, (_, i) => (i / Math.max(1, samples - 1)) * anim.duration)
+    : [0]
+  for (const t of times) {
+    const world = poseWorld(doc, anim, t)
+    for (const slot of doc.slots) {
+      if (slot.hidden) continue
+      const imageId = resolveAttachment(anim, slot.id, t, resolveImageId(doc, skinId, slot))
+      if (!imageId) continue
+      const asset = doc.images.find((i) => i.id === imageId)
+      if (!asset) continue
+      const bw = world.get(slot.boneId)
+      if (!bw) continue
+      const m = multiply(bw, transformToMatrix(slot.offset))
+      const hw = asset.width / 2
+      const hh = asset.height / 2
+      for (const [cx, cy] of [
+        [-hw, -hh],
+        [hw, -hh],
+        [hw, hh],
+        [-hw, hh],
+      ]) {
+        const [x, y] = applyToPoint(m, cx, cy)
+        if (x < minX) minX = x
+        if (y < minY) minY = y
+        if (x > maxX) maxX = x
+        if (y > maxY) maxY = y
+      }
+    }
+  }
+  if (!isFinite(minX)) return { x: -50, y: -50, w: 100, h: 100 }
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
+}
+
+function drawPose(
+  ctx: CanvasRenderingContext2D,
+  doc: SkeletonDoc,
+  anim: Animation | null,
+  time: number,
+  base: Mat,
+  skinId: string | null,
+  springOverride?: Map<string, number> | null,
+) {
+  const world = poseWorld(doc, anim, time, springOverride)
+  const slots = orderedSlots(doc.slots, anim, time)
+  const clips = new ClipStack(ctx)
+  for (const slot of slots) {
+    const bw = world.get(slot.boneId)
+    if (slot.clip && bw && !slot.hidden) {
+      clips.begin(base, bw, slot.clip, ctx.canvas.width, ctx.canvas.height) // clipper draws no image
+      clips.endAfter(slot)
+      continue
+    }
+    if (!slot.hidden && bw) {
+      const m = multiply(base, multiply(bw, transformToMatrix(slot.offset)))
+      const color = resolveColor(anim, slot.id, time, slot.color ?? WHITE)
+      for (const layer of resolveAttachmentLayers(anim, slot.id, time, resolveImageId(doc, skinId, slot))) {
+        const asset = doc.images.find((i) => i.id === layer.imageId)
+        if (!asset) continue
+        const rawImg = getImage(asset)
+        if (!rawImg) continue
+        const img = tintSource(rawImg, asset.width, asset.height, asset.id, color)
+        ctx.globalAlpha = layer.alpha * color.a
+        ctx.globalCompositeOperation = blendOp(slot.blend)
+        const geo = meshGeometry(doc, slot)
+        if (geo?.mesh.weights) {
+          drawMesh(ctx, img, asset, { ...geo.mesh, vertices: skinVertices(geo.mesh.weights, world) }, base, 1)
+        } else if (geo) {
+          const gbw = world.get(geo.slot.boneId)
+          const gm = gbw ? multiply(base, multiply(gbw, transformToMatrix(geo.slot.offset))) : m
+          const verts = resolveDeformPosed(doc, anim, geo.slot.id, time, geo.mesh.vertices)
+          drawMesh(ctx, img, asset, { ...geo.mesh, vertices: verts }, gm, 1)
+        } else {
+          ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5])
+          ctx.drawImage(img, -asset.width / 2, -asset.height / 2, asset.width, asset.height)
+        }
+        ctx.globalAlpha = 1
+        ctx.globalCompositeOperation = 'source-over'
+      }
+    }
+    clips.endAfter(slot)
+  }
+  clips.flush()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+}
+
+/** Frame size + a world->cell matrix that fits the character with padding. */
+function framing(doc: SkeletonDoc, anim: Animation | null, size: number, skinId: string | null) {
+  const pad = Math.round(size * 0.06)
+  const b = poseBounds(doc, anim, 10, skinId)
+  const scale = (size - pad * 2) / Math.max(b.w, b.h, 1)
+  const cellW = Math.max(1, Math.round(b.w * scale + pad * 2))
+  const cellH = Math.max(1, Math.round(b.h * scale + pad * 2))
+  const cx = b.x + b.w / 2
+  const cy = b.y + b.h / 2
+  const center = (w: number, h: number): Mat => [scale, 0, 0, scale, w / 2 - scale * cx, h / 2 - scale * cy]
+  return { cellW, cellH, scale, center }
+}
+
+function frameTimes(anim: Animation, fps: number): number[] {
+  const count = Math.max(1, Math.round(anim.duration * fps))
+  return Array.from({ length: count }, (_, i) => (i / count) * anim.duration)
+}
+
+function download(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/** Export every frame tiled into one PNG sprite sheet. */
+export async function exportSpriteSheet(doc: SkeletonDoc, anim: Animation, opts: ExportOpts) {
+  await preloadImages(doc)
+  const { cellW, cellH, center } = framing(doc, anim, opts.size, opts.skinId ?? null)
+  const times = frameTimes(anim, opts.fps)
+  const seq = springSequence(doc, anim, times)
+  const cols = Math.ceil(Math.sqrt(times.length))
+  const rows = Math.ceil(times.length / cols)
+  const sheet = document.createElement('canvas')
+  sheet.width = cols * cellW
+  sheet.height = rows * cellH
+  const ctx = sheet.getContext('2d')!
+  if (opts.background) {
+    ctx.fillStyle = opts.background
+    ctx.fillRect(0, 0, sheet.width, sheet.height)
+  }
+  times.forEach((t, i) => {
+    const col = i % cols
+    const row = Math.floor(i / cols)
+    const m = center(cellW, cellH)
+    drawPose(ctx, doc, anim, t, [m[0], m[1], m[2], m[3], m[4] + col * cellW, m[5] + row * cellH], opts.skinId ?? null, seq[i])
+  })
+  await new Promise<void>((res) =>
+    sheet.toBlob((b) => {
+      if (b) download(b, `${doc.name || 'animation'}_sheet.png`)
+      res()
+    }, 'image/png'),
+  )
+  return { cols, rows, frames: times.length, cellW, cellH }
+}
+
+/** Export an animated GIF (one full loop). */
+export async function exportGif(doc: SkeletonDoc, anim: Animation, opts: ExportOpts) {
+  await preloadImages(doc)
+  const { cellW, cellH, center } = framing(doc, anim, opts.size, opts.skinId ?? null)
+  const times = frameTimes(anim, opts.fps)
+  const canvas = document.createElement('canvas')
+  canvas.width = cellW
+  canvas.height = cellH
+  const ctx = canvas.getContext('2d')!
+  const delayMs = 1000 / opts.fps
+  const seq = springSequence(doc, anim, times)
+  const frames: GifFrame[] = []
+  times.forEach((t, i) => {
+    ctx.clearRect(0, 0, cellW, cellH)
+    if (opts.background) {
+      ctx.fillStyle = opts.background
+      ctx.fillRect(0, 0, cellW, cellH)
+    }
+    drawPose(ctx, doc, anim, t, center(cellW, cellH), opts.skinId ?? null, seq[i])
+    frames.push({ data: ctx.getImageData(0, 0, cellW, cellH).data, delayMs })
+  })
+  const blob = encodeGif(cellW, cellH, frames)
+  download(blob, `${doc.name || 'animation'}.gif`)
+  return { frames: frames.length, w: cellW, h: cellH, bytes: blob.size }
+}
+
+/** Export a WebM video (records the canvas in real time over one loop). */
+export async function exportWebM(doc: SkeletonDoc, anim: Animation, opts: ExportOpts) {
+  await preloadImages(doc)
+  const { cellW, cellH, center } = framing(doc, anim, opts.size, opts.skinId ?? null)
+  const canvas = document.createElement('canvas')
+  canvas.width = cellW
+  canvas.height = cellH
+  const ctx = canvas.getContext('2d')!
+  const stream = canvas.captureStream(opts.fps)
+  const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+    ? 'video/webm;codecs=vp9'
+    : 'video/webm'
+  const rec = new MediaRecorder(stream, { mimeType: mime })
+  const chunks: BlobPart[] = []
+  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data)
+  const done = new Promise<Blob>((res) => {
+    rec.onstop = () => res(new Blob(chunks, { type: 'video/webm' }))
+  })
+  rec.start()
+  const base = center(cellW, cellH)
+  const hasSprings = doc.bones.some((b) => b.spring)
+  const springState = new Map<string, SpringState>()
+  let lastElapsed = 0
+  const start = performance.now()
+  await new Promise<void>((resolve) => {
+    const tick = () => {
+      const elapsed = (performance.now() - start) / 1000
+      const t = elapsed % anim.duration
+      const ov = hasSprings ? stepSprings(doc, constrainedLocals(doc, anim, t), springState, elapsed - lastElapsed, t) : null
+      lastElapsed = elapsed
+      ctx.clearRect(0, 0, cellW, cellH)
+      ctx.fillStyle = opts.background || '#00000000'
+      if (opts.background) ctx.fillRect(0, 0, cellW, cellH)
+      drawPose(ctx, doc, anim, t, base, opts.skinId ?? null, ov)
+      if (elapsed >= anim.duration) resolve()
+      else requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+  rec.stop()
+  const blob = await done
+  download(blob, `${doc.name || 'animation'}.webm`)
+  return { bytes: blob.size, w: cellW, h: cellH }
+}
+
+/** Pack all images into a single atlas PNG + a coordinates JSON. */
+/** Tight alpha bounding box of a loaded image (the non-transparent region). */
+function alphaBounds(img: CanvasImageSource, w: number, h: number) {
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  const ctx = c.getContext('2d')!
+  ctx.drawImage(img, 0, 0)
+  const d = ctx.getImageData(0, 0, w, h).data
+  let minX = w,
+    minY = h,
+    maxX = -1,
+    maxY = -1
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (d[(y * w + x) * 4 + 3] > 8) {
+        if (x < minX) minX = x
+        if (x > maxX) maxX = x
+        if (y < minY) minY = y
+        if (y > maxY) maxY = y
+      }
+    }
+  }
+  if (maxX < 0) return { x: 0, y: 0, w, h } // fully transparent → keep full (avoid 0-size)
+  return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 }
+}
+
+export async function exportAtlas(doc: SkeletonDoc, padding = 2, trim = true, scale = 1) {
+  await preloadImages(doc)
+  // trim transparent margins off each part so the atlas only packs used pixels
+  const trims = new Map<string, { x: number; y: number; w: number; h: number }>()
+  let savedPx = 0
+  const packItems = doc.images.map((asset) => {
+    const img = trim && getImage(asset)
+    const tb = img ? alphaBounds(img, asset.width, asset.height) : { x: 0, y: 0, w: asset.width, h: asset.height }
+    trims.set(asset.id, tb)
+    savedPx += asset.width * asset.height - tb.w * tb.h
+    return { ...asset, width: tb.w, height: tb.h }
+  })
+  // pack in logical (1×) px, then scale the whole atlas up for retina output
+  const layout = packImages(packItems, padding)
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.ceil(layout.width * scale)
+  canvas.height = Math.ceil(layout.height * scale)
+  const ctx = canvas.getContext('2d')!
+  for (const p of layout.placements) {
+    const asset = doc.images.find((i) => i.id === p.id)
+    const img = asset && getImage(asset)
+    const tb = trims.get(p.id)!
+    if (img) ctx.drawImage(img, tb.x, tb.y, tb.w, tb.h, p.x * scale, p.y * scale, p.w * scale, p.h * scale)
+  }
+  const suffix = scale !== 1 ? `@${scale}x` : ''
+  const name = doc.name || 'atlas'
+  const png = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'))
+  if (png) download(png, `${name}_atlas${suffix}.png`)
+  const meta = {
+    atlas: `${name}_atlas${suffix}.png`,
+    scale, // multiply logical coords by this to get atlas pixels
+    size: { w: canvas.width, h: canvas.height },
+    frames: layout.placements.map((p) => {
+      const asset = doc.images.find((i) => i.id === p.id)!
+      const tb = trims.get(p.id)!
+      // x/y/w/h = packed region (atlas px); offset/sourceSize (logical px) let a runtime
+      // place the trimmed sprite back into its original footprint
+      return {
+        name: p.name,
+        id: p.id,
+        x: Math.round(p.x * scale),
+        y: Math.round(p.y * scale),
+        w: Math.round(p.w * scale),
+        h: Math.round(p.h * scale),
+        offset: { x: tb.x, y: tb.y },
+        sourceSize: { w: asset.width, h: asset.height },
+      }
+    }),
+  }
+  download(new Blob([JSON.stringify(meta, null, 2)], { type: 'application/json' }), `${name}_atlas${suffix}.json`)
+  return {
+    width: canvas.width,
+    height: canvas.height,
+    count: layout.placements.length,
+    bytes: png?.size ?? 0,
+    trimmedPx: savedPx,
+  }
+}
+
+export interface HtmlExportOpts {
+  animation?: string | null // default clip (name or id); null = first
+  background: string | null // null = transparent (checkerboard shows through)
+  loop: boolean
+  autoplay: boolean
+  controls: boolean // show the play/clip/speed bar
+  speed: number
+  width: number
+  height: number
+  skinId?: string | null
+  title?: string
+}
+
+/** JSON-encode for safe inlining inside a <script> tag (no </script> break-out, no
+ * U+2028/2029 which are invalid in JS string literals). */
+function inlineJson(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')
+}
+
+/** Build a self-contained HTML page that plays the document with the embedded runtime.
+ * Everything — runtime engine, skeleton data, and images (already data URLs) — is inline,
+ * so the single .html file opens with no server, no assets, no dependencies. */
+export function buildPlayerHtml(doc: SkeletonDoc, opts: HtmlExportOpts): string {
+  const title = (opts.title || doc.name || 'Animation').toString()
+  const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!)
+  const playerOpts = {
+    animation: opts.animation ?? null,
+    loop: opts.loop,
+    speed: opts.speed,
+    autoplay: opts.autoplay,
+    background: opts.background,
+    skin: opts.skinId ?? null,
+    controls: opts.controls,
+    width: opts.width,
+    height: opts.height,
+  }
+  // Whether to render the checkerboard (only meaningful when the bg is transparent).
+  const checker = opts.background === null
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${esc(title)}</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font: 14px/1.4 system-ui, -apple-system, Segoe UI, sans-serif;
+    background: #0e1218; color: #d7dde6; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 14px; padding: 20px; }
+  h1 { font-size: 15px; margin: 0; font-weight: 600; letter-spacing: .2px; }
+  #stage { ${checker ? 'background: repeating-conic-gradient(#1a1f28 0% 25%, #161b22 0% 50%) 50% / 22px 22px;' : ''}
+    border: 1px solid #2a3340; border-radius: 10px; max-width: 100%; height: auto; touch-action: none; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; max-width: 640px; }
+  button, select, label.row { background: #1c2531; color: #d7dde6; border: 1px solid #2a3340; border-radius: 6px;
+    padding: 6px 11px; font: inherit; cursor: pointer; }
+  label.row { cursor: default; display: inline-flex; gap: 7px; align-items: center; }
+  button.on { background: #4f93f7; color: #08111f; border-color: #4f93f7; }
+  button:hover:not(.on), select:hover { background: #243042; }
+  input[type='range'] { width: 110px; accent-color: #4f93f7; }
+  .credit { color: #5a6675; font-size: 11px; }
+  .credit a { color: #7a8699; }
+</style>
+</head>
+<body>
+  <h1>${esc(title)}</h1>
+  <canvas id="stage"></canvas>
+  ${opts.controls ? '<div class="controls" id="clips"></div>\n  <div class="controls" id="bar"></div>' : ''}
+  <div class="credit">Made with ◆ Keyframe.it</div>
+<script>${runtimeSrc}</script>
+<script>
+(function () {
+  var DOC = ${inlineJson(doc)};
+  var OPTS = ${inlineJson(playerOpts)};
+  var canvas = document.getElementById('stage');
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(OPTS.width * dpr);
+  canvas.height = Math.round(OPTS.height * dpr);
+  canvas.style.width = OPTS.width + 'px';
+  canvas.style.height = OPTS.height + 'px';
+  var loop = OPTS.loop, playing = OPTS.autoplay;
+
+  SpineStudioRuntime.createPlayer(canvas, DOC, {
+    animation: OPTS.animation || undefined,
+    loop: loop, speed: OPTS.speed, autoplay: OPTS.autoplay,
+    background: OPTS.background, skin: OPTS.skin, fit: 'contain'
+  }).then(function (player) {
+    window.__player = player;
+    if (!OPTS.controls) return;
+
+    var clipsEl = document.getElementById('clips');
+    var barEl = document.getElementById('bar');
+    var current = OPTS.animation || (DOC.animations[0] && (DOC.animations[0].name));
+
+    function mk(tag, txt, cls) { var e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; }
+
+    // one button per clip
+    (DOC.animations || []).forEach(function (a) {
+      var b = mk('button', a.name, a.name === current ? 'on' : '');
+      b.onclick = function () {
+        player.setAnimation(a.name); player.play(); playing = true; current = a.name;
+        Array.prototype.forEach.call(clipsEl.children, function (c) { c.classList.toggle('on', c === b); });
+        setPlay();
+      };
+      clipsEl.appendChild(b);
+    });
+    if (clipsEl.children.length < 2) clipsEl.style.display = 'none';
+
+    var playBtn = mk('button', '', playing ? 'on' : '');
+    function setPlay() { playBtn.textContent = playing ? '⏸ Pause' : '▶ Play'; playBtn.classList.toggle('on', playing); }
+    setPlay();
+    playBtn.onclick = function () { playing = !playing; playing ? player.play() : player.pause(); setPlay(); };
+    barEl.appendChild(playBtn);
+
+    var loopBtn = mk('button', '🔁 Loop', loop ? 'on' : '');
+    loopBtn.onclick = function () { loop = !loop; player.setLoop(loop); loopBtn.classList.toggle('on', loop); };
+    barEl.appendChild(loopBtn);
+
+    var speedLbl = mk('label', null, 'row'); speedLbl.appendChild(document.createTextNode('Speed'));
+    var speed = mk('input'); speed.type = 'range'; speed.min = '0.1'; speed.max = '2'; speed.step = '0.1'; speed.value = String(OPTS.speed);
+    var speedVal = mk('span', OPTS.speed.toFixed(1) + '×');
+    speed.oninput = function () { speedVal.textContent = (+speed.value).toFixed(1) + '×'; player.setSpeed(+speed.value); };
+    speedLbl.appendChild(speed); speedLbl.appendChild(speedVal); barEl.appendChild(speedLbl);
+
+    // skin switcher (only if the doc ships more than the base skin)
+    if (DOC.skins && DOC.skins.length) {
+      var sel = mk('select');
+      sel.appendChild(new Option('Base skin', ''));
+      DOC.skins.forEach(function (s) { sel.appendChild(new Option(s.name || s.id, s.id)); });
+      sel.value = OPTS.skin || '';
+      sel.onchange = function () { player.setSkin(sel.value || null); };
+      barEl.appendChild(sel);
+    }
+  });
+})();
+</script>
+</body>
+</html>`
+}
+
+/** Export the document as a single, self-contained .html file (downloads it). */
+export async function exportHtml(doc: SkeletonDoc, opts: HtmlExportOpts) {
+  const html = buildPlayerHtml(doc, opts)
+  const blob = new Blob([html], { type: 'text/html' })
+  const name = (doc.name || 'animation').replace(/[\\/:*?"<>|]+/g, '').trim() || 'animation'
+  download(blob, `${name}.html`)
+  return { bytes: blob.size, animations: doc.animations.length, images: doc.images.length }
+}
+
+/** Draw a single slot (mesh/rotation-aware, setup pose) onto a fresh canvas, then return a
+ * tightly-cropped layer canvas + its top-left position. Null if it has no visible pixels. */
+function rasterizeSlot(
+  doc: SkeletonDoc,
+  slot: SkeletonDoc['slots'][number],
+  world: Map<string, Mat>,
+  base: Mat,
+  W: number,
+  H: number,
+  skinId: string | null,
+): { canvas: HTMLCanvasElement; left: number; top: number } | null {
+  const imageId = resolveImageId(doc, skinId, slot)
+  if (!imageId) return null
+  const asset = doc.images.find((i) => i.id === imageId)
+  if (!asset) return null
+  const img = getImage(asset)
+  if (!img) return null
+  const bw = world.get(slot.boneId)
+  if (!bw) return null
+  const full = document.createElement('canvas')
+  full.width = W
+  full.height = H
+  const ctx = full.getContext('2d')!
+  const m = multiply(base, multiply(bw, transformToMatrix(slot.offset)))
+  if (slot.mesh?.weights) {
+    drawMesh(ctx, img, asset, { ...slot.mesh, vertices: skinVertices(slot.mesh.weights, world) }, base, 1)
+  } else if (slot.mesh) {
+    const verts = resolveDeformPosed(doc, null, slot.id, 0, slot.mesh.vertices)
+    drawMesh(ctx, img, asset, { ...slot.mesh, vertices: verts }, m, 1)
+  } else {
+    ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5])
+    ctx.drawImage(img, -asset.width / 2, -asset.height / 2, asset.width, asset.height)
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+  }
+  const tb = alphaBounds(full, W, H)
+  if (tb.w < 1 || tb.h < 1) return null
+  const layer = document.createElement('canvas')
+  layer.width = tb.w
+  layer.height = tb.h
+  layer.getContext('2d')!.drawImage(full, tb.x, tb.y, tb.w, tb.h, 0, 0, tb.w, tb.h)
+  return { canvas: layer, left: tb.x, top: tb.y }
+}
+
+/** Build a layered PSD (setup pose) — one positioned layer per part + a flattened composite.
+ * Returns the encoded bytes. ag-psd is imported on demand so it stays out of the main bundle. */
+export async function buildLayeredPsd(doc: SkeletonDoc, opts: { skinId?: string | null } = {}) {
+  await warmImageCache(doc) // rasterizeSlot reads the shared cache via getImage
+  const skinId = opts.skinId ?? null
+  const b = poseBounds(doc, null, 1, skinId) // setup pose only
+  const pad = 8
+  const W = Math.max(1, Math.ceil(b.w) + pad * 2)
+  const H = Math.max(1, Math.ceil(b.h) + pad * 2)
+  const base: Mat = [1, 0, 0, 1, pad - b.x, pad - b.y]
+  const world = poseWorld(doc, null, 0)
+  const slots = [...doc.slots].sort((a, b) => a.order - b.order)
+  const children: { name: string; canvas: HTMLCanvasElement; left: number; top: number }[] = []
+  for (const slot of slots) {
+    if (slot.hidden) continue
+    const r = rasterizeSlot(doc, slot, world, base, W, H, skinId)
+    if (r) children.push({ name: slot.name, canvas: r.canvas, left: r.left, top: r.top })
+  }
+  // flattened composite for the PSD's merged preview
+  const comp = document.createElement('canvas')
+  comp.width = W
+  comp.height = H
+  drawPose(comp.getContext('2d')!, doc, null, 0, base, skinId)
+
+  const { writePsd } = await import('ag-psd')
+  const buffer = writePsd({ width: W, height: H, children, canvas: comp })
+  return { buffer, layers: children.length, width: W, height: H }
+}
+
+/** Export the character as a layered .psd (downloads it). */
+export async function exportLayeredPsd(doc: SkeletonDoc, opts: { skinId?: string | null } = {}) {
+  const { buffer, layers, width, height } = await buildLayeredPsd(doc, opts)
+  const name = (doc.name || 'character').replace(/[\\/:*?"<>|]+/g, '').trim() || 'character'
+  download(new Blob([buffer], { type: 'image/vnd.adobe.photoshop' }), `${name}.psd`)
+  return { layers, width, height, bytes: buffer.byteLength }
+}

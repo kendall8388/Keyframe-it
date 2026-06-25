@@ -1,0 +1,374 @@
+// ---- Win-FX action packs ----
+// One-click "juice" you can drop onto ANY symbol (the demo gems, or your own imported art): a warm
+// win glow, a sparkle burst, and a squash-&-stretch pop. Each adds the bones/slots/images it needs
+// and keys them into a `win` clip (created if absent). Self-contained procedural art, so no assets.
+import type { Animation, Bone, ColorKeyframe, ImageAsset, Keyframe, SkeletonDoc, Slot, Transform } from './types'
+import { IDENTITY_TRANSFORM } from './types'
+
+const T = (p: Partial<Transform> = {}): Transform => ({ ...IDENTITY_TRANSFORM, ...p })
+const K = (time: number, value: Transform, easing: Keyframe['easing'] = 'easeInOut'): Keyframe => ({ time, value, easing })
+const C = (time: number, a: number, easing: ColorKeyframe['easing'] = 'easeInOut'): ColorKeyframe => ({ time, r: 1, g: 1, b: 1, a, easing })
+
+function makeCanvas(w: number, h: number) {
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  return { c, ctx: c.getContext('2d')! }
+}
+function fxGlowImage(): ImageAsset {
+  const S = 280, h = S / 2
+  const { c, ctx } = makeCanvas(S, S)
+  const g = ctx.createRadialGradient(h, h, 8, h, h, h)
+  g.addColorStop(0, 'rgba(255,255,255,0.95)') // neutral white — the slot's tint colours it
+  g.addColorStop(0.38, 'rgba(255,255,255,0.45)')
+  g.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, S, S)
+  return { id: 'fx-glow', name: 'fxGlow', src: c.toDataURL('image/png'), width: S, height: S }
+}
+function fxSparkleImage(): ImageAsset {
+  const S = 48, h = S / 2
+  const { c, ctx } = makeCanvas(S, S)
+  const g = ctx.createRadialGradient(h, h, 0, h, h, h)
+  g.addColorStop(0, 'rgba(255,255,255,1)')
+  g.addColorStop(0.45, 'rgba(255,248,200,0.6)')
+  g.addColorStop(1, 'rgba(255,238,150,0)')
+  ctx.fillStyle = g
+  ctx.beginPath()
+  ctx.arc(h, h, h, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = 'rgba(255,255,255,0.95)'
+  ctx.beginPath()
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2
+    const ox = h + Math.cos(a) * h, oy = h + Math.sin(a) * h
+    const ix = h + Math.cos(a + Math.PI / 4) * h * 0.2, iy = h + Math.sin(a + Math.PI / 4) * h * 0.2
+    if (i) ctx.lineTo(ox, oy)
+    else ctx.moveTo(ox, oy)
+    ctx.lineTo(ix, iy)
+  }
+  ctx.closePath()
+  ctx.fill()
+  return { id: 'fx-sparkle', name: 'fxSparkle', src: c.toDataURL('image/png'), width: S, height: S }
+}
+function fxSheenImage(): ImageAsset {
+  const W = 56, H = 260
+  const { c, ctx } = makeCanvas(W, H)
+  const g = ctx.createLinearGradient(0, 0, W, 0)
+  g.addColorStop(0, 'rgba(255,255,255,0)')
+  g.addColorStop(0.5, 'rgba(255,255,255,0.9)')
+  g.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, W, H)
+  return { id: 'fx-sheen', name: 'fxSheen', src: c.toDataURL('image/png'), width: W, height: H }
+}
+function fxRaysImage(): ImageAsset {
+  const S = 320, h = S / 2, n = 12, R = h
+  const { c, ctx } = makeCanvas(S, S)
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, w = 0.12
+    ctx.beginPath()
+    ctx.moveTo(h, h)
+    ctx.lineTo(h + Math.cos(a - w) * R, h + Math.sin(a - w) * R)
+    ctx.lineTo(h + Math.cos(a + w) * R, h + Math.sin(a + w) * R)
+    ctx.closePath()
+    const g = ctx.createRadialGradient(h, h, 12, h, h, R)
+    g.addColorStop(0, 'rgba(255,255,255,0)')
+    g.addColorStop(0.3, 'rgba(255,255,255,0.55)') // neutral white — the slot's tint colours it
+    g.addColorStop(1, 'rgba(255,255,255,0)')
+    ctx.fillStyle = g
+    ctx.fill()
+  }
+  return { id: 'fx-rays', name: 'fxRays', src: c.toDataURL('image/png'), width: S, height: S }
+}
+function fxRingImage(): ImageAsset {
+  const S = 240, h = S / 2
+  const { c, ctx } = makeCanvas(S, S)
+  ctx.strokeStyle = 'rgba(255,250,220,0.92)'
+  ctx.lineWidth = 14
+  ctx.beginPath()
+  ctx.arc(h, h, h - 14, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)'
+  ctx.lineWidth = 6
+  ctx.beginPath()
+  ctx.arc(h, h, h - 30, 0, Math.PI * 2)
+  ctx.stroke()
+  return { id: 'fx-ring', name: 'fxRing', src: c.toDataURL('image/png'), width: S, height: S }
+}
+
+/** Tunable knobs for the FX packs (all optional, sensible defaults). */
+export interface FxOptions {
+  intensity?: number // glow peak alpha / sparkle brightness (default 1)
+  count?: number // number of sparkles (default 3)
+  strength?: number // pop overshoot, e.g. 0.34 → scale 1.34 (default 0.34)
+  tint?: { r: number; g: number; b: number } // glow / rays / anticipation colour (0..1; default warm gold)
+}
+function ringSpots(n: number): { x: number; y: number }[] {
+  const R = 68
+  return Array.from({ length: n }, (_, i) => {
+    const a = -Math.PI / 2 + (i / n) * Math.PI * 2
+    return { x: Math.cos(a) * R, y: Math.sin(a) * R * 0.9 }
+  })
+}
+
+/** Find (or create) a named clip. */
+function ensureAnim(doc: SkeletonDoc, name: string, duration: number): Animation {
+  let a = doc.animations.find((an) => an.name === name)
+  if (!a) {
+    a = { id: `fx-${name}`, name, duration, tracks: {} }
+    doc.animations.push(a)
+  }
+  return a
+}
+const ensureWin = (doc: SkeletonDoc) => ensureAnim(doc, 'win', 1.4)
+
+const GOLD = { r: 1, g: 0.82, b: 0.36 } // default warm tint for glow / rays / anticipation
+
+/** Strip every FX-added bone/slot/image and their keyframes from a copy of `doc` (for quick
+ *  iteration). Drops FX-created clips that end up empty; leaves the symbol's own clips intact. */
+export function clearFx(doc: SkeletonDoc): SkeletonDoc {
+  const d = structuredClone(doc) as SkeletonDoc
+  const isFx = (id: string) => id.startsWith('fx-')
+  d.slots = d.slots.filter((s) => !isFx(s.id))
+  d.bones = d.bones.filter((b) => !isFx(b.id))
+  d.images = d.images.filter((i) => !isFx(i.id))
+  for (const a of d.animations) {
+    if (a.tracks) for (const k of Object.keys(a.tracks)) if (isFx(k)) delete a.tracks[k]
+    if (a.colorTracks) for (const k of Object.keys(a.colorTracks)) if (isFx(k)) delete a.colorTracks[k]
+  }
+  d.animations = d.animations.filter((a) => !(isFx(a.id) && !Object.keys(a.tracks ?? {}).length && !Object.keys(a.colorTracks ?? {}).length))
+  return d
+}
+/** The bone the FX should pop/anchor to: the conventional `symbol` bone, else the selection, else
+ *  the first real (non-root) bone, else root. */
+function mainBone(doc: SkeletonDoc, selId: string | null): Bone {
+  const sym = doc.bones.find((b) => b.name === 'symbol')
+  if (sym) return sym
+  if (selId) {
+    const b = doc.bones.find((x) => x.id === selId)
+    if (b && b.parentId) return b
+  }
+  return doc.bones.find((b) => b.parentId) ?? doc.bones[0]
+}
+const minOrder = (doc: SkeletonDoc) => doc.slots.reduce((m, s) => Math.min(m, s.order), 1)
+const maxOrder = (doc: SkeletonDoc) => doc.slots.reduce((m, s) => Math.max(m, s.order), 0)
+
+/** A tinted colour keyframe (white-multiply slot tint coloured by `t`). */
+const TC = (time: number, a: number, t: { r: number; g: number; b: number }, easing: ColorKeyframe['easing'] = 'easeInOut'): ColorKeyframe => ({ time, r: t.r, g: t.g, b: t.b, a, easing })
+
+function addWinGlow(doc: SkeletonDoc, o: FxOptions): string {
+  const peak = Math.max(0.2, Math.min(2, o.intensity ?? 1))
+  const tint = o.tint ?? GOLD
+  if (!doc.images.some((i) => i.id === 'fx-glow')) doc.images.push(fxGlowImage())
+  const root = doc.bones[0]
+  if (!doc.bones.some((b) => b.id === 'fx-glow-bone')) doc.bones.push({ id: 'fx-glow-bone', name: 'fxGlow', parentId: root.id, length: 0, setup: T() })
+  let slot = doc.slots.find((s) => s.id === 'fx-glow-slot')
+  if (!slot) {
+    slot = { id: 'fx-glow-slot', name: 'fxGlow', boneId: 'fx-glow-bone', imageId: 'fx-glow', offset: T(), order: minOrder(doc) - 1, blend: 'additive', color: { ...tint, a: 0.32 } }
+    doc.slots.push(slot)
+  } else slot.color = { ...tint, a: 0.32 } // re-tint on re-apply
+  const win = ensureWin(doc)
+  const d = win.duration
+  win.colorTracks = { ...(win.colorTracks ?? {}), [slot.id]: { slotId: slot.id, keys: [TC(0, 0.32 * peak, tint), TC(d * 0.2, peak, tint), TC(d * 0.5, 0.55 * peak, tint), TC(d, 0.4 * peak, tint)] } }
+  return `win glow ×${peak.toFixed(1)}`
+}
+
+function addSparkleBurst(doc: SkeletonDoc, o: FxOptions): string {
+  const count = Math.max(1, Math.min(8, Math.round(o.count ?? 3)))
+  const peak = Math.max(0.2, Math.min(2, o.intensity ?? 1))
+  if (!doc.images.some((i) => i.id === 'fx-sparkle')) doc.images.push(fxSparkleImage())
+  const root = doc.bones[0]
+  const win = ensureWin(doc)
+  const d = win.duration
+  win.colorTracks = win.colorTracks ?? {}
+  win.tracks = win.tracks ?? {}
+  // drop any sparkles beyond the new count, so lowering the count cleans up
+  for (let i = count; i < 8; i++) {
+    const sId = `fx-spk${i + 1}-slot`, bId = `fx-spk${i + 1}-bone`
+    doc.slots = doc.slots.filter((s) => s.id !== sId)
+    doc.bones = doc.bones.filter((b) => b.id !== bId)
+    delete win.colorTracks[sId]
+    delete win.tracks[bId]
+  }
+  ringSpots(count).forEach((p, i) => {
+    const bId = `fx-spk${i + 1}-bone`, sId = `fx-spk${i + 1}-slot`
+    if (!doc.bones.some((b) => b.id === bId)) doc.bones.push({ id: bId, name: `fxSpark${i + 1}`, parentId: root.id, length: 0, setup: T(p) })
+    if (!doc.slots.some((s) => s.id === sId)) {
+      const sc = 0.7 + 0.25 * ((i % 3) / 2)
+      doc.slots.push({ id: sId, name: `fxSparkle${i + 1}`, boneId: bId, imageId: 'fx-sparkle', offset: T({ scaleX: sc, scaleY: sc }), order: maxOrder(doc) + 1, blend: 'additive', color: { r: 1, g: 1, b: 1, a: 0 } })
+    }
+    const start = 0.2 + (i / count) * 0.5
+    const t1 = d * (start + 0.08), t2 = d * Math.min(0.98, start + 0.3)
+    win.colorTracks![sId] = { slotId: sId, keys: [C(0, 0, 'step'), C(d * start, 0), C(t1, peak), C(t2, 0)] }
+    // a quick scale pop on each sparkle, synced to its twinkle, for extra life
+    win.tracks![bId] = { boneId: bId, keys: [K(0, T(p), 'step'), K(d * start, T({ ...p, scaleX: 0.4, scaleY: 0.4 })), K(t1, T({ ...p, scaleX: 1.35, scaleY: 1.35 })), K(t2, T({ ...p, scaleX: 0.8, scaleY: 0.8 }))] }
+  })
+  return `sparkle burst ×${count}`
+}
+
+function addPop(doc: SkeletonDoc, o: FxOptions): string {
+  const over = Math.max(0.1, Math.min(0.8, o.strength ?? 0.34))
+  const b = mainBone(doc, null)
+  const s = b.setup
+  const win = ensureWin(doc)
+  const d = win.duration
+  const big = 1 + over, sq = 1 - over * 0.65, st = 1 + over * 0.78
+  win.tracks = {
+    ...win.tracks,
+    [b.id]: {
+      boneId: b.id,
+      keys: [
+        K(0, T({ ...s })),
+        K(d * 0.07, T({ ...s, scaleX: s.scaleX * sq, scaleY: s.scaleY * st, y: s.y - 4 })),
+        K(d * 0.2, T({ ...s, scaleX: s.scaleX * big, scaleY: s.scaleY * big, rotation: s.rotation + 10 })),
+        K(d * 0.36, T({ ...s, scaleX: s.scaleX * (1 - over * 0.12), scaleY: s.scaleY * (1 + over * 0.12), rotation: s.rotation - 5 })),
+        K(d * 0.52, T({ ...s, scaleX: s.scaleX * (1 + over * 0.3), scaleY: s.scaleY * (1 + over * 0.3), rotation: s.rotation + 2 })),
+        K(d * 0.72, T({ ...s })),
+        K(d, T({ ...s })),
+      ],
+    },
+  }
+  return `pop on “${b.name}” ×${big.toFixed(2)}`
+}
+
+function addShineSweep(doc: SkeletonDoc): string {
+  const b = mainBone(doc, null)
+  // a primary image slot on the main bone → its bounds become the clip box
+  const slot = doc.slots.find((s) => s.boneId === b.id && s.imageId && !s.clip)
+  const img = slot ? doc.images.find((i) => i.id === slot.imageId) : null
+  const hw = img ? img.width / 2 : 80, hh = img ? img.height / 2 : 100
+  const park = -(hw + 34)
+  if (!doc.images.some((i) => i.id === 'fx-sheen')) doc.images.push(fxSheenImage())
+  if (!doc.bones.some((bn) => bn.id === 'fx-sheen-bone')) doc.bones.push({ id: 'fx-sheen-bone', name: 'fxSheen', parentId: b.id, length: 0, setup: T({ x: park }) })
+  const top = maxOrder(doc)
+  if (!doc.slots.some((s) => s.id === 'fx-sheen-clip')) {
+    doc.slots.push({ id: 'fx-sheen-clip', name: 'fxSheenClip', boneId: b.id, imageId: null, offset: T(), order: top + 0.5, clip: { points: [{ x: -hw, y: -hh }, { x: hw, y: -hh }, { x: hw, y: hh }, { x: -hw, y: hh }], endSlotId: 'fx-sheen-slot' } })
+  }
+  if (!doc.slots.some((s) => s.id === 'fx-sheen-slot')) {
+    doc.slots.push({ id: 'fx-sheen-slot', name: 'fxSheen', boneId: 'fx-sheen-bone', imageId: 'fx-sheen', offset: T(), order: top + 1, blend: 'additive', color: { r: 1, g: 1, b: 1, a: 0.9 } })
+  }
+  const win = ensureWin(doc)
+  const d = win.duration
+  win.tracks = { ...win.tracks, 'fx-sheen-bone': { boneId: 'fx-sheen-bone', keys: [K(0, T({ x: park }), 'step'), K(d * 0.1, T({ x: park })), K(d * 0.5, T({ x: -park }), 'easeOut'), K(d, T({ x: -park }))] } }
+  return 'shine sweep'
+}
+
+function addRays(doc: SkeletonDoc, o: FxOptions): string {
+  const peak = Math.max(0.2, Math.min(2, o.intensity ?? 1))
+  const tint = o.tint ?? GOLD
+  if (!doc.images.some((i) => i.id === 'fx-rays')) doc.images.push(fxRaysImage())
+  const root = doc.bones[0]
+  if (!doc.bones.some((b) => b.id === 'fx-rays-bone')) doc.bones.push({ id: 'fx-rays-bone', name: 'fxRays', parentId: root.id, length: 0, setup: T() })
+  let slot = doc.slots.find((s) => s.id === 'fx-rays-slot')
+  if (!slot) {
+    slot = { id: 'fx-rays-slot', name: 'fxRays', boneId: 'fx-rays-bone', imageId: 'fx-rays', offset: T(), order: minOrder(doc) - 1, blend: 'additive', color: { ...tint, a: 0 } }
+    doc.slots.push(slot)
+  } else slot.color = { ...tint, a: 0 }
+  const win = ensureWin(doc)
+  const d = win.duration
+  win.colorTracks = { ...(win.colorTracks ?? {}), 'fx-rays-slot': { slotId: 'fx-rays-slot', keys: [TC(0, 0, tint, 'step'), TC(d * 0.1, 0, tint), TC(d * 0.3, 0.7 * peak, tint), TC(d, 0.25 * peak, tint)] } }
+  win.tracks = { ...win.tracks, 'fx-rays-bone': { boneId: 'fx-rays-bone', keys: [K(0, T()), K(d, T({ rotation: 34 }))] } }
+  return `rays ×${peak.toFixed(1)}`
+}
+
+function addAnticipation(doc: SkeletonDoc, o: FxOptions): string {
+  const peak = Math.max(0.2, Math.min(2, o.intensity ?? 1))
+  const tint = o.tint ?? GOLD
+  // shares the win-glow slot so glow theming stays consistent
+  if (!doc.images.some((i) => i.id === 'fx-glow')) doc.images.push(fxGlowImage())
+  const root = doc.bones[0]
+  if (!doc.bones.some((b) => b.id === 'fx-glow-bone')) doc.bones.push({ id: 'fx-glow-bone', name: 'fxGlow', parentId: root.id, length: 0, setup: T() })
+  let glow = doc.slots.find((s) => s.id === 'fx-glow-slot')
+  if (!glow) {
+    glow = { id: 'fx-glow-slot', name: 'fxGlow', boneId: 'fx-glow-bone', imageId: 'fx-glow', offset: T(), order: minOrder(doc) - 1, blend: 'additive', color: { ...tint, a: 0.32 } }
+    doc.slots.push(glow)
+  }
+  const b = mainBone(doc, null), s = b.setup
+  const a = ensureAnim(doc, 'anticipation', 0.9)
+  const d = a.duration
+  // a nervous shimmy that grows — builds tension on a loop
+  a.tracks = {
+    ...a.tracks,
+    [b.id]: {
+      boneId: b.id,
+      keys: [
+        K(0, T({ ...s })),
+        K(d * 0.25, T({ ...s, x: s.x + 3, scaleX: s.scaleX * 1.03, scaleY: s.scaleY * 1.03 })),
+        K(d * 0.5, T({ ...s, x: s.x - 3, scaleX: s.scaleX * 1.05, scaleY: s.scaleY * 1.05 })),
+        K(d * 0.75, T({ ...s, x: s.x + 2, scaleX: s.scaleX * 1.03, scaleY: s.scaleY * 1.03 })),
+        K(d, T({ ...s })),
+      ],
+    },
+  }
+  a.colorTracks = { ...(a.colorTracks ?? {}), [glow.id]: { slotId: glow.id, keys: [TC(0, 0.35 * peak, tint), TC(d * 0.5, 0.85 * peak, tint), TC(d, 0.35 * peak, tint)] } }
+  return 'anticipation build-up'
+}
+
+function addShockwave(doc: SkeletonDoc): string {
+  if (!doc.images.some((i) => i.id === 'fx-ring')) doc.images.push(fxRingImage())
+  const root = doc.bones[0]
+  if (!doc.bones.some((b) => b.id === 'fx-ring-bone')) doc.bones.push({ id: 'fx-ring-bone', name: 'fxRing', parentId: root.id, length: 0, setup: T() })
+  if (!doc.slots.some((s) => s.id === 'fx-ring-slot')) {
+    doc.slots.push({ id: 'fx-ring-slot', name: 'fxRing', boneId: 'fx-ring-bone', imageId: 'fx-ring', offset: T(), order: maxOrder(doc) + 1, blend: 'additive', color: { r: 1, g: 1, b: 1, a: 0 } })
+  }
+  const win = ensureWin(doc)
+  const d = win.duration
+  // a ring that bursts out from the centre and fades
+  win.tracks = { ...win.tracks, 'fx-ring-bone': { boneId: 'fx-ring-bone', keys: [K(0, T({ scaleX: 0.3, scaleY: 0.3 }), 'step'), K(d * 0.18, T({ scaleX: 0.3, scaleY: 0.3 })), K(d * 0.6, T({ scaleX: 2.2, scaleY: 2.2 }), 'easeOut'), K(d, T({ scaleX: 2.2, scaleY: 2.2 }))] } }
+  win.colorTracks = { ...(win.colorTracks ?? {}), 'fx-ring-slot': { slotId: 'fx-ring-slot', keys: [C(0, 0, 'step'), C(d * 0.18, 0), C(d * 0.28, 0.9), C(d * 0.62, 0)] } }
+  return 'shockwave'
+}
+
+function addHitFlash(doc: SkeletonDoc, o: FxOptions): string {
+  const peak = Math.max(0.2, Math.min(1.5, o.intensity ?? 1))
+  const b = mainBone(doc, null)
+  // the symbol's main image slot — an additive white copy of it flashes on win
+  const body = doc.slots.find((s) => s.boneId === b.id && s.imageId && !s.clip && !s.id.startsWith('fx-'))
+  if (!body) return 'hit flash (no body slot found)'
+  let flash = doc.slots.find((s) => s.id === 'fx-flash-slot')
+  if (!flash) {
+    flash = { id: 'fx-flash-slot', name: 'fxFlash', boneId: body.boneId, imageId: body.imageId, offset: { ...body.offset }, order: body.order + 0.1, blend: 'additive', color: { r: 1, g: 1, b: 1, a: 0 } }
+    if (body.mesh) flash.mesh = structuredClone(body.mesh) // match a meshed body's shape
+    doc.slots.push(flash)
+  } else {
+    flash.imageId = body.imageId // keep it tracking the current body image
+    flash.boneId = body.boneId
+    flash.offset = { ...body.offset }
+    flash.mesh = body.mesh ? structuredClone(body.mesh) : undefined
+  }
+  const win = ensureWin(doc)
+  const d = win.duration
+  win.colorTracks = { ...(win.colorTracks ?? {}), 'fx-flash-slot': { slotId: 'fx-flash-slot', keys: [C(0, 0, 'step'), C(d * 0.04, 0), C(d * 0.16, peak), C(d * 0.4, 0)] } }
+  return 'hit flash'
+}
+
+export type FxId = 'winGlow' | 'rays' | 'sparkleBurst' | 'shockwave' | 'shineSweep' | 'hitFlash' | 'pop' | 'anticipation'
+export const FX_PACKS: { id: FxId; label: string; desc: string }[] = [
+  { id: 'winGlow', label: '✨ Win glow', desc: 'A warm additive glow behind the symbol that flares on win' },
+  { id: 'rays', label: '🔆 Light rays', desc: 'Radiating light rays behind the symbol that flare & rotate on win' },
+  { id: 'sparkleBurst', label: '💫 Sparkle burst', desc: 'Sparkles that pop & twinkle in sequence on win' },
+  { id: 'shockwave', label: '⭕ Shockwave', desc: 'A ring that bursts outward from the symbol on win' },
+  { id: 'shineSweep', label: '🌟 Shine sweep', desc: 'A highlight that sweeps across the symbol (clipped to its bounds)' },
+  { id: 'hitFlash', label: '⚡ Hit flash', desc: 'A bright additive flash of the symbol at the moment it wins' },
+  { id: 'pop', label: '🎉 Pop', desc: 'A squash-&-stretch scale pop on the main bone in the win clip' },
+  { id: 'anticipation', label: '😬 Anticipation', desc: 'A nervous shimmy + building glow on the anticipation clip (near-win tension)' },
+]
+
+/** Apply an FX pack to a copy of `doc`, returning the new doc + a short label + the clip it touched
+ *  (win, or anticipation). Idempotent: re-applying re-keys rather than duplicating. */
+export function applyFx(doc: SkeletonDoc, id: FxId, opts: FxOptions = {}): { doc: SkeletonDoc; added: string; animId: string } {
+  const d = structuredClone(doc) as SkeletonDoc
+  const added =
+    id === 'winGlow' ? addWinGlow(d, opts)
+    : id === 'rays' ? addRays(d, opts)
+    : id === 'sparkleBurst' ? addSparkleBurst(d, opts)
+    : id === 'shockwave' ? addShockwave(d)
+    : id === 'shineSweep' ? addShineSweep(d)
+    : id === 'hitFlash' ? addHitFlash(d, opts)
+    : id === 'anticipation' ? addAnticipation(d, opts)
+    : addPop(d, opts)
+  const clip = id === 'anticipation' ? 'anticipation' : 'win'
+  const anim = d.animations.find((a) => a.name === clip) ?? d.animations.find((a) => a.name === 'win')
+  return { doc: d, added, animId: anim!.id }
+}

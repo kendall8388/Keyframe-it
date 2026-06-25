@@ -1,0 +1,425 @@
+// Export the document as a Spine-runtime bundle (.json + .atlas + .png) so the animations
+// load directly in pixi-spine (and other official Spine runtimes). Strategy: BAKE every clip
+// to dense per-frame FK bone keyframes — so IK, springs, transform/path/slider constraints all
+// transfer faithfully without translating each into Spine's own constraint format — plus native
+// Spine slot color / attachment timelines. Coordinates are flipped to Spine's space (+y UP,
+// counter-clockwise rotation). Meshed slots export as plain regions (their FFD deform is a known
+// v1 limitation). Bundled as a ZIP via the dependency-free zip writer.
+import type { Animation, Mesh, SkeletonDoc, SlotColor, Transform } from './types'
+import { packImages } from './engine/atlas'
+import { applyToPoint, transformToMatrix } from './math'
+import { constrainedLocals } from './engine/pose'
+import { springSequence } from './engine/physics'
+import { zipSync, dataUrlToBytes } from './zip'
+
+const r3 = (n: number) => Math.round(n * 1000) / 1000
+// Wrap a rotation delta to the shortest equivalent angle in (-180, 180], so a bone whose setup
+// angle sits near the ±180° wrap doesn't bake a ~360° delta (which Spine would spin the long way).
+const normDeg = (d: number) => { d = ((d % 360) + 360) % 360; return d > 180 ? d - 360 : d }
+const hex2 = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255))).toString(16).padStart(2, '0')
+const hex8 = (c: SlotColor) => hex2(c.r) + hex2(c.g) + hex2(c.b) + hex2(c.a)
+
+/** A weighted (bone-skinned) mesh → Spine `mesh` attachment. The studio stores each vertex's bind
+ *  position in bone-local space (bindX/bindY) — which is exactly Spine's weighted format, per bone:
+ *  `boneCount, [boneIndex, x, y, weight]…`. Y is flipped to Spine's +y-up space; uvs pass through. */
+function weightedMeshAttachment(mesh: Mesh, asset: { width: number; height: number }, boneIndex: Map<string, number>): Record<string, unknown> {
+  const uvs: number[] = []
+  for (const uv of mesh.uvs) uvs.push(r3(uv.u), r3(uv.v))
+  const vertices: number[] = []
+  for (let i = 0; i < mesh.vertices.length; i++) {
+    const infl = mesh.weights![i] ?? []
+    vertices.push(infl.length)
+    for (const w of infl) vertices.push(boneIndex.get(w.boneId) ?? 0, r3(w.bindX), r3(-w.bindY), r3(w.weight))
+  }
+  return { type: 'mesh', uvs, triangles: [...mesh.triangles], vertices, hull: 0, width: asset.width, height: asset.height }
+}
+
+/** An UNWEIGHTED mesh → Spine `mesh` attachment (so a `deform`/FFD timeline can target it). Spine
+ *  mesh vertices are bone-local with no separate attachment transform, so the slot offset is baked
+ *  into the positions (Y-flipped). Same flip used by `deformTimeline` for the per-frame deltas. */
+function unweightedMeshAttachment(mesh: Mesh, asset: { width: number; height: number }, offset: Transform): Record<string, unknown> {
+  const M = transformToMatrix(offset)
+  const uvs: number[] = []
+  for (const uv of mesh.uvs) uvs.push(r3(uv.u), r3(uv.v))
+  const vertices: number[] = []
+  for (const v of mesh.vertices) {
+    const [px, py] = applyToPoint(M, v.x, v.y)
+    vertices.push(r3(px), r3(-py))
+  }
+  return { type: 'mesh', uvs, triangles: [...mesh.triangles], vertices, hull: 0, width: asset.width, height: asset.height }
+}
+
+/** Build the Spine skeleton JSON object (bones, slots, default skin, baked animations). */
+export function buildSpineSkeleton(doc: SkeletonDoc): Record<string, unknown> {
+  const byId = new Map(doc.bones.map((b) => [b.id, b]))
+  const boneName = (id: string | null | undefined) => (id ? byId.get(id)?.name ?? 'root' : 'root')
+  const boneIndex = new Map(doc.bones.map((b, i) => [b.id, i])) // for weighted-mesh bone refs
+
+  const bones = doc.bones.map((b) => {
+    const o: Record<string, unknown> = { name: b.name }
+    if (b.parentId) o.parent = boneName(b.parentId)
+    if (b.length) o.length = r3(b.length)
+    const s = b.setup
+    if (s.x) o.x = r3(s.x)
+    if (s.y) o.y = r3(-s.y) // Spine +y is UP
+    if (s.rotation) o.rotation = r3(-s.rotation) // Spine rotation is counter-clockwise
+    if (s.scaleX !== 1) o.scaleX = r3(s.scaleX)
+    if (s.scaleY !== 1) o.scaleY = r3(s.scaleY)
+    // Spine encodes inheritance via the `transform` enum, not booleans.
+    const noRot = b.inheritRotation === false, noScl = b.inheritScale === false
+    if (noRot && noScl) o.transform = 'onlyTranslation'
+    else if (noRot) o.transform = 'noRotationOrReflection'
+    else if (noScl) o.transform = 'noScale'
+    return o
+  })
+
+  // slots in draw order (back→front). Clip-mask slots are exported as Spine `clipping` attachments.
+  const orderedSlots = [...doc.slots].sort((a, b) => a.order - b.order)
+  const drawSlots = orderedSlots.filter((sl) => !sl.clip) // image-bearing slots
+  const clipName = (sl: { name: string }) => sl.name + '_clip'
+  const slots = orderedSlots.map((sl) => {
+    const o: Record<string, unknown> = { name: sl.name, bone: boneName(sl.boneId) }
+    if (sl.clip) { o.attachment = clipName(sl); return o }
+    const imgName = sl.imageId ? doc.images.find((i) => i.id === sl.imageId)?.name : null
+    // a hidden slot shows nothing by default (but its attachment still lives in the skin, so an
+    // animation's attachment timeline can switch it on) — matches the editor's per-slot hide.
+    if (imgName && !sl.hidden) o.attachment = imgName
+    if (sl.color) o.color = hex8(sl.color)
+    if (sl.blend && sl.blend !== 'normal') o.blend = sl.blend
+    return o
+  })
+
+  // Every image a slot can show = its setup image + every image its attachment (swap) timelines
+  // key to, across all clips. They must ALL be attachments in the skin, otherwise Spine has nothing
+  // to switch to and image swaps (blinks, look-around, lip-sync) silently do nothing.
+  const slotImageIds = new Map<string, Set<string>>()
+  for (const sl of drawSlots) slotImageIds.set(sl.id, new Set(sl.imageId ? [sl.imageId] : []))
+  for (const anim of doc.animations) {
+    for (const [slotId, track] of Object.entries(anim.attachmentTracks ?? {})) {
+      const set = slotImageIds.get(slotId)
+      if (!set) continue
+      for (const k of track.keys) if (k.imageId) set.add(k.imageId)
+    }
+  }
+
+  // slots whose mesh is FFD-animated (a deform track somewhere) must export as a Spine mesh, not a
+  // flat region, so the deform timeline has geometry to push around.
+  const slotsWithDeform = new Set<string>()
+  for (const anim of doc.animations) for (const id of Object.keys(anim.deformTracks ?? {})) slotsWithDeform.add(id)
+
+  // default skin — a region attachment per image each slot can show, placed by the slot's offset
+  const attachments: Record<string, Record<string, unknown>> = {}
+  for (const sl of drawSlots) {
+    const ids = slotImageIds.get(sl.id)
+    if (!ids || !ids.size) continue
+    const off = sl.offset
+    const region: Record<string, unknown> = {}
+    for (const imgId of ids) {
+      const asset = doc.images.find((i) => i.id === imgId)
+      if (!asset) continue
+      // a weighted (skinned) mesh deforms across bones — export the setup image as a Spine mesh
+      if (sl.mesh?.weights && imgId === sl.imageId) {
+        region[asset.name] = weightedMeshAttachment(sl.mesh, asset, boneIndex)
+        continue
+      }
+      // an FFD-animated unweighted mesh → Spine mesh so its deform timeline has geometry
+      if (sl.mesh && !sl.mesh.weights && slotsWithDeform.has(sl.id) && imgId === sl.imageId) {
+        region[asset.name] = unweightedMeshAttachment(sl.mesh, asset, sl.offset)
+        continue
+      }
+      const att: Record<string, unknown> = { width: asset.width, height: asset.height }
+      if (off.x) att.x = r3(off.x)
+      if (off.y) att.y = r3(-off.y)
+      if (off.rotation) att.rotation = r3(-off.rotation)
+      if (off.scaleX !== 1) att.scaleX = r3(off.scaleX)
+      if (off.scaleY !== 1) att.scaleY = r3(off.scaleY)
+      region[asset.name] = att
+    }
+    if (Object.keys(region).length) attachments[sl.name] = region
+  }
+
+  // clipping (mask) attachments — clip from this slot up to its end slot (or the last drawn slot).
+  // Spine clipping vertices are bone-local (Y-flipped to Spine space); it has no inverse mode.
+  const lastDrawName = drawSlots.length ? drawSlots[drawSlots.length - 1].name : null
+  for (const sl of orderedSlots) {
+    const clip = sl.clip
+    if (!clip || clip.inverse || !clip.points || clip.points.length < 3) continue
+    const endName = (clip.endSlotId && doc.slots.find((s) => s.id === clip.endSlotId)?.name) || lastDrawName
+    const vertices: number[] = []
+    for (const p of clip.points) vertices.push(r3(p.x), r3(-p.y)) // Spine +y is UP
+    attachments[sl.name] = {
+      [clipName(sl)]: { type: 'clipping', end: endName, vertexCount: clip.points.length, vertices },
+    }
+  }
+
+  const animations: Record<string, unknown> = {}
+  for (const anim of doc.animations) animations[anim.name || 'animation'] = bakeAnimation(doc, anim, byId)
+
+  return {
+    skeleton: { spine: '3.8.99', images: './', audio: '' },
+    bones,
+    slots,
+    skins: [{ name: 'default', attachments }],
+    animations,
+  }
+}
+
+/** Bake one clip into Spine bone timelines (relative to setup) + slot color/attachment timelines. */
+function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { setup: Transform }>): Record<string, unknown> {
+  const fps = doc.fps && doc.fps > 0 ? doc.fps : 30
+  const frames = Math.max(2, Math.round(anim.duration * fps) + 1)
+  const times = Array.from({ length: frames }, (_, i) => Math.min(anim.duration, i / fps))
+  const springs = springSequence(doc, anim, times)
+  const samples = times.map((t, i) => {
+    const locals = constrainedLocals(doc, anim, t)
+    const ov = springs[i]
+    if (ov) for (const [id, rot] of ov) { const l = locals.get(id); if (l) locals.set(id, { ...l, rotation: rot }) }
+    return locals
+  })
+
+  const bonesOut: Record<string, unknown> = {}
+  for (const b of doc.bones) {
+    const setup = byId.get(b.id)!.setup
+    const seq = samples.map((s) => s.get(b.id) ?? setup)
+    // Spine timeline values are RELATIVE to setup: rotate/translate are deltas, scale is a ratio.
+    const rotate = seq.map((l, i) => ({ time: r3(times[i]), angle: r3(normDeg(-(l.rotation - setup.rotation))) }))
+    const translate = seq.map((l, i) => ({ time: r3(times[i]), x: r3(l.x - setup.x), y: r3(-(l.y - setup.y)) }))
+    const scale = seq.map((l, i) => ({ time: r3(times[i]), x: r3(setup.scaleX ? l.scaleX / setup.scaleX : l.scaleX), y: r3(setup.scaleY ? l.scaleY / setup.scaleY : l.scaleY) }))
+    const out: Record<string, unknown> = {}
+    if (varies(rotate, (k) => k.angle)) out.rotate = trim(rotate)
+    if (varies(translate, (k) => k.x + k.y * 1.7)) out.translate = trim(translate)
+    if (varies(scale, (k) => k.x + k.y * 1.7, 1e-4)) out.scale = trim(scale)
+    if (Object.keys(out).length) bonesOut[b.name] = out
+  }
+
+  const slotsOut: Record<string, unknown> = {}
+  const slotName = new Map(doc.slots.map((s) => [s.id, s.name]))
+  // colour timelines
+  for (const [slotId, track] of Object.entries(anim.colorTracks ?? {})) {
+    const name = slotName.get(slotId)
+    if (!name || !track.keys.length) continue
+    const keys = track.keys.map((k) => ({ time: r3(k.time), color: hex8(k), ...(k.easing === 'step' ? { curve: 'stepped' as const } : {}) }))
+    slotsOut[name] = { ...(slotsOut[name] as object), color: keys }
+  }
+  // attachment (image-swap) timelines
+  for (const [slotId, track] of Object.entries(anim.attachmentTracks ?? {})) {
+    const name = slotName.get(slotId)
+    if (!name || !track.keys.length) continue
+    const imgName = (id: string | null) => (id ? doc.images.find((i) => i.id === id)?.name ?? null : null)
+    const keys = track.keys.map((k) => ({ time: r3(k.time), name: imgName(k.imageId) }))
+    slotsOut[name] = { ...(slotsOut[name] as object), attachment: keys }
+  }
+
+  // FFD (free-form deform) timelines → Spine `deform`. Per key, store each vertex's offset from the
+  // setup mesh, in the same bone-local/Y-flipped space the unweighted mesh attachment uses.
+  const deformOut: Record<string, Record<string, unknown>> = {}
+  for (const [slotId, track] of Object.entries(anim.deformTracks ?? {})) {
+    const slot = doc.slots.find((s) => s.id === slotId)
+    if (!slot?.mesh || slot.mesh.weights || !track.keys.length) continue // FFD targets unweighted meshes
+    const name = slotName.get(slotId)
+    const asset = slot.imageId ? doc.images.find((i) => i.id === slot.imageId) : null
+    if (!name || !asset) continue
+    const M = transformToMatrix(slot.offset)
+    const setup = slot.mesh.vertices
+    const keys = track.keys.map((k) => {
+      const verts: number[] = []
+      for (let i = 0; i < setup.length; i++) {
+        const kv = k.vertices[i] ?? setup[i]
+        const [bx, by] = applyToPoint(M, setup[i].x, setup[i].y)
+        const [kx, ky] = applyToPoint(M, kv.x, kv.y)
+        verts.push(r3(kx - bx), r3(-(ky - by)))
+      }
+      const o: Record<string, unknown> = { time: r3(k.time), vertices: verts }
+      if (k.easing === 'step') o.curve = 'stepped'
+      return o
+    })
+    deformOut[name] = { [asset.name]: keys }
+  }
+
+  const result: Record<string, unknown> = {}
+  if (Object.keys(bonesOut).length) result.bones = bonesOut
+  if (Object.keys(slotsOut).length) result.slots = slotsOut
+  if (Object.keys(deformOut).length) result.deform = { default: deformOut }
+
+  // draw-order timeline → Spine `draworder`. Spine stores per-frame OFFSETS relative to the setup
+  // slot order; for each slot that moved, offset = (its index in the keyed order) − (its setup index),
+  // emitted in ascending setup-index order (which Spine's reconstruction algorithm requires).
+  const dot = anim.drawOrderTrack
+  if (dot?.keys?.length) {
+    const setupIds = [...doc.slots].sort((a, b) => a.order - b.order).map((s) => s.id)
+    const setupIdx = new Map(setupIds.map((id, i) => [id, i]))
+    const draworder = dot.keys.map((k) => {
+      const targetIdx = new Map(k.order.map((id, i) => [id, i]))
+      const offsets: { slot: string; offset: number }[] = []
+      for (const id of setupIds) {
+        const ti = targetIdx.get(id)
+        const si = setupIdx.get(id)!
+        if (ti != null && ti !== si) offsets.push({ slot: slotName.get(id) ?? id, offset: ti - si })
+      }
+      return offsets.length ? { time: r3(k.time), offsets } : { time: r3(k.time) }
+    })
+    if (draworder.length) result.draworder = draworder
+  }
+
+  return result
+}
+
+/** Does the timeline actually change? (else we omit it to keep the file small). */
+function varies<T>(keys: T[], val: (k: T) => number, eps = 1e-3): boolean {
+  let lo = Infinity, hi = -Infinity
+  for (const k of keys) { const v = val(k); if (v < lo) lo = v; if (v > hi) hi = v }
+  return hi - lo > eps
+}
+/** Drop interior keys that are collinear with their neighbours (linear curve), shrinking dense bakes. */
+function trim<T extends { time: number }>(keys: T[]): T[] {
+  if (keys.length <= 2) return keys
+  const out: T[] = [keys[0]]
+  const k = Object.keys(keys[0]).filter((p) => p !== 'time' && p !== 'curve')
+  for (let i = 1; i < keys.length - 1; i++) {
+    const a = keys[i - 1], b = keys[i], c = keys[i + 1]
+    const tt = (b.time - a.time) / (c.time - a.time || 1)
+    const same = k.every((p) => {
+      const av = (a as Record<string, number>)[p], bv = (b as Record<string, number>)[p], cv = (c as Record<string, number>)[p]
+      return typeof bv !== 'number' || Math.abs(bv - (av + (cv - av) * tt)) < 1e-3
+    })
+    if (!same) out.push(b)
+  }
+  out.push(keys[keys.length - 1])
+  return out
+}
+
+/** Build the packed atlas: a PNG (blob + data URL) + the Spine `.atlas` text. */
+export async function buildSpineAtlas(doc: SkeletonDoc, baseName: string): Promise<{ pngBlob: Blob; pngDataUrl: string; atlas: string }> {
+  const pad = 2
+  const layout = packImages(doc.images, pad)
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, layout.width)
+  canvas.height = Math.max(1, layout.height)
+  const ctx = canvas.getContext('2d')!
+  const loadImg = (src: string) =>
+    new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src })
+  let atlas = `${baseName}.png\nsize: ${layout.width},${layout.height}\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\n`
+  for (const p of layout.placements) {
+    const asset = doc.images.find((i) => i.id === p.id)
+    if (!asset) continue
+    const img = await loadImg(asset.src)
+    ctx.drawImage(img, p.x + pad, p.y + pad, asset.width, asset.height)
+    atlas += `${asset.name}\n  rotate: false\n  xy: ${p.x + pad}, ${p.y + pad}\n  size: ${asset.width}, ${asset.height}\n  orig: ${asset.width}, ${asset.height}\n  offset: 0, 0\n  index: -1\n`
+  }
+  const pngBlob = await new Promise<Blob>((res) => canvas.toBlob((b) => res(b!), 'image/png'))
+  const pngDataUrl = canvas.toDataURL('image/png')
+  return { pngBlob, pngDataUrl, atlas }
+}
+
+/** A self-contained test page (Pixi + pixi-spine from a CDN, all data embedded inline) so the
+ *  user can double-click and SEE the export render — no server, no fetch (browsers block
+ *  file:// fetches). Has clip buttons + a fit-to-view camera + a visible error area. */
+export function buildTestHtml(name: string, skel: Record<string, unknown>, atlas: string, pngDataUrl: string): string {
+  const safe = (s: string) => s.replace(/<\//g, '<\\/')
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${name} — Spine test</title>
+<style>
+  body{margin:0;background:#15151f;color:#cdd6e0;font:14px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:12px;padding:18px}
+  h3{margin:0;font-weight:600}
+  #stage canvas{background:repeating-conic-gradient(#23232f 0 25%,#1b1b26 0 50%) 50%/24px 24px;border:1px solid #333a48;border-radius:10px}
+  #bar{display:flex;gap:7px;flex-wrap:wrap;justify-content:center;max-width:620px}
+  button{background:#222c3a;color:#cdd6e0;border:1px solid #344056;border-radius:6px;padding:6px 12px;cursor:pointer;font:inherit}
+  button:hover{background:#2c3950}
+  #err{color:#ff8a7a;font-size:13px;max-width:600px;text-align:center;white-space:pre-wrap}
+  .muted{color:#6a7585;font-size:12px}
+</style></head><body>
+<h3>${name} — pixi-spine test</h3>
+<div id="stage"></div>
+<div id="bar"></div>
+<div class="muted">Embedded preview · if a part looks flipped or offset, tell the exporter author.</div>
+<div id="err"></div>
+<!-- Pixi 6 + pixi-spine 3.x. Loaded through Pixi's own loader so the bundle's Spine version is
+     auto-detected (the right runtime parser is picked) and atlas+texture are supplied inline. -->
+<script src="https://pixijs.download/v6.5.10/pixi.min.js"></script>
+<script src="https://unpkg.com/pixi-spine@3.1.2/dist/pixi-spine.umd.js"></script>
+<script>
+const SKEL = ${safe(JSON.stringify(skel))};
+const ATLAS = ${safe(JSON.stringify(atlas))};
+const PNG = ${JSON.stringify(pngDataUrl)};
+function fail(m){ document.getElementById('err').textContent = m; }
+function show(spine, data, app){
+  var b = spine.getLocalBounds();
+  var sc = Math.min(460/(b.width||1), 460/(b.height||1));
+  spine.scale.set(sc);
+  spine.position.set(310 - (b.x + b.width/2)*sc, 285 - (b.y + b.height/2)*sc);
+  app.stage.addChild(spine);
+  var bar = document.getElementById('bar');
+  var names = data.animations.map(function(a){ return a.name; });
+  function play(n){ spine.state.setAnimation(0, n, true);
+    Array.prototype.forEach.call(bar.children, function(c){ c.style.background = c.textContent===n ? '#4f93f7' : '#222c3a'; c.style.color = c.textContent===n ? '#08111f' : '#cdd6e0'; }); }
+  names.forEach(function(n){ var btn=document.createElement('button'); btn.textContent=n; btn.onclick=function(){play(n);}; bar.appendChild(btn); });
+  if(names.length) play(names[0]); else bar.innerHTML='<span class="muted">No animations (rig only — setup pose).</span>';
+}
+window.addEventListener('load', function(){
+  try{
+    if(!window.PIXI){ return fail('Pixi failed to load from the CDN (are you online?).'); }
+    if(!PIXI.spine || !PIXI.spine.Spine){ return fail('pixi-spine failed to load from the CDN (are you online?).'); }
+    var app = new PIXI.Application({width:620,height:560,backgroundAlpha:0,antialias:true});
+    document.getElementById('stage').appendChild(app.view);
+    var img = new Image();
+    img.onload = function(){
+      try{
+        var tex = PIXI.Texture.from(img);
+        var skelUrl = URL.createObjectURL(new Blob([JSON.stringify(SKEL)], { type: 'application/json' }));
+        var loader = new PIXI.Loader();
+        // load as JSON (triggers the spine middleware) + supply atlas text & page texture inline
+        loader.add('skel', skelUrl, {
+          loadType: PIXI.LoaderResource.LOAD_TYPE.XHR,
+          xhrType: PIXI.LoaderResource.XHR_RESPONSE_TYPE.JSON,
+          metadata: { atlasRawData: ATLAS, image: tex }
+        });
+        loader.onError.add(function(e){ fail('Loader error: ' + ((e && e.message) || e)); });
+        loader.load(function(_l, resources){
+          try{
+            var res = resources.skel;
+            if(!res || !res.spineData){ return fail('Parsed, but no spineData' + (res && res.error ? ': ' + res.error : '') + '. PIXI.spine keys: ' + Object.keys(PIXI.spine).join(', ')); }
+            show(new PIXI.spine.Spine(res.spineData), res.spineData, app);
+          }catch(e){ fail('Build error: ' + e.message); }
+        });
+      }catch(e){ fail('Spine load error: ' + e.message); }
+    };
+    img.onerror = function(){ fail('Could not decode the embedded texture.'); };
+    img.src = PNG;
+  }catch(e){ fail('Error: ' + e.message); }
+});
+</script></body></html>`
+}
+
+/** Export the document as a pixi-spine bundle (.json + .atlas + .png) inside a ZIP download. */
+export async function exportSpineBundle(doc: SkeletonDoc): Promise<{ bones: number; slots: number; animations: number; bytes: number }> {
+  const name = (doc.name || 'skeleton').replace(/[^a-z0-9_.-]+/gi, '_') || 'skeleton'
+  const skel = buildSpineSkeleton(doc)
+  const { pngBlob, pngDataUrl, atlas } = await buildSpineAtlas(doc, name)
+  const enc = new TextEncoder()
+  const pngBytes = new Uint8Array(await pngBlob.arrayBuffer())
+  const readme =
+    'Spine-runtime export for pixi-spine.\n\n' +
+    'QUICK CHECK: double-click test.html to preview it (self-contained — Pixi + pixi-spine from a CDN, all data embedded; needs internet for the CDN).\n\n' +
+    `IN YOUR GAME: serve this folder and load ${name}.json (it pulls in ${name}.atlas + ${name}.png):\n` +
+    `  const res = await PIXI.Assets.load("${name}.json");\n` +
+    '  const spine = new Spine(res.spineData);\n' +
+    '  spine.state.setAnimation(0, "<clipName>", true);\n' +
+    'Keep the .json, .atlas and .png together in the same folder.\n'
+  const zip = zipSync([
+    { name: `${name}.json`, data: enc.encode(JSON.stringify(skel)) },
+    { name: `${name}.atlas`, data: enc.encode(atlas) },
+    { name: `${name}.png`, data: pngBytes },
+    { name: 'test.html', data: enc.encode(buildTestHtml(name, skel, atlas, pngDataUrl)) },
+    { name: 'README.txt', data: enc.encode(readme) },
+  ])
+  void dataUrlToBytes
+  const blob = new Blob([zip.buffer as ArrayBuffer], { type: 'application/zip' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${name}_spine.zip`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return { bones: doc.bones.length, slots: doc.slots.length, animations: doc.animations.length, bytes: zip.length }
+}
