@@ -1,0 +1,13 @@
+{
+  "name": "Keyframe.it — 2D Skeletal Animation",
+  "short_name": "Keyframe.it",
+  "description": "Browser-based 2D skeletal animation for game-ready sprites. Rig, animate, and export to pixi-spine.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#15151f",
+  "theme_color": "#15151f",
+  "icons": [
+    { "src": "/favicon.svg", "type": "image/svg+xml", "sizes": "any" }
+  ]
+}

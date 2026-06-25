@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
+  <defs>
+    <radialGradient id="bg" cx="32%" cy="38%" r="80%">
+      <stop offset="0%" stop-color="#1d1d2b"/>
+      <stop offset="100%" stop-color="#121019"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <!-- keyframe-track motif: a dim baseline with diamonds -->
+  <line x1="120" y1="468" x2="1080" y2="468" stroke="#2c2c3c" stroke-width="3"/>
+  <g fill="#3a3a4e">
+    <path d="M240 468 L258 450 276 468 258 486 Z"/>
+    <path d="M450 468 L468 450 486 468 468 486 Z"/>
+    <path d="M810 468 L828 450 846 468 828 486 Z"/>
+    <path d="M1020 468 L1038 450 1056 468 1038 486 Z"/>
+  </g>
+  <path d="M630 468 L654 444 678 468 654 492 Z" fill="#ffcc33"/>
+  <!-- brand mark -->
+  <path d="M150 232 L210 292 150 352 90 292 Z" fill="#ffcc33"/>
+  <path d="M150 232 L210 292 150 352 Z" fill="#000" opacity="0.12"/>
+  <text x="246" y="312" font-size="92" font-weight="700" letter-spacing="-1">
+    <tspan fill="#ffffff">Keyframe</tspan><tspan fill="#ffcc33">.</tspan><tspan fill="#ffffff">it</tspan>
+  </text>
+  <text x="250" y="372" font-size="34" fill="#aab2c0">2D skeletal animation for game-ready sprites</text>
+  <text x="250" y="416" font-size="24" fill="#6f7a8c">Rig · animate · export to pixi-spine — right in the browser</text>
+</svg>
