@@ -12,6 +12,7 @@ initAutosave()
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
-    <Analytics />
+    {/* Vercel Web Analytics — only on the deployed site (it no-ops/logs in dev anyway) */}
+    {import.meta.env.PROD && <Analytics />}
   </StrictMode>,
 )
