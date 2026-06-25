@@ -257,15 +257,12 @@ export function Toolbar() {
         </button>
       </div>
 
-      <div className="group">
-        <button
-          onClick={() => setPlaying(!playing)}
-          disabled={mode !== 'animate'}
-          title="Play / pause"
-        >
-          {playing ? '⏸ Pause' : '▶ Play'}
-        </button>
-        {mode === 'animate' && (
+      {/* transport is animation-only — hidden entirely in setup mode */}
+      {mode === 'animate' && (
+        <div className="group">
+          <button onClick={() => setPlaying(!playing)} title="Play / pause">
+            {playing ? '⏸ Pause' : '▶ Play'}
+          </button>
           <button
             className={recording ? 'recording' : ''}
             onClick={() => setRecording(!recording)}
@@ -277,8 +274,8 @@ export function Toolbar() {
           >
             {recording ? '● REC' : '○ REC'}
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       <div className="group">
         <button onClick={() => undo()} disabled={!canUndo} title="Undo (Ctrl+Z)">
