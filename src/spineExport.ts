@@ -155,11 +155,37 @@ export function buildSpineSkeleton(doc: SkeletonDoc): Record<string, unknown> {
   const animations: Record<string, unknown> = {}
   for (const anim of doc.animations) animations[anim.name || 'animation'] = bakeAnimation(doc, anim, byId)
 
+  // variant (mix-and-match) skins: each editor skin overrides specific slots' images. In Spine a
+  // variant skin re-points the slot's DEFAULT attachment NAME to a different atlas region (via `path`),
+  // so switching skins swaps the art without touching the animations. (Mesh-slot swaps would need
+  // linked meshes — skipped in v1.)
+  const extraSkins: { name: string; attachments: Record<string, Record<string, unknown>> }[] = []
+  for (const sk of doc.skins ?? []) {
+    const skAtt: Record<string, Record<string, unknown>> = {}
+    for (const [slotId, imgId] of Object.entries(sk.attachments ?? {})) {
+      if (!imgId) continue
+      const slot = doc.slots.find((s) => s.id === slotId)
+      if (!slot || slot.clip || slot.hidden || slot.mesh) continue
+      const defImg = slot.imageId ? doc.images.find((i) => i.id === slot.imageId) : null
+      const ovImg = doc.images.find((i) => i.id === imgId)
+      if (!defImg || !ovImg) continue // need a base attachment name to override
+      const off = slot.offset
+      const att: Record<string, unknown> = { path: ovImg.name, width: ovImg.width, height: ovImg.height }
+      if (off.x) att.x = r3(off.x)
+      if (off.y) att.y = r3(-off.y)
+      if (off.rotation) att.rotation = r3(-off.rotation)
+      if (off.scaleX !== 1) att.scaleX = r3(off.scaleX)
+      if (off.scaleY !== 1) att.scaleY = r3(off.scaleY)
+      skAtt[slot.name] = { [defImg.name]: att }
+    }
+    if (Object.keys(skAtt).length) extraSkins.push({ name: sk.name, attachments: skAtt })
+  }
+
   return {
     skeleton: { spine: '3.8.99', images: './', audio: '' },
     bones,
     slots,
-    skins: [{ name: 'default', attachments }],
+    skins: [{ name: 'default', attachments }, ...extraSkins],
     animations,
   }
 }
