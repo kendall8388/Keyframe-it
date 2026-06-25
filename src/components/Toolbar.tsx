@@ -5,8 +5,6 @@ import { parseDoc, quickSave } from '../io'
 import { packageProjectZip } from '../zip'
 import { undo, redo } from '../history'
 import { Menu, MenuItem, MenuDivider } from './Menu'
-import { SYMBOL_KINDS, SYMBOL_SIZES } from '../symbol'
-import { FX_PACKS } from '../fx'
 
 export function Toolbar() {
   const mode = useStore((s) => s.mode)
@@ -21,7 +19,6 @@ export function Toolbar() {
   const setRecording = useStore((s) => s.setRecording)
   const addImage = useStore((s) => s.addImage)
   const loadDoc = useStore((s) => s.loadDoc)
-  const loadExample = useStore((s) => s.loadExample)
   const openSlicer = useStore((s) => s.openSlicer)
   const canUndo = useStore((s) => s.canUndo)
   const canRedo = useStore((s) => s.canRedo)
@@ -296,7 +293,7 @@ export function Toolbar() {
         🖼 Image Studio
       </button>
 
-      <Menu label="✨ AI & Create" title="AI tools, poser, templates" align="right">
+      <Menu label="✨ AI" title="AI rigging & animation" align="right">
         <MenuItem onClick={() => useStore.getState().setAiRigOpen(true)} title="Let Claude rig a character (from an image, a part sheet, or the parts in the scene)">
           ✨ AI Rig…
         </MenuItem>
@@ -307,40 +304,6 @@ export function Toolbar() {
         >
           ✨ AI Animate…
         </MenuItem>
-        <MenuDivider />
-        <MenuItem onClick={() => useStore.getState().setPoserOpen(true)} title="Capture key poses and build a pose-to-pose animation">
-          🤸 Poser…
-        </MenuItem>
-        <MenuDivider />
-        <MenuItem onClick={() => loadExample()} title="Load the built-in Cat — the example character to pose, rig & art-swap">
-          🐱 Cat (example character)
-        </MenuItem>
-        <MenuDivider />
-        {SYMBOL_KINDS.map(({ kind, label }) => (
-          <MenuItem
-            key={kind}
-            onClick={() => useStore.getState().loadSlotSymbol(kind)}
-            title={`Load the ${label} slot symbol — idle / land / anticipation / win clips, ready to export to pixi-spine`}
-          >
-            💎 Slot symbol — {label}
-          </MenuItem>
-        ))}
-        <MenuDivider />
-        {SYMBOL_SIZES.map((size) => (
-          <MenuItem
-            key={size}
-            onClick={() => useStore.getState().loadBlankSymbol(size)}
-            title={`A blank ${size}×${size} symbol cell with a placeholder — drop in your own art, then stack the Win FX packs`}
-          >
-            🆕 Blank symbol — {size}²
-          </MenuItem>
-        ))}
-        <MenuDivider />
-        {FX_PACKS.map((fx) => (
-          <MenuItem key={fx.id} onClick={() => useStore.getState().addFx(fx.id)} title={`${fx.desc} — adds to the win clip with default settings (undoable). Tune them in the ✨ Win FX panel.`}>
-            {fx.label}
-          </MenuItem>
-        ))}
       </Menu>
 
       {/* hidden file inputs (kept mounted so menu clicks can trigger them) */}

@@ -2437,7 +2437,8 @@ button.ai-btn:hover:not(:disabled) {
 .export-formats button {
   padding: 6px 4px;
 }
-.fx-panel {
+.fx-panel,
+.poser-panel {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2445,6 +2446,7 @@ button.ai-btn:hover:not(:disabled) {
   overflow: auto;
   min-height: 0;
 }
+.poser-panel .poser-build-btn { width: 100%; padding: 8px; }
 .fx-row {
   display: flex;
   flex-direction: column;
