@@ -468,11 +468,21 @@ export function buildPlayerHtml(doc: SkeletonDoc, opts: HtmlExportOpts): string 
 
     function mk(tag, txt, cls) { var e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; }
 
+    // configured crossfade (mix) time, in seconds, for a from->to clip switch (by name)
+    function animId(nm) { var a = (DOC.animations || []).find(function (x) { return x.name === nm; }); return a && a.id; }
+    function mixSecs(fromName, toName) {
+      var fi = animId(fromName), ti = animId(toName);
+      var o = (DOC.mixes || []).find(function (m) { return m.from === fi && m.to === ti; });
+      return o ? o.duration : (DOC.mixDefault || 0);
+    }
+
     // one button per clip
     (DOC.animations || []).forEach(function (a) {
       var b = mk('button', a.name, a.name === current ? 'on' : '');
       b.onclick = function () {
-        player.setAnimation(a.name); player.play(); playing = true; current = a.name;
+        var d = mixSecs(current, a.name);
+        if (d > 0 && player.crossfade) player.crossfade(a.name, d); else player.setAnimation(a.name);
+        player.play(); playing = true; current = a.name;
         Array.prototype.forEach.call(clipsEl.children, function (c) { c.classList.toggle('on', c === b); });
         setPlay();
       };

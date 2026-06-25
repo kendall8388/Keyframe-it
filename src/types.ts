@@ -371,6 +371,12 @@ export interface SkeletonDoc {
   // region (where the art should sit, leaving margin for FX that spill outside). Centred on origin,
   // square, never exported. Toggle by setting/clearing it.
   cellGuide?: { size: number; art: number }
+  // Animation transition (mix) times, in seconds — how long to crossfade when switching clips.
+  // Spine stores these at RUNTIME (AnimationStateData), not in the skeleton file, so they're applied
+  // by the exported players and shipped as a snippet for pixi-spine. from/to are animation IDs;
+  // `mixDefault` is the fallback for any pair without an explicit override.
+  mixDefault?: number
+  mixes?: { from: string; to: string; duration: number }[]
 }
 
 /** An on-canvas joystick: dragging its knob sets a control bone's local x/y within ±range.

@@ -340,7 +340,13 @@ export async function buildSpineAtlas(doc: SkeletonDoc, baseName: string): Promi
 /** A self-contained test page (Pixi + pixi-spine from a CDN, all data embedded inline) so the
  *  user can double-click and SEE the export render — no server, no fetch (browsers block
  *  file:// fetches). Has clip buttons + a fit-to-view camera + a visible error area. */
-export function buildTestHtml(name: string, skel: Record<string, unknown>, atlas: string, pngDataUrl: string): string {
+export function buildTestHtml(
+  name: string,
+  skel: Record<string, unknown>,
+  atlas: string,
+  pngDataUrl: string,
+  mix?: { default: number; pairs: { from: string; to: string; duration: number }[] },
+): string {
   const safe = (s: string) => s.replace(/<\//g, '<\\/')
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${name} — Spine test</title>
 <style>
@@ -366,8 +372,17 @@ export function buildTestHtml(name: string, skel: Record<string, unknown>, atlas
 const SKEL = ${safe(JSON.stringify(skel))};
 const ATLAS = ${safe(JSON.stringify(atlas))};
 const PNG = ${JSON.stringify(pngDataUrl)};
+const MIX = ${safe(JSON.stringify(mix ?? { default: 0, pairs: [] }))};
 function fail(m){ document.getElementById('err').textContent = m; }
+function applyMix(spine){
+  // Spine crossfade times live at runtime (AnimationStateData), not in the .json
+  try { var sd = spine.state.data;
+    if (MIX.default) sd.defaultMix = MIX.default;
+    (MIX.pairs || []).forEach(function(p){ try { sd.setMix(p.from, p.to, p.duration); } catch(e){} });
+  } catch(e){}
+}
 function show(spine, data, app){
+  applyMix(spine);
   var b = spine.getLocalBounds();
   var sc = Math.min(460/(b.width||1), 460/(b.height||1));
   spine.scale.set(sc);
@@ -422,6 +437,21 @@ export async function exportSpineBundle(doc: SkeletonDoc): Promise<{ bones: numb
   const { pngBlob, pngDataUrl, atlas } = await buildSpineAtlas(doc, name)
   const enc = new TextEncoder()
   const pngBytes = new Uint8Array(await pngBlob.arrayBuffer())
+
+  // crossfade (mix) config, resolved from animation ids to NAMES for the Spine runtime
+  const animName = (id: string) => doc.animations.find((a) => a.id === id)?.name
+  const mixPairs = (doc.mixes ?? [])
+    .map((m) => ({ from: animName(m.from), to: animName(m.to), duration: m.duration }))
+    .filter((p): p is { from: string; to: string; duration: number } => !!p.from && !!p.to)
+  const mix = { default: doc.mixDefault ?? 0, pairs: mixPairs }
+  const mixSnippet =
+    mix.default || mix.pairs.length
+      ? '\nTRANSITIONS (crossfade times) — Spine keeps these at RUNTIME, not in the .json:\n' +
+        (mix.default ? `  spine.state.data.defaultMix = ${mix.default};\n` : '') +
+        mix.pairs.map((p) => `  spine.state.data.setMix("${p.from}", "${p.to}", ${p.duration});\n`).join('') +
+        '(test.html already applies these.)\n'
+      : ''
+
   const readme =
     'Spine-runtime export for pixi-spine.\n\n' +
     'QUICK CHECK: double-click test.html to preview it (self-contained — Pixi + pixi-spine from a CDN, all data embedded; needs internet for the CDN).\n\n' +
@@ -429,12 +459,13 @@ export async function exportSpineBundle(doc: SkeletonDoc): Promise<{ bones: numb
     `  const res = await PIXI.Assets.load("${name}.json");\n` +
     '  const spine = new Spine(res.spineData);\n' +
     '  spine.state.setAnimation(0, "<clipName>", true);\n' +
+    mixSnippet +
     'Keep the .json, .atlas and .png together in the same folder.\n'
   const zip = zipSync([
     { name: `${name}.json`, data: enc.encode(JSON.stringify(skel)) },
     { name: `${name}.atlas`, data: enc.encode(atlas) },
     { name: `${name}.png`, data: pngBytes },
-    { name: 'test.html', data: enc.encode(buildTestHtml(name, skel, atlas, pngDataUrl)) },
+    { name: 'test.html', data: enc.encode(buildTestHtml(name, skel, atlas, pngDataUrl, mix)) },
     { name: 'README.txt', data: enc.encode(readme) },
   ])
   void dataUrlToBytes

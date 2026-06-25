@@ -23,6 +23,7 @@ import { AiRigModal } from './components/AiRigModal'
 import { SaveModal } from './components/SaveModal'
 import { PoserPanel } from './components/PoserModal'
 import { ReelPreview } from './components/ReelPreview'
+import { TransitionsPanel } from './components/TransitionsPanel'
 import { ImageEditor } from './components/ImageEditor'
 import { ImagesModal } from './components/ImagesModal'
 import { SlidersPanel } from './components/SlidersModal'
@@ -71,13 +72,14 @@ const PANELS: Record<string, { title: string; render: () => ReactNode }> = {
   fx: { title: '✨ Win FX', render: () => <FxPanel /> },
   poser: { title: '🤸 Poser', render: () => <PoserPanel /> },
   reel: { title: '🎰 Reel', render: () => <ReelPreview /> },
+  transitions: { title: '🔀 Transitions', render: () => <TransitionsPanel /> },
 }
 const ALL_PANELS = Object.keys(PANELS)
 // where a closed panel re-opens when toggled back on from the Panels menu
-const DEFAULT_ZONE: Record<string, Zone> = { hierarchy: 'left', outliner: 'left', assets: 'left', inspector: 'right', problems: 'right', sliders: 'right', transforms: 'right', fx: 'right', poser: 'right', reel: 'right', timeline: 'bottom', graph: 'bottom' }
+const DEFAULT_ZONE: Record<string, Zone> = { hierarchy: 'left', outliner: 'left', assets: 'left', inspector: 'right', problems: 'right', sliders: 'right', transforms: 'right', fx: 'right', poser: 'right', reel: 'right', transitions: 'right', timeline: 'bottom', graph: 'bottom' }
 const DEFAULT_DOCK: Dock = {
   left: [{ gid: 'd-left', ids: ['hierarchy', 'outliner', 'assets'], active: 'hierarchy' }],
-  right: [{ gid: 'd-right', ids: ['inspector', 'problems', 'fx', 'reel', 'sliders', 'transforms'], active: 'inspector' }],
+  right: [{ gid: 'd-right', ids: ['inspector', 'problems', 'fx', 'reel', 'transitions', 'sliders', 'transforms'], active: 'inspector' }],
   bottom: [{ gid: 'd-bottom', ids: ['timeline', 'graph'], active: 'timeline' }],
   known: ALL_PANELS,
 }

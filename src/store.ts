@@ -289,6 +289,12 @@ interface EditorState {
   setWind: (wind: Partial<{ strength: number; speed: number }>) => void
   /** Set or clear (null) the slot-symbol cell guide — outer cell size + inner art-safe size. */
   setCellGuide: (g: { size: number; art: number } | null) => void
+  /** Default crossfade (mix) time in seconds between any two clips that lack an explicit override. */
+  setMixDefault: (seconds: number) => void
+  /** Set/clear a per-pair crossfade time (seconds) for from→to animation ids; <=0 removes it. */
+  setMix: (fromId: string, toId: string, seconds: number) => void
+  /** Remove a per-pair crossfade override. */
+  removeMix: (fromId: string, toId: string) => void
   /** On-canvas joystick controllers that drive a bone's local translation. */
   addController: (boneId: string) => void
   deleteController: (id: string) => void
@@ -813,6 +819,36 @@ export const useStore = create<EditorState>((set, get) => ({
       const doc = { ...s.doc }
       if (g) doc.cellGuide = g
       else delete doc.cellGuide
+      return { doc }
+    }),
+
+  setMixDefault: (seconds) =>
+    set((s) => {
+      const doc = { ...s.doc }
+      const v = Math.max(0, seconds)
+      if (v) doc.mixDefault = v
+      else delete doc.mixDefault
+      return { doc }
+    }),
+
+  setMix: (fromId, toId, seconds) =>
+    set((s) => {
+      if (fromId === toId) return s
+      const rest = (s.doc.mixes ?? []).filter((m) => !(m.from === fromId && m.to === toId))
+      const v = Math.max(0, seconds)
+      const mixes = v > 0 ? [...rest, { from: fromId, to: toId, duration: v }] : rest
+      const doc = { ...s.doc }
+      if (mixes.length) doc.mixes = mixes
+      else delete doc.mixes
+      return { doc }
+    }),
+
+  removeMix: (fromId, toId) =>
+    set((s) => {
+      const mixes = (s.doc.mixes ?? []).filter((m) => !(m.from === fromId && m.to === toId))
+      const doc = { ...s.doc }
+      if (mixes.length) doc.mixes = mixes
+      else delete doc.mixes
       return { doc }
     }),
 
