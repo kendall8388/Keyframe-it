@@ -107,6 +107,7 @@ export function ImageEditor() {
   const [color, setColor] = useState('#ffffff') // foreground colour
   const [bgColor, setBgColor] = useState('#000000') // background colour
   const [tol, setTol] = useState(40)
+  const [edgePx, setEdgePx] = useState(2) // how many edge px to eat when deleting / cleaning fringe
   const [fxSize, setFxSize] = useState(4)
   const [margin, setMargin] = useState(24)
   const [bri, setBri] = useState(0) // signed: 0 = no change, ±100 → CSS (100±100)%
@@ -531,6 +532,7 @@ export function ImageEditor() {
     const tolSq = 3 * tol * tol
     const stack = [sy * w + sx]
     const seen = new Uint8Array(w * h)
+    const flooded: number[] = [] // pixels cleared this click — erode inward from their border
     while (stack.length) {
       const p = stack.pop()!
       if (seen[p]) continue
@@ -539,12 +541,32 @@ export function ImageEditor() {
       const dr = d[o] - tr, dg = d[o + 1] - tg, db = d[o + 2] - tb, da = d[o + 3] - ta
       if (dr * dr + dg * dg + db * db + da * da > tolSq) continue
       d[o + 3] = 0
+      flooded.push(p)
       const x = p % w
       const y = (p / w) | 0
       if (x > 0) stack.push(p - 1)
       if (x < w - 1) stack.push(p + 1)
       if (y > 0) stack.push(p - w)
       if (y < h - 1) stack.push(p + w)
+    }
+    // eat the anti-aliased rim: erode `edgePx` px inward from the freshly-cleared boundary only
+    // (so repeated clicks don't compound away the art).
+    const n = Math.max(0, Math.round(edgePx))
+    if (n && flooded.length) {
+      const cleared = new Uint8Array(w * h)
+      let frontier = flooded
+      for (let k = 0; k < n && frontier.length; k++) {
+        const next: number[] = []
+        for (const p of frontier) {
+          const x = p % w, y = (p / w) | 0
+          const nb = [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1]
+          for (const q of nb) {
+            if (q < 0 || cleared[q]) continue
+            if (d[q * 4 + 3] !== 0) { cleared[q] = 1; d[q * 4 + 3] = 0; next.push(q) }
+          }
+        }
+        frontier = next
+      }
     }
     ctx.putImageData(id, 0, 0)
     recomposite()
@@ -877,17 +899,60 @@ export function ImageEditor() {
     setHasSel(false)
     drawOverlay()
   }
+  // grow a white selection mask outward by `n` px (8-connected) so deleting it also takes the
+  // anti-aliased rim that sits just outside the tolerance boundary.
+  const grownMask = (mask: HTMLCanvasElement, n: number) => {
+    if (n <= 0) return mask
+    let cur = mask
+    const offs = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]]
+    for (let k = 0; k < n; k++) {
+      const out = makeCanvas(cur.width, cur.height)
+      const c = out.getContext('2d')!
+      c.drawImage(cur, 0, 0)
+      for (const [dx, dy] of offs) c.drawImage(cur, dx, dy)
+      cur = out
+    }
+    return cur
+  }
   const deleteSel = (inside: boolean) => {
     if (!selMask.current) return
     snapshot()
     const ctx = actx()
+    // when erasing the selected region (e.g. a magic-wand bg pick), grow it by `edgePx` so the
+    // fringe just outside the selection goes too. Keep-only stays exact.
+    const mask = inside ? grownMask(selMask.current, Math.max(0, Math.round(edgePx))) : selMask.current
     ctx.save()
-    // inside → erase masked area; keep-only → keep masked area
     ctx.globalCompositeOperation = inside ? 'destination-out' : 'destination-in'
-    ctx.drawImage(selMask.current, 0, 0)
+    ctx.drawImage(mask, 0, 0)
     ctx.restore()
     clearSel()
     recomposite()
+  }
+  // defringe the active layer: drop faint (<th) pixels, then erode `n` px off every edge that
+  // borders transparency — removes a leftover anti-aliased halo without needing a selection.
+  const cleanEdges = () => {
+    const n = Math.max(1, Math.round(edgePx))
+    snapshot()
+    const ctx = actx()
+    const w = dims.w, h = dims.h
+    const id = ctx.getImageData(0, 0, w, h)
+    const a = id.data
+    const op = new Uint8Array(w * h)
+    for (let i = 0; i < w * h; i++) op[i] = a[i * 4 + 3] > 36 ? 1 : 0
+    for (let k = 0; k < n; k++) {
+      const nx = op.slice()
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const i = y * w + x
+          if (!op[i]) continue
+          if ((x > 0 && !op[i - 1]) || (x < w - 1 && !op[i + 1]) || (y > 0 && !op[i - w]) || (y < h - 1 && !op[i + w])) nx[i] = 0
+        }
+      op.set(nx)
+    }
+    for (let i = 0; i < w * h; i++) if (!op[i]) a[i * 4 + 3] = 0
+    ctx.putImageData(id, 0, 0)
+    recomposite()
+    flashMsg(`Cleaned ${n}px of fringe off the edges`)
   }
 
   // ---- whole-image transforms (all layers) ----
@@ -1365,6 +1430,13 @@ export function ImageEditor() {
                 <button className="mini" onClick={effectOutline} title="Add a coloured outline (uses the brush colour)">▢ Outline</button>
                 <button className="mini" onClick={effectShadow}>◍ Shadow</button>
                 <label className="field tiny"><span>w</span><input type="range" min={1} max={40} value={fxSize} onChange={(e) => setFxSize(+e.target.value)} /><span className="range-val">{fxSize}</span></label>
+              </div>
+              <div className="ie-group">
+                <button className="mini" onClick={cleanEdges} title="Remove a leftover anti-aliased halo: drop faint pixels and erode 'edge' px off every transparent border">✂ Clean edges</button>
+                <label className="field tiny" title="Edge pixels to remove. Also how far magic-wand 'Delete in' and ✨ Magic erase eat past the edge (0 = exact).">
+                  <span>edge</span>
+                  <input className="ie-num" type="number" min={0} max={20} value={edgePx} onChange={(e) => setEdgePx(Math.max(0, Math.min(20, Math.round(+e.target.value) || 0)))} />
+                </label>
               </div>
             </div>
 
