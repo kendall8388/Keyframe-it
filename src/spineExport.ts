@@ -6,7 +6,7 @@
 // counter-clockwise rotation). Meshed slots export as plain regions (their FFD deform is a known
 // v1 limitation). Bundled as a ZIP via the dependency-free zip writer.
 import type { Animation, Mesh, SkeletonDoc, SlotColor, Transform } from './types'
-import { packImages } from './engine/atlas'
+import { packImages, extrudeTile } from './engine/atlas'
 import { applyToPoint, transformToMatrix } from './math'
 import { constrainedLocals } from './engine/pose'
 import { springSequence } from './engine/physics'
@@ -329,7 +329,10 @@ export async function buildSpineAtlas(doc: SkeletonDoc, baseName: string): Promi
     const asset = doc.images.find((i) => i.id === p.id)
     if (!asset) continue
     const img = await loadImg(asset.src)
-    ctx.drawImage(img, p.x + pad, p.y + pad, asset.width, asset.height)
+    // bleed each part's edge colour into its padding ring so linear filtering in the
+    // runtime doesn't sample transparent black at the seams (the "fuzzy edge" halo).
+    const tile = extrudeTile(img, asset.width, asset.height, pad)
+    ctx.drawImage(tile, p.x, p.y)
     atlas += `${asset.name}\n  rotate: false\n  xy: ${p.x + pad}, ${p.y + pad}\n  size: ${asset.width}, ${asset.height}\n  orig: ${asset.width}, ${asset.height}\n  offset: 0, 0\n  index: -1\n`
   }
   const pngBlob = await new Promise<Blob>((res) => canvas.toBlob((b) => res(b!), 'image/png'))

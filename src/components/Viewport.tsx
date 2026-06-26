@@ -364,6 +364,9 @@ export function Viewport() {
     const h = canvas.height / dpr
 
     ctx.clearRect(0, 0, w, h)
+    // high-quality resampling so scaled part art stays crisp instead of soft
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
     drawGrid(ctx, w, h, view.panX, view.panY, view.zoom)
 
     const viewMat: Mat = [view.zoom, 0, 0, view.zoom, view.panX, view.panY]

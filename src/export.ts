@@ -10,7 +10,7 @@ import { encodeGif, type GifFrame } from './engine/gif'
 import { drawMesh } from './engine/mesh'
 import { skinVertices } from './engine/skin'
 import { resolveImageId } from './store'
-import { packImages } from './engine/atlas'
+import { packImages, extrudeTile } from './engine/atlas'
 import runtimeSrc from 'virtual:spine-runtime'
 
 export interface ExportOpts {
@@ -328,11 +328,25 @@ export async function exportAtlas(doc: SkeletonDoc, padding = 2, trim = true, sc
   canvas.width = Math.ceil(layout.width * scale)
   canvas.height = Math.ceil(layout.height * scale)
   const ctx = canvas.getContext('2d')!
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
   for (const p of layout.placements) {
     const asset = doc.images.find((i) => i.id === p.id)
     const img = asset && getImage(asset)
     const tb = trims.get(p.id)!
-    if (img) ctx.drawImage(img, tb.x, tb.y, tb.w, tb.h, p.x * scale, p.y * scale, p.w * scale, p.h * scale)
+    if (!img) continue
+    // crop to the used region, bleed its edge colour into the `padding` ring (no
+    // dark fringe at the seams), then place it scaled. The art still lands at p.x/p.y.
+    const crop = document.createElement('canvas')
+    crop.width = tb.w
+    crop.height = tb.h
+    crop.getContext('2d')!.drawImage(img, tb.x, tb.y, tb.w, tb.h, 0, 0, tb.w, tb.h)
+    const tile = extrudeTile(crop, tb.w, tb.h, padding)
+    ctx.drawImage(
+      tile,
+      (p.x - padding) * scale, (p.y - padding) * scale,
+      (tb.w + padding * 2) * scale, (tb.h + padding * 2) * scale,
+    )
   }
   const suffix = scale !== 1 ? `@${scale}x` : ''
   const name = doc.name || 'atlas'

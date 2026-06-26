@@ -51,3 +51,37 @@ export function packImages(images: ImageAsset[], padding = 2, maxWidth = 2048): 
 
   return { width: Math.max(1, atlasW), height: Math.max(1, y + shelfH), placements }
 }
+
+/**
+ * Edge-extrude (alpha bleed) a cutout image into a tile with a `pad`-px transparent
+ * margin around it. A linear-filtered atlas samples the edge texel against its
+ * neighbour; if that neighbour is transparent black it produces a dark, fuzzy
+ * fringe. Bleeding the part's own edge colour outward into the margin removes it.
+ *
+ * The part is drawn centred at (pad, pad); each pass smears the existing pixels 1px
+ * outward via `destination-over` (which only fills still-transparent pixels, so the
+ * opaque art is never touched and anti-aliased edges keep their ramp — now over solid
+ * colour instead of black). Returns a (w+2·pad)×(h+2·pad) canvas.
+ */
+export function extrudeTile(
+  img: CanvasImageSource,
+  w: number,
+  h: number,
+  pad: number,
+): HTMLCanvasElement {
+  const cv = document.createElement('canvas')
+  cv.width = w + pad * 2
+  cv.height = h + pad * 2
+  const c = cv.getContext('2d')!
+  c.imageSmoothingEnabled = false
+  c.drawImage(img, pad, pad, w, h)
+  for (let i = 0; i < pad; i++) {
+    c.globalCompositeOperation = 'destination-over'
+    c.drawImage(cv, -1, 0)
+    c.drawImage(cv, 1, 0)
+    c.drawImage(cv, 0, -1)
+    c.drawImage(cv, 0, 1)
+  }
+  c.globalCompositeOperation = 'source-over'
+  return cv
+}
