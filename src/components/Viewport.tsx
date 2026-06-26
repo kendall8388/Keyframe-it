@@ -1601,17 +1601,9 @@ export function Viewport() {
       if (s.meshTrace) {
         const m = slotImageMatrix(s.meshTrace.slotId)
         if (m) {
-          const pts = s.meshTrace.points
-          // close the loop by clicking the first (orange) point
-          if (pts.length >= 3) {
-            const [fwx, fwy] = applyToPoint(m, pts[0].x, pts[0].y)
-            if (Math.hypot(fwx * s.view.zoom + s.view.panX - sx, fwy * s.view.zoom + s.view.panY - sy) < 12) {
-              s.finishMeshTrace()
-              drag.current = { kind: 'none', startX: sx, startY: sy }
-              return
-            }
-          }
-          // grabbed an existing trace point? Alt-click removes it, otherwise drag to reposition
+          // grabbed an existing trace point? Alt-click removes it; otherwise start a drag. A drag on
+          // the first point repositions it, while a click (no movement) closes the loop — decided in
+          // onPointerUp so point 0 is both the close handle AND draggable.
           const hit = traceVertexHit(sx, sy)
           if (hit >= 0) {
             if (e.altKey) { s.deleteTracePoint(hit); drag.current = { kind: 'none', startX: sx, startY: sy }; requestRender(); return }
@@ -2238,6 +2230,16 @@ export function Viewport() {
       guideStroke.current = []
       drag.current = { kind: 'none', startX: 0, startY: 0 }
       requestRender()
+      return
+    }
+
+    if (d.kind === 'traceVertex') {
+      // a click (no real movement) on the first point closes the loop; a drag just repositioned it
+      const r = canvas.getBoundingClientRect()
+      const s = getState()
+      const moved = Math.hypot(e.clientX - r.left - d.startX, e.clientY - r.top - d.startY)
+      if (d.vertexIndex === 0 && (s.meshTrace?.points.length ?? 0) >= 3 && moved < 4) s.finishMeshTrace()
+      drag.current = { kind: 'none', startX: 0, startY: 0 }
       return
     }
 
