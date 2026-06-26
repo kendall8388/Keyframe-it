@@ -8,13 +8,14 @@ import { useStore } from '../store'
  */
 export function ToolOptions() {
   const tool = useStore((s) => s.tool)
-  if (tool !== 'bbox' && tool !== 'path' && tool !== 'clip' && tool !== 'mesh') return null
+  if (tool !== 'bbox' && tool !== 'path' && tool !== 'clip' && tool !== 'mesh' && tool !== 'ik') return null
   return (
     <div className="tool-options" onPointerDown={(e) => e.stopPropagation()}>
       {tool === 'bbox' && <BoxOpts />}
       {tool === 'path' && <PathOpts />}
       {tool === 'clip' && <ClipOpts />}
       {tool === 'mesh' && <MeshOpts />}
+      {tool === 'ik' && <IkOpts />}
     </div>
   )
 }
@@ -150,11 +151,12 @@ function MeshOpts() {
       <span className="to-label">⬚ Mesh</span>
       {!slot.mesh ? (
         <>
-          <button className="mini accent" disabled={!slot.imageId} onClick={() => { st().autoTraceMeshes([slot.id], { detail, uniform }); st().setTool('mesh') }} title="Auto-trace a mesh from the image outline">✨ Auto-mesh</button>
-          <button className="mini" disabled={!slot.imageId} onClick={() => { st().addMesh(slot.id); st().setTool('mesh') }} title="Lay a rectangular grid over the image">⬚ Grid</button>
-          <button className="mini" disabled={!slot.imageId} onClick={() => st().startMeshTrace(slot.id)} title="Trace a custom outline by hand">✎ Trace</button>
-          <button className="mini" disabled={!slot.imageId} onClick={() => st().startMeshGuides(slot.id)} title="Draw guide strokes the mesh follows">✏️ Guides</button>
+          <button className="mini accent" disabled={!slot.imageId} onClick={() => { st().addMesh(slot.id); st().setTool('mesh') }} title="A grid over the WHOLE image — nothing is cropped. Drag any vertices to deform that area; the rest stays put.">⬚ Grid (full image)</button>
+          <button className="mini" disabled={!slot.imageId} onClick={() => { st().autoTraceMeshes([slot.id], { detail, uniform }); st().setTool('mesh') }} title="Mesh that hugs the art's outline (only the transparent margin is trimmed). Fewer wasted vertices than a grid.">✨ Fit outline</button>
+          <button className="mini" disabled={!slot.imageId} onClick={() => st().startMeshTrace(slot.id)} title="Cutout: trace a shape and ONLY that part of the image is drawn (crops the rest). For eyes, a mouth, a cape…">✎ Cutout</button>
+          <button className="mini" disabled={!slot.imageId} onClick={() => st().startMeshGuides(slot.id)} title="Draw guide strokes the auto-mesh follows (e.g. an edge loop at a joint)">✏️ Guides</button>
           {sliders}
+          <span className="to-hint">Mesh = deform cage. Grid/Fit cover the part (no crop) — Cutout keeps only the traced shape.</span>
         </>
       ) : (
         <>
@@ -164,8 +166,40 @@ function MeshOpts() {
           <button className="mini" onClick={() => st().startMeshTrace(slot.id)}>✎ retrace</button>
           <button className="mini danger" onClick={() => st().removeMesh(slot.id)}>remove</button>
           {sliders}
-          <span className="to-hint">weights &amp; soft-edit in the Inspector</span>
+          <span className="to-hint">drag vertices to deform · weights &amp; soft-edit in the Inspector</span>
         </>
+      )}
+    </>
+  )
+}
+
+function IkOpts() {
+  const doc = useStore((s) => s.doc)
+  const boneId = useStore((s) => s.selectedBoneId)
+  const bendFlip = useStore((s) => s.bendFlip)
+  const st = useStore.getState
+  const bone = doc.bones.find((b) => b.id === boneId)
+  if (!bone || !bone.parentId)
+    return (
+      <>
+        <span className="to-label">⛓ IK</span>
+        <span className="to-hint">Select the end bone of a 2-bone limb, then drag it — or add an IK target.</span>
+      </>
+    )
+  const ik = (doc.ikConstraints ?? []).find((c) => c.boneId === bone.id)
+  return (
+    <>
+      <span className="to-label">⛓ IK · {bone.name}</span>
+      <button className={'mini' + (bendFlip[bone.id] ? ' on' : '')} onClick={() => st().toggleBendFlip(bone.id)} title="Flip which way this joint bends when posed with IK">⟲ Flip bend</button>
+      {ik ? (
+        <>
+          <button className="mini on" onClick={() => st().toggleIkFlip(ik.id)} title="Flip the elbow/knee bend of this IK target">⛓ Target{ik.flip ? ' (flipped)' : ''}</button>
+          <button className={'mini' + (ik.stretch ? ' on' : '')} onClick={() => st().toggleIkStretch(ik.id)} title="Stretchy IK — the limb elongates to reach a target beyond its length">↔ Stretch</button>
+          <button className={'mini' + (ik.volumePreserve ? ' on' : '')} onClick={() => st().toggleIkVolume(ik.id)} title="Volume-preserving — the limb thins as it stretches (squash & stretch)">⬍ Volume</button>
+          <button className="mini danger" onClick={() => st().deleteIkConstraint(ik.id)}>remove</button>
+        </>
+      ) : (
+        <button className="mini accent" onClick={() => { st().addIkConstraint(bone.id); st().setTool('ik') }} title="Pin this bone's end to a draggable IK target — the limb reaches it every frame">＋ Add IK target</button>
       )}
     </>
   )

@@ -166,13 +166,6 @@ export function Inspector() {
   const traceUniform = useStore((s) => s.traceUniform)
   const setTraceUniform = useStore((s) => s.setTraceUniform)
   const deleteBone = useStore((s) => s.deleteBone)
-  const bendFlip = useStore((s) => s.bendFlip)
-  const toggleBendFlip = useStore((s) => s.toggleBendFlip)
-  const addIkConstraint = useStore((s) => s.addIkConstraint)
-  const deleteIkConstraint = useStore((s) => s.deleteIkConstraint)
-  const toggleIkFlip = useStore((s) => s.toggleIkFlip)
-  const toggleIkStretch = useStore((s) => s.toggleIkStretch)
-  const toggleIkVolume = useStore((s) => s.toggleIkVolume)
   const addPathConstraint = useStore((s) => s.addPathConstraint)
   const deletePathConstraint = useStore((s) => s.deletePathConstraint)
   const setConstraintPosition = useStore((s) => s.setConstraintPosition)
@@ -327,16 +320,7 @@ export function Inspector() {
                 })()}
               </>
             )}
-            {bone.parentId && (
-              <button
-                className={'mini' + (bendFlip[bone.id] ? ' on' : '')}
-                onClick={() => toggleBendFlip(bone.id)}
-                title="Flip which way this bone's joint bends when posed with the IK tool"
-              >
-                ⟲ Flip IK bend {bendFlip[bone.id] ? '(flipped)' : ''}
-              </button>
-            )}
-            {/* ▱ Box and ∿ Path are created from the contextual tool-options bar (select the tool) */}
+            {/* IK (⛓), Box (▱) & Path (∿) are created from the contextual tool-options bar (select the tool) */}
             {!(doc.controllers ?? []).some((c) => c.boneId === bone.id) && (
               <div className="row">
                 <button className="mini" title="Add an on-canvas joystick/slider that drives this bone's local position (pair with a bone-driven Slider to drive a pose/animation)" onClick={() => addController(bone.id)}>🕹 Controller</button>
@@ -354,54 +338,6 @@ export function Inspector() {
                 <button className="mini danger" title="Remove controller" onClick={() => deleteController(c.id)}>✕</button>
               </div>
             ))}
-
-            {bone.parentId &&
-              (() => {
-                const ik = (doc.ikConstraints ?? []).find((c) => c.boneId === bone.id)
-                return ik ? (
-                  <>
-                    <div className="row">
-                      <button
-                        className="mini on"
-                        onClick={() => toggleIkFlip(ik.id)}
-                        title="Flip the elbow/knee bend of this IK target"
-                      >
-                        ⛓ IK target {ik.flip ? '(flipped)' : ''}
-                      </button>
-                      <button className="mini danger" onClick={() => deleteIkConstraint(ik.id)}>
-                        remove
-                      </button>
-                    </div>
-                    <div className="row">
-                      <button
-                        className={'mini' + (ik.stretch ? ' on' : '')}
-                        onClick={() => toggleIkStretch(ik.id)}
-                        title="Stretchy IK — when the target is beyond the limb's reach, the limb elongates to reach it"
-                      >
-                        ↔ Stretch
-                      </button>
-                      <button
-                        className={'mini' + (ik.volumePreserve ? ' on' : '')}
-                        onClick={() => toggleIkVolume(ik.id)}
-                        title="Volume-preserving — while stretched, the limb gets thinner (scaleY shrinks opposite to scaleX) for a squash-&-stretch look"
-                      >
-                        ⬍ Volume
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <button
-                    className="mini"
-                    onClick={() => {
-                      addIkConstraint(bone.id)
-                      setTool('ik')
-                    }}
-                    title="Pin this bone's end to a draggable IK target — the limb reaches it every frame, even as you move the body"
-                  >
-                    ⛓ Add IK target
-                  </button>
-                )
-              })()}
 
             {(doc.paths?.length ?? 0) > 0 && (
               <label className="field" style={{ marginTop: 6 }}>
