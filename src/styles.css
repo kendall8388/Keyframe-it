@@ -2335,6 +2335,38 @@ button.ai-btn:hover:not(:disabled) {
   text-transform: none;
   letter-spacing: 0;
 }
+.ie-canvas-size {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ie-size-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ie-size-row input {
+  width: 0;
+  flex: 1;
+  min-width: 0;
+  padding: 5px 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 12px;
+}
+.ie-size-x {
+  color: var(--muted, #8aa);
+  font-size: 12px;
+}
+.ie-size-quick {
+  display: flex;
+  gap: 6px;
+}
+.ie-size-quick .mini {
+  flex: 1;
+}
 .ie-layer-btns {
   display: flex;
   gap: 2px;
@@ -2746,6 +2778,44 @@ button.ai-btn:hover:not(:disabled) {
 .wel-sizes button:hover {
   border-color: var(--accent, #4f93f7);
   background: rgba(79, 147, 247, 0.12);
+}
+.wel-custom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.wel-custom input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 12px;
+}
+.wel-custom-x {
+  color: var(--muted, #8aa);
+  font-size: 12px;
+  margin-left: -2px;
+}
+.wel-custom button {
+  padding: 6px 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 12px;
+}
+.wel-custom button:hover:not(:disabled) {
+  border-color: var(--accent, #4f93f7);
+  background: rgba(79, 147, 247, 0.12);
+}
+.wel-custom button:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 .wel-card b {
   display: block;

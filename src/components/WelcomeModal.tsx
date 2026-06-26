@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { useStore } from '../store'
-import { SYMBOL_KINDS, SYMBOL_SIZES } from '../symbol'
+import { SYMBOL_KINDS, SYMBOL_SIZES, MIN_SYMBOL_SIZE, MAX_SYMBOL_SIZE } from '../symbol'
 
 const SYMBOL_ICON: Record<string, string> = { gem: '💎', coin: '🪙', seven: '7️⃣', bell: '🔔', cherry: '🍒' }
 
@@ -11,10 +12,14 @@ export function WelcomeModal() {
   const open = useStore((s) => s.welcomeOpen)
   // subscribe to doc so "Skip" can tell whether anything is loaded yet
   const doc = useStore((s) => s.doc)
+  const [custom, setCustom] = useState('')
   if (!open) return null
 
   const s = useStore.getState()
   const pick = (fn: () => void) => { fn(); s.setWelcomeOpen(false) }
+  const customSize = Math.round(Number(custom))
+  const customOk = Number.isFinite(customSize) && customSize >= MIN_SYMBOL_SIZE && customSize <= MAX_SYMBOL_SIZE
+  const makeCustom = () => { if (customOk) pick(() => s.loadBlankSymbol(customSize)) }
   const isEmpty = (doc.bones?.length ?? 0) <= 1 && !(doc.animations?.length)
   const dismiss = () => { if (isEmpty) s.loadExample(); s.setWelcomeOpen(false) }
 
@@ -30,11 +35,20 @@ export function WelcomeModal() {
           <section>
             <h3>Create</h3>
             <div className="wel-card wel-symbol">
-              <div className="wel-card-top"><span>🆕</span><div><b>New Slot Symbol</b><i>Blank cell to drop your art into — pick a size:</i></div></div>
+              <div className="wel-card-top"><span>🆕</span><div><b>New Slot Symbol</b><i>Blank cell to drop your art into — bigger authors crisper:</i></div></div>
               <div className="wel-sizes">
                 {SYMBOL_SIZES.map((sz) => (
                   <button key={sz} onClick={() => pick(() => s.loadBlankSymbol(sz))} title={`Blank ${sz}×${sz} symbol`}>{sz}²</button>
                 ))}
+              </div>
+              <div className="wel-custom">
+                <input
+                  type="number" min={MIN_SYMBOL_SIZE} max={MAX_SYMBOL_SIZE} placeholder="custom px"
+                  value={custom} onChange={(e) => setCustom(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') makeCustom() }}
+                />
+                <span className="wel-custom-x">²</span>
+                <button disabled={!customOk} onClick={makeCustom} title={`Blank ${customOk ? customSize : '?'}×${customOk ? customSize : '?'} symbol`}>Create</button>
               </div>
             </div>
             <button className="wel-card" onClick={() => pick(() => s.loadExample())}>

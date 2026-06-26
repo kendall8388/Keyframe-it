@@ -113,6 +113,8 @@ export function ImageEditor() {
   const [con, setCon] = useState(0)
   const [sat, setSat] = useState(0)
   const [dims, setDims] = useState({ w: 1, h: 1 })
+  const [szW, setSzW] = useState(0) // canvas-size inputs (synced from dims)
+  const [szH, setSzH] = useState(0)
   const [stageBox, setStageBox] = useState({ w: 0, h: 0 })
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
@@ -253,6 +255,8 @@ export function ImageEditor() {
     updateNav()
   }
   useEffect(recomposite, [layers, activeId, dims, bri, con, sat, transforming])
+  // mirror the live canvas size into the size inputs whenever it changes
+  useEffect(() => { setSzW(dims.w); setSzH(dims.h) }, [dims.w, dims.h])
   // redraw the navigator rectangle when the view (zoom/pan) changes or it's expanded
   useEffect(updateNav, [zoom, pan, dims, navOpen])
   // keep pan in-bounds / re-centred when zoom, document, or viewport size changes
@@ -1046,6 +1050,25 @@ export function ImageEditor() {
       img.src = URL.createObjectURL(f)
     }
   }
+  /** Resize the canvas to w×h, scaling every layer's art to fit (high-quality resample). */
+  const resizeCanvas = (w: number, h: number) => {
+    w = Math.round(w); h = Math.round(h)
+    if (w < 1 || h < 1 || w > 4096 || h > 4096) return
+    if (w === dims.w && h === dims.h) return
+    snapshot()
+    for (const [id, cv] of canvases.current) {
+      const next = makeCanvas(w, h)
+      const nc = next.getContext('2d')!
+      nc.imageSmoothingEnabled = true
+      nc.imageSmoothingQuality = 'high'
+      nc.drawImage(cv, 0, 0, cv.width, cv.height, 0, 0, w, h)
+      canvases.current.set(id, next)
+    }
+    selMask.current = null
+    setHasSel(false)
+    setDims({ w, h })
+    flashMsg(`Canvas resized to ${w}×${h}`)
+  }
 
   const duplicateLayer = () => {
     const id = newId()
@@ -1361,6 +1384,20 @@ export function ImageEditor() {
               >
                 {transforming ? '✓ Apply transform' : '⛶ Transform layer'}
               </button>
+            </div>
+
+            <div className="ie-sec ie-canvas-size">
+              <div className="ie-sec-h">Canvas <span className="muted">(art scales to fit)</span></div>
+              <div className="ie-size-row">
+                <input type="number" min={1} max={4096} value={szW || ''} onChange={(e) => setSzW(Math.round(+e.target.value) || 0)} title="Width (px)" />
+                <span className="ie-size-x">×</span>
+                <input type="number" min={1} max={4096} value={szH || ''} onChange={(e) => setSzH(Math.round(+e.target.value) || 0)} title="Height (px)" />
+                <button className="mini" onClick={() => resizeCanvas(szW, szH)} disabled={szW < 1 || szH < 1 || (szW === dims.w && szH === dims.h)} title="Resize canvas">Resize</button>
+              </div>
+              <div className="ie-size-quick">
+                <button className="mini" onClick={() => resizeCanvas(dims.w * 2, dims.h * 2)} title="Double the canvas">2×</button>
+                <button className="mini" onClick={() => resizeCanvas(dims.w / 2, dims.h / 2)} title="Halve the canvas">½×</button>
+              </div>
             </div>
 
             <div className="ie-adjust">

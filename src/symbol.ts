@@ -416,8 +416,12 @@ function drawPlaceholder(size: number): ImageAsset {
   return { id: 'sym-placeholder', name: 'symbol', src: c.toDataURL('image/png'), width: size, height: size }
 }
 
-/** Standard slot-symbol cell sizes (square). */
-export const SYMBOL_SIZES = [128, 192, 256, 320, 512]
+/** Standard slot-symbol cell sizes (square). Authoring large and exporting smaller
+ *  keeps edges crisp, so the bigger sizes are first-class options here. */
+export const SYMBOL_SIZES = [256, 512, 768, 1024]
+/** Clamp a user-typed custom cell size to a sane, power-of-two-friendly range. */
+export const MIN_SYMBOL_SIZE = 64
+export const MAX_SYMBOL_SIZE = 2048
 
 /**
  * A blank symbol at a standard square cell size: just a `symbol` bone + a placeholder body slot,
