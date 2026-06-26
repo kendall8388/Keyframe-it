@@ -21,7 +21,6 @@ import { AiModal } from './components/AiModal'
 import { AiRigModal } from './components/AiRigModal'
 import { SaveModal } from './components/SaveModal'
 import { PoserPanel } from './components/PoserModal'
-import { ReelPreview } from './components/ReelPreview'
 import { TransitionsPanel } from './components/TransitionsPanel'
 import { ImageEditor } from './components/ImageEditor'
 import { ImagesModal } from './components/ImagesModal'
@@ -68,15 +67,14 @@ const PANELS: Record<string, { title: string; render: () => ReactNode }> = {
   graph: { title: '◠ Graph', render: () => <GraphPanel /> },
   fx: { title: '✨ Win FX', render: () => <FxPanel /> },
   poser: { title: '🤸 Poser', render: () => <PoserPanel /> },
-  reel: { title: '🎰 Reel', render: () => <ReelPreview /> },
   transitions: { title: '🔀 Transitions', render: () => <TransitionsPanel /> },
 }
 const ALL_PANELS = Object.keys(PANELS)
 // where a closed panel re-opens when toggled back on from the Panels menu
-const DEFAULT_ZONE: Record<string, Zone> = { hierarchy: 'left', outliner: 'left', assets: 'left', inspector: 'right', sliders: 'right', transforms: 'right', fx: 'right', poser: 'right', reel: 'right', transitions: 'right', timeline: 'bottom', graph: 'bottom' }
+const DEFAULT_ZONE: Record<string, Zone> = { hierarchy: 'left', outliner: 'left', assets: 'left', inspector: 'right', sliders: 'right', transforms: 'right', fx: 'right', poser: 'right', transitions: 'right', timeline: 'bottom', graph: 'bottom' }
 const DEFAULT_DOCK: Dock = {
   left: [{ gid: 'd-left', ids: ['hierarchy', 'outliner', 'assets'], active: 'hierarchy' }],
-  right: [{ gid: 'd-right', ids: ['inspector', 'fx', 'reel', 'transitions', 'sliders', 'transforms'], active: 'inspector' }],
+  right: [{ gid: 'd-right', ids: ['inspector', 'fx', 'transitions', 'sliders', 'transforms'], active: 'inspector' }],
   bottom: [{ gid: 'd-bottom', ids: ['timeline', 'graph'], active: 'timeline' }],
   known: ALL_PANELS,
 }
@@ -112,11 +110,13 @@ function DockZone({ zone, dock, style, maximized, onMoveZone, onActivate, onClos
   return (
     <div className={'dock-zone grouped ' + zone + (maximized ? ' maximized' : '')} style={style}>
       {groups.map((g) => {
-        const active = g.ids.includes(g.active) ? g.active : g.ids[0]
+        const ids = g.ids.filter((id) => PANELS[id]) // tolerate stray ids (e.g. a removed panel in a saved layout)
+        if (!ids.length) return null
+        const active = ids.includes(g.active) ? g.active : ids[0]
         return (
           <div className="dock-group" key={g.gid}>
             <div className="dock-tabs">
-              {g.ids.map((id) => (
+              {ids.map((id) => (
                 <div key={id}
                   className={'dock-tab' + (id === active ? ' on' : '') + (dropOn?.gid === g.gid && dropOn.id === id ? (dropOn.before ? ' drop-before' : ' drop-after') : '')} draggable
                   onDragStart={(e) => { e.dataTransfer.setData('text/panel', id); e.dataTransfer.effectAllowed = 'move' }}

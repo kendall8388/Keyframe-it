@@ -2502,15 +2502,6 @@ button.ai-btn:hover:not(:disabled) {
 .poser-panel .poser-build-btn { width: 100%; padding: 8px; }
 
 /* Reel preview panel */
-.reel-panel { display: flex; flex-direction: column; min-height: 0; height: 100%; }
-.reel-controls { display: flex; align-items: center; gap: 8px; padding: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--border, #2a2a38); }
-.reel-num { display: flex; flex-direction: column; gap: 2px; font-size: 10px; opacity: 0.8; }
-.reel-num span { text-transform: uppercase; letter-spacing: 0.04em; }
-.reel-num input { width: 52px; }
-.reel-bg { width: 26px; height: 26px; padding: 0; border: 1px solid var(--border, #2a2a38); border-radius: 4px; background: none; cursor: pointer; }
-.reel-stage { position: relative; flex: 1; min-height: 120px; overflow: hidden; }
-.reel-stage canvas { display: block; width: 100%; height: 100%; }
-.reel-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; font-size: 12px; opacity: 0.6; pointer-events: none; }
 
 /* Transitions (mix) panel */
 .transitions-panel { display: flex; flex-direction: column; gap: 8px; padding: 10px; overflow: auto; min-height: 0; }

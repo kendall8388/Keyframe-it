@@ -102,7 +102,7 @@ function poseBounds(
   return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
 }
 
-export function drawPose(
+function drawPose(
   ctx: CanvasRenderingContext2D,
   doc: SkeletonDoc,
   anim: Animation | null,
@@ -155,7 +155,7 @@ export function drawPose(
 }
 
 /** Frame size + a world->cell matrix that fits the character with padding. */
-export function framing(doc: SkeletonDoc, anim: Animation | null, size: number, skinId: string | null) {
+function framing(doc: SkeletonDoc, anim: Animation | null, size: number, skinId: string | null) {
   const pad = Math.round(size * 0.06)
   const b = poseBounds(doc, anim, 10, skinId)
   const scale = (size - pad * 2) / Math.max(b.w, b.h, 1)
