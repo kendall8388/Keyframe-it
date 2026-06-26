@@ -53,6 +53,10 @@ const makeCanvas = (w: number, h: number) => {
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
+  // prime the 2d context as read-frequently: layer/scratch/mask canvases are read back via
+  // getImageData (snapshot, magic wand, split, defringe…), which is far faster on a CPU-backed
+  // canvas. Later getContext('2d') calls reuse this same context.
+  c.getContext('2d', { willReadFrequently: true })
   return c
 }
 const hexToRgba = (hex: string, a: number) => {
@@ -76,7 +80,17 @@ export function ImageEditor() {
   const dispRef = useRef<HTMLCanvasElement>(null)
   const overlayRef = useRef<HTMLCanvasElement>(null)
   const cursorRef = useRef<HTMLDivElement>(null)
-  const stageRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<HTMLDivElement | null>(null)
+  const onWheelRef = useRef<(e: WheelEvent) => void>(() => {})
+  // stable wheel handler (reads the latest onWheel via the ref) attached NON-passive via a
+  // callback ref, so preventDefault() works (React's onWheel is passive → it can't, and floods
+  // the console). The callback ref fires when the stage node mounts/unmounts.
+  const wheelHandler = useRef((e: WheelEvent) => onWheelRef.current(e)).current
+  const setStageNode = useRef((node: HTMLDivElement | null) => {
+    if (stageRef.current) stageRef.current.removeEventListener('wheel', wheelHandler)
+    stageRef.current = node
+    if (node) node.addEventListener('wheel', wheelHandler, { passive: false })
+  }).current
   const stageWrapRef = useRef<HTMLDivElement>(null)
   const navRef = useRef<HTMLCanvasElement>(null)
   const panStart = useRef<{ px: number; py: number; x: number; y: number } | null>(null)
@@ -232,7 +246,10 @@ export function ImageEditor() {
     if (!disp) return
     if (disp.width !== dims.w) disp.width = dims.w
     if (disp.height !== dims.h) disp.height = dims.h
-    const ctx = disp.getContext('2d')!
+    // read-frequently: the magic wand / eyedropper read this canvas back with getImageData; a
+    // CPU-backed context makes those instant instead of stalling on a GPU readback. This runs on
+    // mount (before any tool), so it sets the attribute for the canvas's lifetime.
+    const ctx = disp.getContext('2d', { willReadFrequently: true })!
     ctx.clearRect(0, 0, disp.width, disp.height)
     for (const L of layers) {
       if (!L.visible) continue
@@ -1377,7 +1394,7 @@ export function ImageEditor() {
     setZoom(z)
     setPan(clampPan({ x: vx - nx * scale * z, y: vy - ny * scale * z }, z))
   }
-  const onWheel = (e: React.WheelEvent) => {
+  const onWheel = (e: WheelEvent) => {
     e.preventDefault()
     const r = dispRef.current!.getBoundingClientRect()
     const nx = ((e.clientX - r.left) / r.width) * dims.w
@@ -1385,6 +1402,8 @@ export function ImageEditor() {
     const sr = stageRef.current!.getBoundingClientRect()
     zoomAround(zoom * (e.deltaY < 0 ? 1.2 : 1 / 1.2), nx, ny, e.clientX - sr.left, e.clientY - sr.top)
   }
+  // keep the ref pointing at the latest closure (the native listener below reads it)
+  onWheelRef.current = onWheel
   // zoom toward the centre of the viewport (button / slider)
   const zoomCentered = (z1: number) => {
     const nx = (Vw / 2 - pan.x) / effScale
@@ -1476,7 +1495,7 @@ export function ImageEditor() {
           onDrop={onDropImages}
         >
           {dropping && <div className="ie-drop-hint"><div>⬇ Drop image to add it as a new layer</div></div>}
-          <div className="ie-stage" ref={stageRef} style={{ width: Vw, height: Vh }} onWheel={onWheel}>
+          <div className="ie-stage" ref={setStageNode} style={{ width: Vw, height: Vh }}>
             <div className="ie-content" style={{ width: cw, height: ch, transform: `translate(${pan.x}px, ${pan.y}px)` }}>
               <canvas
                 ref={dispRef}
