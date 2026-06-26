@@ -41,6 +41,7 @@ type DragKind =
   | 'poleDrag'
   | 'moveSlot'
   | 'rotateRing'
+  | 'moveBone'
   | 'scaleBone'
   | 'moveAxis'
   | 'ikTarget'
@@ -757,7 +758,10 @@ export function Viewport() {
     // arrows = move along an axis. Shown for root too — dragging root moves/rotates/
     // scales the WHOLE rig (everything stems from it). It only appears when root is
     // explicitly selected, so it won't steal clicks from parts in normal posing.
-    if (s.tool === 'select' && s.selectedBoneId) {
+    // ...but not the big root "master" gizmo when the user has actually clicked a PART on root —
+    // that handle sits at root's origin, far from the part, and reads as a detached/stray gizmo.
+    const partOnRootFocused = s.selectedBoneId === 'root' && !!s.selectedSlotId
+    if (s.tool === 'select' && s.selectedBoneId && !partOnRootFocused) {
       const bw = world.get(s.selectedBoneId)
       if (bw) {
         const ox = bw[4] * view.zoom + view.panX
@@ -1854,15 +1858,20 @@ export function Viewport() {
       s.selectBone(sl.boneId)
       s.selectSlot(sl.id)
       if (s.mode === 'setup') {
-        // drag the part itself — moves its image offset (works for parts sharing root)
-        drag.current = {
-          kind: 'moveSlot',
-          startX: sx,
-          startY: sy,
-          slotId: sl.id,
-          boneId: sl.boneId,
-          offStartX: sl.offset.x,
-          offStartY: sl.offset.y,
+        // is the cursor on the small offset handle (the ✛ at the art anchor)? → nudge just the art
+        const bw = worldMatrices().get(sl.boneId)
+        const onHandle = (() => {
+          if (!bw) return false
+          const [ax, ay] = applyToPoint(bw, sl.offset.x, sl.offset.y)
+          return Math.hypot(ax * s.view.zoom + s.view.panX - sx, ay * s.view.zoom + s.view.panY - sy) <= 12
+        })()
+        if (sl.boneId !== 'root' && !onHandle) {
+          // part on its own bone → move the BONE so the art + its gizmo travel together
+          const cur = localTransformForEdit(sl.boneId)
+          drag.current = { kind: 'moveBone', startX: sx, startY: sy, boneId: sl.boneId, offStartX: cur.x, offStartY: cur.y }
+        } else {
+          // the offset handle, or a part sharing root (can't move root) → nudge the image offset
+          drag.current = { kind: 'moveSlot', startX: sx, startY: sy, slotId: sl.id, boneId: sl.boneId, offStartX: sl.offset.x, offStartY: sl.offset.y }
         }
       } else {
         drag.current = { kind: 'pan', startX: sx, startY: sy }
@@ -2109,6 +2118,21 @@ export function Viewport() {
       const [l0x, l0y] = applyToPoint(inv, w0x, w0y)
       const [l1x, l1y] = applyToPoint(inv, w1x, w1y)
       s.updateSlotOffset(d.slotId!, { x: d.offStartX! + (l1x - l0x), y: d.offStartY! + (l1y - l0y) })
+      return
+    }
+
+    if (d.kind === 'moveBone') {
+      // move the whole part: translate the bone by the cursor's PARENT-local delta, so the art and
+      // its transform gizmo travel together (offStartX/Y = the bone's local translation at grab).
+      const bone = s.doc.bones.find((b) => b.id === d.boneId)
+      if (!bone) return
+      const pinv = invert(bone.parentId ? worldMatrices().get(bone.parentId)! : IDENTITY)
+      const [w0x, w0y] = screenToWorld(d.startX, d.startY)
+      const [w1x, w1y] = screenToWorld(sx, sy)
+      const [l0x, l0y] = applyToPoint(pinv, w0x, w0y)
+      const [l1x, l1y] = applyToPoint(pinv, w1x, w1y)
+      const cur = localTransformForEdit(d.boneId!)
+      s.applyTransformEdit(d.boneId!, { ...cur, x: d.offStartX! + (l1x - l0x), y: d.offStartY! + (l1y - l0y) })
       return
     }
 
