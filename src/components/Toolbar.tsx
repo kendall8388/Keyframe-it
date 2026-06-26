@@ -5,6 +5,7 @@ import { parseDoc, quickSave } from '../io'
 import { packageProjectZip } from '../zip'
 import { undo, redo } from '../history'
 import { Menu, MenuItem, MenuDivider } from './Menu'
+import { Icon } from './Icon'
 
 export function Toolbar() {
   const mode = useStore((s) => s.mode)
@@ -129,7 +130,7 @@ export function Toolbar() {
         </button>
       )}
 
-      <Menu label="☰ Menu" title="File, import & export">
+      <Menu label={<Icon name="menu" />} title="Menu — file, import & export">
         <MenuItem onClick={() => useStore.getState().setWelcomeOpen(true)} title="Start something new — pick an example, template or slot symbol">📄 New…</MenuItem>
         <MenuItem onClick={() => void doQuickSave()} title="Save — re-saves to the same file if you've saved before (Ctrl+S)">
           💾 Save
@@ -173,21 +174,43 @@ export function Toolbar() {
         </MenuItem>
       </Menu>
 
-      <div className="group">
+      <div className="group icon-group">
         <button
-          className={mode === 'setup' ? 'on' : ''}
+          className={'icon-btn' + (mode === 'setup' ? ' on' : '')}
           onClick={() => setMode('setup')}
-          title="Build the rig: bones, images, setup pose"
+          title="Setup — build the rig: bones, images, setup pose"
+          aria-label="Setup"
         >
-          Setup
+          <Icon name="studio" />
         </button>
         <button
-          className={mode === 'animate' ? 'on' : ''}
+          className={'icon-btn' + (mode === 'animate' ? ' on' : '')}
           onClick={() => (hasAnim ? setMode('animate') : useStore.getState().createAnimation())}
-          title={hasAnim ? 'Keyframe the animation' : 'Start animating — creates your first clip'}
+          title={hasAnim ? 'Animate — keyframe the animation' : 'Animate — start animating (creates your first clip)'}
+          aria-label="Animate"
         >
-          Animate
+          <Icon name="animate" />
         </button>
+        <button
+          className="icon-btn studio-btn"
+          onClick={() => (editorSession ? setEditorView(true) : useStore.getState().setImagesOpen(true))}
+          title="Image Studio — browse, import and edit image assets in the full-screen editor"
+          aria-label="Image Studio"
+        >
+          <Icon name="imageStudio" />
+        </button>
+        <Menu label={<Icon name="ai" />} title="AI — rigging & animation">
+          <MenuItem onClick={() => useStore.getState().setAiRigOpen(true)} title="Let Claude rig a character (from an image, a part sheet, or the parts in the scene)">
+            ✨ AI Rig…
+          </MenuItem>
+          <MenuItem
+            onClick={() => useStore.getState().setAiOpen(true)}
+            disabled={!hasAnim && useStore.getState().doc.bones.length <= 1}
+            title="Describe a motion and let Claude generate keyframes"
+          >
+            ✨ AI Animate…
+          </MenuItem>
+        </Menu>
       </div>
 
       <div className="group">
@@ -284,27 +307,6 @@ export function Toolbar() {
       </div>
 
       <div className="spacer" />
-
-      <button
-        className="studio-btn"
-        onClick={() => (editorSession ? setEditorView(true) : useStore.getState().setImagesOpen(true))}
-        title="Image Studio — browse, import and edit image assets in the full-screen editor"
-      >
-        🖼 Image Studio
-      </button>
-
-      <Menu label="✨ AI" title="AI rigging & animation" align="right">
-        <MenuItem onClick={() => useStore.getState().setAiRigOpen(true)} title="Let Claude rig a character (from an image, a part sheet, or the parts in the scene)">
-          ✨ AI Rig…
-        </MenuItem>
-        <MenuItem
-          onClick={() => useStore.getState().setAiOpen(true)}
-          disabled={!hasAnim && useStore.getState().doc.bones.length <= 1}
-          title="Describe a motion and let Claude generate keyframes"
-        >
-          ✨ AI Animate…
-        </MenuItem>
-      </Menu>
 
       {/* hidden file inputs (kept mounted so menu clicks can trigger them) */}
       <input ref={imgInput} type="file" accept="image/*" multiple hidden onChange={(e) => onImages(e.target.files)} />
