@@ -314,17 +314,25 @@ function trim<T extends { time: number }>(keys: T[]): T[] {
   return out
 }
 
-/** Build the packed atlas: a PNG (blob + data URL) + the Spine `.atlas` text. */
-export async function buildSpineAtlas(doc: SkeletonDoc, baseName: string): Promise<{ pngBlob: Blob; pngDataUrl: string; atlas: string }> {
+/**
+ * Build the packed atlas: a PNG (blob + data URL) + the Spine `.atlas` text.
+ * `scale` supersamples the texture (the PNG and the `.atlas` region coords grow ×scale)
+ * while the skeleton .json keeps logical attachment sizes — so the runtime samples a
+ * higher-res texture and draws it at logical size: a high-DPI / retina texture.
+ */
+export async function buildSpineAtlas(doc: SkeletonDoc, baseName: string, scale = 1): Promise<{ pngBlob: Blob; pngDataUrl: string; atlas: string }> {
   const pad = 2
+  const S = Math.max(1, Math.round(scale))
   const layout = packImages(doc.images, pad)
   const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, layout.width)
-  canvas.height = Math.max(1, layout.height)
+  canvas.width = Math.max(1, layout.width * S)
+  canvas.height = Math.max(1, layout.height * S)
   const ctx = canvas.getContext('2d')!
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
   const loadImg = (src: string) =>
     new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src })
-  let atlas = `${baseName}.png\nsize: ${layout.width},${layout.height}\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\n`
+  let atlas = `${baseName}.png\nsize: ${layout.width * S},${layout.height * S}\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\n`
   for (const p of layout.placements) {
     const asset = doc.images.find((i) => i.id === p.id)
     if (!asset) continue
@@ -332,8 +340,8 @@ export async function buildSpineAtlas(doc: SkeletonDoc, baseName: string): Promi
     // bleed each part's edge colour into its padding ring so linear filtering in the
     // runtime doesn't sample transparent black at the seams (the "fuzzy edge" halo).
     const tile = extrudeTile(img, asset.width, asset.height, pad)
-    ctx.drawImage(tile, p.x, p.y)
-    atlas += `${asset.name}\n  rotate: false\n  xy: ${p.x + pad}, ${p.y + pad}\n  size: ${asset.width}, ${asset.height}\n  orig: ${asset.width}, ${asset.height}\n  offset: 0, 0\n  index: -1\n`
+    ctx.drawImage(tile, p.x * S, p.y * S, tile.width * S, tile.height * S)
+    atlas += `${asset.name}\n  rotate: false\n  xy: ${(p.x + pad) * S}, ${(p.y + pad) * S}\n  size: ${asset.width * S}, ${asset.height * S}\n  orig: ${asset.width * S}, ${asset.height * S}\n  offset: 0, 0\n  index: -1\n`
   }
   const pngBlob = await new Promise<Blob>((res) => canvas.toBlob((b) => res(b!), 'image/png'))
   const pngDataUrl = canvas.toDataURL('image/png')
@@ -434,10 +442,10 @@ window.addEventListener('load', function(){
 }
 
 /** Export the document as a pixi-spine bundle (.json + .atlas + .png) inside a ZIP download. */
-export async function exportSpineBundle(doc: SkeletonDoc): Promise<{ bones: number; slots: number; animations: number; bytes: number }> {
+export async function exportSpineBundle(doc: SkeletonDoc, scale = 1): Promise<{ bones: number; slots: number; animations: number; bytes: number }> {
   const name = (doc.name || 'skeleton').replace(/[^a-z0-9_.-]+/gi, '_') || 'skeleton'
   const skel = buildSpineSkeleton(doc)
-  const { pngBlob, pngDataUrl, atlas } = await buildSpineAtlas(doc, name)
+  const { pngBlob, pngDataUrl, atlas } = await buildSpineAtlas(doc, name, scale)
   const enc = new TextEncoder()
   const pngBytes = new Uint8Array(await pngBlob.arrayBuffer())
 

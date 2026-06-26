@@ -61,8 +61,9 @@ export function ExportModal() {
         const sc = atlasScale !== 1 ? ` @${atlasScale}×` : ''
         setStatus(`Saved atlas${sc} — ${r.count} images, ${r.width}×${r.height}px, ${(r.bytes / 1024).toFixed(0)} KB${saved} (+ JSON).`)
       } else if (format === 'spine') {
-        const r = await exportSpineBundle(doc)
-        setStatus(`Saved Spine bundle (.json + .atlas + .png, zipped) — ${r.bones} bones, ${r.slots} slots, ${r.animations} clip${r.animations === 1 ? '' : 's'}, ${(r.bytes / 1024).toFixed(0)} KB. Drop into pixi-spine.`)
+        const r = await exportSpineBundle(doc, atlasScale)
+        const sc = atlasScale !== 1 ? ` @${atlasScale}×` : ''
+        setStatus(`Saved Spine bundle${sc} (.json + .atlas + .png, zipped) — ${r.bones} bones, ${r.slots} slots, ${r.animations} clip${r.animations === 1 ? '' : 's'}, ${(r.bytes / 1024).toFixed(0)} KB. Drop into pixi-spine.`)
       } else if (format === 'psd') {
         const r = await exportLayeredPsd(doc, { skinId: useStore.getState().activeSkinId })
         setStatus(
@@ -246,10 +247,20 @@ export function ExportModal() {
           )}
 
           {format === 'spine' && (
-            <label className="field" title="Each clip is baked to keyframes at this frame rate (smoother = more keys)">
-              <span>bake fps</span>
-              <input type="number" min={1} max={60} value={fps} onChange={(e) => setFps(+e.target.value || 1)} />
-            </label>
+            <>
+              <label className="field" title="Each clip is baked to keyframes at this frame rate (smoother = more keys)">
+                <span>bake fps</span>
+                <input type="number" min={1} max={60} value={fps} onChange={(e) => setFps(+e.target.value || 1)} />
+              </label>
+              <label className="field" title="Supersample the texture for high-DPI screens. The skeleton stays the same size; only the .png/.atlas grow. Doesn't add detail beyond your source art's resolution.">
+                <span>resolution</span>
+                <select value={atlasScale} onChange={(e) => setAtlasScale(+e.target.value)}>
+                  <option value={1}>1× (standard)</option>
+                  <option value={2}>2× (retina)</option>
+                  <option value={3}>3×</option>
+                </select>
+              </label>
+            </>
           )}
 
           <div className="export-actions">
