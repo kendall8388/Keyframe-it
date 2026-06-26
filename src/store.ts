@@ -1,11 +1,14 @@
 import { create } from 'zustand'
 import type {
   Animation,
+  AttachmentTrack,
   Bone,
   BoneTrack,
+  Easing,
   IkConstraint,
   IkTrack,
   ImageAsset,
+  Keyframe,
   SkeletonDoc,
   Slider,
   Slot,
@@ -14,7 +17,7 @@ import type {
   TransformMapping,
 } from './types'
 import { IDENTITY_TRANSFORM } from './types'
-import { loadCatDoc } from './example'
+import { loadCatDoc, loadMonkeyDoc } from './example'
 import { buildSlotSymbolDoc, buildBlankSymbol } from './symbol'
 import { applyFx, clearFx as clearFxDoc, removeFx as removeFxDoc, type FxId, type FxOptions } from './fx'
 import { applyThemeToDoc, clearThemeFromDoc } from './theme'
@@ -464,6 +467,7 @@ interface EditorState {
   loadDoc: (doc: SkeletonDoc) => void
   newDoc: () => void
   loadExample: () => void
+  loadMonkeyExample: () => void
   loadIdleTemplate: () => void
   loadSlotSymbol: (kind?: string) => void
   /** A blank symbol at a standard square cell size — a placeholder to drop your own art into. */
@@ -3150,6 +3154,25 @@ export const useStore = create<EditorState>((set, get) => ({
     })
   },
 
+  loadMonkeyExample: () => {
+    // the bundled Monkey character (public/monkey.json). Adds an idle bob + blink if it has none.
+    void loadMonkeyDoc().then((doc) => {
+      if (!doc) { set({ welcomeOpen: false }); return } // not bundled yet — leave current project
+      addMonkeyAnimations(doc)
+      set({
+        doc,
+        selectedBoneId: 'root',
+        selectedSlotId: null,
+        selectedSlotIds: [],
+        activeAnimationId: doc.animations[0]?.id ?? null,
+        mode: doc.animations.length ? 'animate' : 'setup',
+        playhead: 0,
+        playing: doc.animations.length > 0,
+        recording: true,
+      })
+    })
+  },
+
   loadSlotSymbol: (kind = 'gem') => {
     // a procedural slot symbol (idle / land / anticipation / win) — a stake-engine symbol demo
     const doc = buildSlotSymbolDoc(kind)
@@ -3366,6 +3389,42 @@ function writeDeformKeyMany(
       return { ...a, deformTracks: tracks }
     }),
   )
+}
+
+/** Give the Monkey example a gentle breathing idle + an eye blink, if it doesn't already
+ *  ship with an idle. Name-based so it works whatever the imported slot ids are. Mutates in place. */
+function addMonkeyAnimations(doc: SkeletonDoc) {
+  const T = (p: Partial<Transform> = {}): Transform => ({ ...IDENTITY_TRANSFORM, ...p })
+  const K = (time: number, value: Transform, easing: Easing = 'easeInOut'): Keyframe => ({ time, value, easing })
+  let idle = doc.animations?.find((a) => /idle/i.test(a.name))
+  if (!idle) {
+    // breathe: lift + a slight squash↔stretch on the whole rig (root), looping seamlessly
+    const dur = 3.2
+    idle = {
+      id: 'idle', name: 'idle', duration: dur,
+      tracks: {
+        root: { boneId: 'root', keys: [
+          K(0, T({ y: 0, scaleX: 1, scaleY: 1 })),
+          K(dur * 0.5, T({ y: -6, scaleX: 0.992, scaleY: 1.016 })),
+          K(dur, T({ y: 0, scaleX: 1, scaleY: 1 })),
+        ] },
+      },
+    }
+    doc.animations = [...(doc.animations ?? []), idle]
+  }
+  // blink: swap the OPEN eyes off and the CLOSED eyes on for ~120ms near the end of the loop.
+  const open = doc.slots.filter((s) => /eye/i.test(s.name) && !/closed|brow|filler|inside/i.test(s.name) && s.imageId)
+  const closed = doc.slots.filter((s) => /eye/i.test(s.name) && /closed/i.test(s.name) && s.imageId)
+  if (open.length && closed.length) {
+    const b0 = Math.max(0.2, idle.duration - 0.8), b1 = b0 + 0.12
+    const at: Record<string, AttachmentTrack> = { ...(idle.attachmentTracks ?? {}) }
+    for (const s of open) at[s.id] = { slotId: s.id, keys: [{ time: 0, imageId: s.imageId }, { time: b0, imageId: null }, { time: b1, imageId: s.imageId }] }
+    for (const s of closed) at[s.id] = { slotId: s.id, keys: [{ time: 0, imageId: null }, { time: b0, imageId: s.imageId }, { time: b1, imageId: null }] }
+    idle.attachmentTracks = at
+    // resting face = open eyes; the closed eyes only flash during the blink
+    for (const s of open) s.hidden = false
+    for (const s of closed) s.hidden = true
+  }
 }
 
 /** Give the example Cat some autosway so it reads as alive: springs on the tail + ears,

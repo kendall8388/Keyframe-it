@@ -24,6 +24,23 @@ export async function loadCatDoc(): Promise<SkeletonDoc> {
   }
 }
 
+// ---- bundled Monkey character ----
+// Same scheme as the Cat: a saved doc (with embedded art) shipped at public/monkey.json, fetched
+// on demand. Returns null if it isn't bundled yet (so the UI can fall back gracefully).
+let monkeyText: string | null = null
+export async function loadMonkeyDoc(): Promise<SkeletonDoc | null> {
+  try {
+    if (monkeyText == null) {
+      const res = await fetch(`${import.meta.env.BASE_URL}monkey.json`)
+      if (!res.ok) throw new Error(`monkey.json ${res.status}`)
+      monkeyText = await res.text()
+    }
+    return JSON.parse(monkeyText) as SkeletonDoc
+  } catch {
+    return null
+  }
+}
+
 // ---- procedural cartoon art (no external assets needed) ----
 
 function makeCanvas(w: number, h: number) {
