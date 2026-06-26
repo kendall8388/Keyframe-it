@@ -156,6 +156,34 @@ button.example:hover:not(:disabled) {
 .toolbar .icon-btn {
   padding: 6px;
 }
+/* Problems toolbar dropdown: icon tinted by worst severity + a count bubble */
+.tb-problems {
+  position: relative;
+  gap: 4px;
+}
+/* .toolbar prefix raises specificity so the severity tint wins even over .menu-btn.on (open state) */
+.toolbar .tb-problems.ok { color: var(--muted); }
+.toolbar .tb-problems.warn { color: var(--accent2); }
+.toolbar .tb-problems.error { color: var(--danger); }
+.toolbar .tb-problems.on { background: var(--panel); } /* keep the tone colour readable while open */
+.tb-prob-count {
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 1px 5px;
+  border-radius: 8px;
+  background: currentColor;
+  color: var(--panel);
+}
+.problems-pop {
+  width: 360px;
+  max-width: 90vw;
+  padding: 0;
+  overflow: hidden;
+}
+.problems-pop .pp-body {
+  max-height: 56vh;
+}
 
 /* ---------- main ---------- */
 .main {

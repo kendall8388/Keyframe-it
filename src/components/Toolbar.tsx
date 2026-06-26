@@ -6,6 +6,7 @@ import { packageProjectZip } from '../zip'
 import { undo, redo } from '../history'
 import { Menu, MenuItem, MenuDivider } from './Menu'
 import { Icon } from './Icon'
+import { ProblemsMenu } from './ProblemsMenu'
 
 export function Toolbar() {
   const mode = useStore((s) => s.mode)
@@ -308,6 +309,8 @@ export function Toolbar() {
           ✨ AI Animate…
         </MenuItem>
       </Menu>
+
+      <ProblemsMenu />
 
       {/* hidden file inputs (kept mounted so menu clicks can trigger them) */}
       <input ref={imgInput} type="file" accept="image/*" multiple hidden onChange={(e) => onImages(e.target.files)} />

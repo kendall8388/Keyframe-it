@@ -5,7 +5,6 @@ import {
   type Zone, type Dock, flatDock, normalizeDock,
   pull, moveToZoneEnd, joinGroup, splitGroup, activateInGroup, closeOthersInGroup,
 } from './dock'
-import { findProblems } from './engine/problems'
 import { Toolbar } from './components/Toolbar'
 import { Hierarchy } from './components/Hierarchy'
 import { Outliner } from './components/Outliner'
@@ -28,7 +27,6 @@ import { ImageEditor } from './components/ImageEditor'
 import { ImagesModal } from './components/ImagesModal'
 import { SlidersPanel } from './components/SlidersModal'
 import { TransformPanel } from './components/TransformConstraintsModal'
-import { ProblemsPanel } from './components/ProblemsPanel'
 
 const clampW = (w: number) => Math.max(160, Math.min(760, w))
 const clampH = (h: number) => Math.max(120, Math.min(window.innerHeight - 180, h))
@@ -64,7 +62,6 @@ const PANELS: Record<string, { title: string; render: () => ReactNode }> = {
   outliner: { title: '🗂 Outliner', render: () => <Outliner /> },
   inspector: { title: '✦ Inspector', render: () => <Inspector /> },
   assets: { title: '🖼 Assets', render: () => <AssetsPanel /> },
-  problems: { title: '⚠ Problems', render: () => <ProblemsPanel /> },
   sliders: { title: '🎚 Sliders', render: () => <SlidersPanel /> },
   transforms: { title: '🔗 Transform', render: () => <TransformPanel /> },
   timeline: { title: '🎬 Timeline', render: () => <Timeline /> },
@@ -76,10 +73,10 @@ const PANELS: Record<string, { title: string; render: () => ReactNode }> = {
 }
 const ALL_PANELS = Object.keys(PANELS)
 // where a closed panel re-opens when toggled back on from the Panels menu
-const DEFAULT_ZONE: Record<string, Zone> = { hierarchy: 'left', outliner: 'left', assets: 'left', inspector: 'right', problems: 'right', sliders: 'right', transforms: 'right', fx: 'right', poser: 'right', reel: 'right', transitions: 'right', timeline: 'bottom', graph: 'bottom' }
+const DEFAULT_ZONE: Record<string, Zone> = { hierarchy: 'left', outliner: 'left', assets: 'left', inspector: 'right', sliders: 'right', transforms: 'right', fx: 'right', poser: 'right', reel: 'right', transitions: 'right', timeline: 'bottom', graph: 'bottom' }
 const DEFAULT_DOCK: Dock = {
   left: [{ gid: 'd-left', ids: ['hierarchy', 'outliner', 'assets'], active: 'hierarchy' }],
-  right: [{ gid: 'd-right', ids: ['inspector', 'problems', 'fx', 'reel', 'transitions', 'sliders', 'transforms'], active: 'inspector' }],
+  right: [{ gid: 'd-right', ids: ['inspector', 'fx', 'reel', 'transitions', 'sliders', 'transforms'], active: 'inspector' }],
   bottom: [{ gid: 'd-bottom', ids: ['timeline', 'graph'], active: 'timeline' }],
   known: ALL_PANELS,
 }
@@ -93,13 +90,6 @@ function Resizer({ onDrag, vertical }: { onDrag: (d: number) => void; vertical?:
 }
 
 /** Live count badge on a tab — currently just the Problems panel's problem tally. */
-function TabBadge({ id }: { id: string }) {
-  const doc = useStore((s) => s.doc)
-  const problems = useMemo(() => (id === 'problems' ? findProblems(doc) : null), [id, doc])
-  if (!problems || !problems.length) return null
-  const errors = problems.filter((p) => p.severity === 'error').length
-  return <span className={'dock-badge' + (errors ? ' err' : '')} title={`${problems.length} problem${problems.length === 1 ? '' : 's'}`}>{problems.length}</span>
-}
 
 function DockZone({ zone, dock, style, maximized, onMoveZone, onActivate, onClose, onToggleMax, onCtx, onReorder, onSplit, onJoinBody }: {
   zone: Zone; dock: Dock; style: React.CSSProperties; maximized: boolean
@@ -140,7 +130,6 @@ function DockZone({ zone, dock, style, maximized, onMoveZone, onActivate, onClos
                   title={`${PANELS[id].title} — drag onto a tab to join · onto the top/bottom of a panel to split · double-click to maximize · right-click for options`}>
                   <span className="dock-tab-icon">{PANELS[id].title.slice(0, PANELS[id].title.indexOf(' '))}</span>
                   {id === active && <span className="dock-tab-label">{PANELS[id].title.slice(PANELS[id].title.indexOf(' ') + 1)}</span>}
-                  <TabBadge id={id} />
                   <span className="dock-x" title="Close panel" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onClose(id) }}>×</span>
                 </div>
               ))}

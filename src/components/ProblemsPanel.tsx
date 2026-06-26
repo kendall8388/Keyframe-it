@@ -24,9 +24,9 @@ function jumpTo(target: ProblemTarget) {
   }
 }
 
-/** Problems dock panel — every project warning/error with one-click fixes. Lives as a tab
- *  beside the Inspector. */
-export function ProblemsPanel() {
+/** Problems list — every project warning/error with one-click fixes. Rendered inside the toolbar's
+ *  Problems dropdown. `onJump` (optional) fires after the user clicks a row to jump to an item. */
+export function ProblemsPanel({ onJump }: { onJump?: () => void } = {}) {
   const doc = useStore((s) => s.doc)
   const problems = useMemo(() => findProblems(doc), [doc])
 
@@ -72,7 +72,7 @@ export function ProblemsPanel() {
             <div
               key={p.id}
               className={`pp-row ${p.severity}`}
-              onClick={() => jumpTo(p.target)}
+              onClick={() => { jumpTo(p.target); if (p.target.kind !== 'none') onJump?.() }}
               title={p.target.kind !== 'none' ? 'Click to jump to this item' : undefined}
             >
               <span className="pp-icon">{ICON[p.severity]}</span>
