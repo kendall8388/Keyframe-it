@@ -35,6 +35,7 @@ type DragKind =
   | 'bboxVertex'
   | 'pathVertex'
   | 'clipVertex'
+  | 'traceVertex'
   | 'paintWeight'
   | 'poleDrag'
   | 'moveSlot'
@@ -118,6 +119,20 @@ export function Viewport() {
   const renderPending = useRef(false)
   const initialized = useRef(false)
   const [dragOver, setDragOver] = useState(false)
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; items: { label: string; danger?: boolean; onClick: () => void }[] } | null>(null)
+  useEffect(() => {
+    if (!ctxMenu) return
+    const close = () => setCtxMenu(null)
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setCtxMenu(null)
+    window.addEventListener('pointerdown', close)
+    window.addEventListener('blur', close)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('pointerdown', close)
+      window.removeEventListener('blur', close)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [ctxMenu])
 
   // Stable accessor — read the latest store snapshot inside callbacks
   const getState = useStore.getState
@@ -132,7 +147,7 @@ export function Viewport() {
     switch (s.tool) {
       case 'mesh':
         if (s.meshGuides) return `✏️ Guide lines — drag to draw strokes the mesh will follow (e.g. a loop at a joint), then ✨ Auto-mesh in the Inspector. (${s.meshGuides.strokes.length} drawn)`
-        if (s.meshTrace) return '✎ Tracing — click around the shape; click the orange dot or press Enter to close, Esc to cancel.'
+        if (s.meshTrace) return '✎ Tracing — click around the shape; drag a dot to adjust, Alt-click (or right-click) to remove one. Click the orange dot or press Enter to close, Esc to cancel.'
         if (slot?.mesh) return '🕸 Drag vertices to bend. Box-select (drag empty space) to move several together; “soft” in the Inspector pulls neighbours. Bind to bones to weight-paint.'
         if (slot) return '🕸 This part has no mesh — click ✨ Auto-mesh in the Inspector (right), then drag its vertices.'
         return '🕸 Mesh tool — click a part to select it, then click ✨ Auto-mesh in the Inspector → then drag its vertices.'
@@ -1301,6 +1316,22 @@ export function Viewport() {
     return bestIndex >= 0 ? { slotId: slot.id, index: bestIndex } : null
   }
 
+  /** Hit-test the in-progress mesh-trace points in screen space. Returns the index or -1. */
+  function traceVertexHit(sx: number, sy: number): number {
+    const s = getState()
+    if (!s.meshTrace) return -1
+    const m = slotImageMatrix(s.meshTrace.slotId)
+    if (!m) return -1
+    const view = s.view
+    let best = 10, idx = -1
+    s.meshTrace.points.forEach((p, i) => {
+      const [wx, wy] = applyToPoint(m, p.x, p.y)
+      const d = Math.hypot(wx * view.zoom + view.panX - sx, wy * view.zoom + view.panY - sy)
+      if (d < best) { best = d; idx = i }
+    })
+    return idx
+  }
+
   /** Hit-test the nearest insertable polygon EDGE for the active tool (path/bbox/clip), in screen
    *  space. Returns the segment to insert after + the projected point in bone-local coords. */
   function polyEdgeHit(
@@ -1369,7 +1400,43 @@ export function Viewport() {
     return { ...(locals.get(boneId) ?? s.doc.bones.find((b) => b.id === boneId)!.setup) }
   }
 
+  // Right-click menu on canvas handles/edges: delete a point, or add one on an edge. Falls back to
+  // the browser's menu when no editable tool is active.
+  function onContextMenu(e: React.MouseEvent) {
+    const s = getState()
+    const editable = !!s.meshTrace || s.tool === 'path' || s.tool === 'bbox' || s.tool === 'clip'
+    if (!editable) return
+    e.preventDefault()
+    const r = canvasRef.current!.getBoundingClientRect()
+    const sx = e.clientX - r.left, sy = e.clientY - r.top
+    const items: { label: string; danger?: boolean; onClick: () => void }[] = []
+    const del = (fn: () => void) => items.push({ label: '✕ Delete point', danger: true, onClick: fn })
+    const add = (fn: () => void) => items.push({ label: '＋ Add point here', onClick: fn })
+
+    if (s.meshTrace) {
+      const hit = traceVertexHit(sx, sy)
+      if (hit >= 0) del(() => s.deleteTracePoint(hit))
+      if (s.meshTrace.points.length >= 3) items.push({ label: '✓ Finish outline', onClick: () => s.finishMeshTrace() })
+      items.push({ label: '⊘ Cancel trace', danger: true, onClick: () => s.cancelMeshTrace() })
+    } else if (s.tool === 'path') {
+      const v = pathVertexHit(sx, sy)
+      if (v) del(() => s.deletePathPoint(v.pathId, v.index))
+      else { const ed = polyEdgeHit(sx, sy); if (ed?.id) add(() => s.insertPathPoint(ed.id!, ed.afterIndex, ed.lx, ed.ly)) }
+    } else if (s.tool === 'bbox') {
+      const v = bboxVertexHit(sx, sy)
+      if (v) del(() => s.deleteBBoxPoint(v.bboxId, v.index))
+      else { const ed = polyEdgeHit(sx, sy); if (ed?.id) add(() => s.insertBBoxPoint(ed.id!, ed.afterIndex, ed.lx, ed.ly)) }
+    } else if (s.tool === 'clip') {
+      const v = clipVertexHit(sx, sy)
+      if (v) del(() => s.deleteClipPoint(v.slotId, v.index))
+      else { const ed = polyEdgeHit(sx, sy); if (ed?.slotId) add(() => s.insertClipPoint(ed.slotId!, ed.afterIndex, ed.lx, ed.ly)) }
+    }
+    if (items.length) setCtxMenu({ x: e.clientX, y: e.clientY, items })
+  }
+
   function onPointerDown(e: React.PointerEvent) {
+    if (e.button === 2) return // right-click is handled by onContextMenu, not a drag
+    setCtxMenu(null)
     const canvas = canvasRef.current!
     const r = canvas.getBoundingClientRect()
     const sx = e.clientX - r.left
@@ -1535,16 +1602,23 @@ export function Viewport() {
         const m = slotImageMatrix(s.meshTrace.slotId)
         if (m) {
           const pts = s.meshTrace.points
+          // close the loop by clicking the first (orange) point
           if (pts.length >= 3) {
             const [fwx, fwy] = applyToPoint(m, pts[0].x, pts[0].y)
-            const fsx = fwx * s.view.zoom + s.view.panX
-            const fsy = fwy * s.view.zoom + s.view.panY
-            if (Math.hypot(fsx - sx, fsy - sy) < 12) {
+            if (Math.hypot(fwx * s.view.zoom + s.view.panX - sx, fwy * s.view.zoom + s.view.panY - sy) < 12) {
               s.finishMeshTrace()
               drag.current = { kind: 'none', startX: sx, startY: sy }
               return
             }
           }
+          // grabbed an existing trace point? Alt-click removes it, otherwise drag to reposition
+          const hit = traceVertexHit(sx, sy)
+          if (hit >= 0) {
+            if (e.altKey) { s.deleteTracePoint(hit); drag.current = { kind: 'none', startX: sx, startY: sy }; requestRender(); return }
+            drag.current = { kind: 'traceVertex', startX: sx, startY: sy, vertexIndex: hit }
+            return
+          }
+          // otherwise append a new point
           const [wx, wy] = screenToWorld(sx, sy)
           const [lx, ly] = applyToPoint(invert(m), wx, wy)
           s.addTracePoint(lx, ly)
@@ -1817,14 +1891,15 @@ export function Viewport() {
       // hover feedback for the polygon tools: grab over a handle, copy (insert) over an edge
       const sp = getState()
       const cv = canvasRef.current!
-      if (sp.tool === 'path' || sp.tool === 'bbox' || sp.tool === 'clip') {
-        const rc = cv.getBoundingClientRect()
-        const mx = e.clientX - rc.left, my = e.clientY - rc.top
+      const rc = cv.getBoundingClientRect()
+      const mx = e.clientX - rc.left, my = e.clientY - rc.top
+      if (sp.meshTrace) {
+        cv.style.cursor = traceVertexHit(mx, my) >= 0 ? 'grab' : 'crosshair'
+      } else if (sp.tool === 'path' || sp.tool === 'bbox' || sp.tool === 'clip') {
         const overVert = sp.tool === 'path' ? pathVertexHit(mx, my) : sp.tool === 'bbox' ? bboxVertexHit(mx, my) : clipVertexHit(mx, my)
         cv.style.cursor = overVert ? (e.altKey ? 'pointer' : 'grab') : polyEdgeHit(mx, my) ? 'copy' : ''
       } else if (sp.tool === 'mesh' && !brushActive(sp)) {
-        const rc = cv.getBoundingClientRect()
-        cv.style.cursor = meshVertexHit(e.clientX - rc.left, e.clientY - rc.top) ? 'grab' : ''
+        cv.style.cursor = meshVertexHit(mx, my) ? 'grab' : ''
       } else if (cv.style.cursor) {
         cv.style.cursor = ''
       }
@@ -1918,6 +1993,16 @@ export function Viewport() {
       const [wx, wy] = screenToWorld(sx, sy)
       const [lx, ly] = applyToPoint(invert(bw), wx, wy)
       s.setPathPoint(d.pathId!, d.vertexIndex!, lx, ly)
+      return
+    }
+
+    if (d.kind === 'traceVertex') {
+      const tr = s.meshTrace
+      const m = tr ? slotImageMatrix(tr.slotId) : null
+      if (!m) return
+      const [wx, wy] = screenToWorld(sx, sy)
+      const [lx, ly] = applyToPoint(invert(m), wx, wy)
+      s.setTracePoint(d.vertexIndex!, lx, ly)
       return
     }
 
@@ -2282,6 +2367,7 @@ export function Viewport() {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        onContextMenu={onContextMenu}
         onPointerLeave={() => {
           if (paintCursor.current.on) {
             paintCursor.current = { x: 0, y: 0, on: false }
@@ -2304,6 +2390,19 @@ export function Viewport() {
       {toolHint && !dragOver && (
         <div className="tool-hint">
           <div className="tool-hint-box">{toolHint}</div>
+        </div>
+      )}
+      {ctxMenu && (
+        <div
+          className="dock-ctx viewport-ctx"
+          style={{ left: Math.min(ctxMenu.x, window.innerWidth - 180), top: Math.min(ctxMenu.y, window.innerHeight - 20 - ctxMenu.items.length * 30) }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {ctxMenu.items.map((it, i) => (
+            <button key={i} className={'dock-ctx-item' + (it.danger ? ' danger' : '')} onClick={() => { it.onClick(); setCtxMenu(null) }}>
+              {it.label}
+            </button>
+          ))}
         </div>
       )}
     </div>

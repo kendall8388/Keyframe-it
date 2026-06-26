@@ -402,6 +402,8 @@ interface EditorState {
   ) => void
   startMeshTrace: (slotId: string) => void
   addTracePoint: (x: number, y: number) => void
+  setTracePoint: (index: number, x: number, y: number) => void
+  deleteTracePoint: (index: number) => void
   finishMeshTrace: () => void
   cancelMeshTrace: () => void
   // topology guide strokes (centred image-local space) the auto-mesh follows
@@ -1742,6 +1744,20 @@ export const useStore = create<EditorState>((set, get) => ({
     set((s) =>
       s.meshTrace
         ? { meshTrace: { ...s.meshTrace, points: [...s.meshTrace.points, { x, y }] } }
+        : s,
+    ),
+
+  setTracePoint: (index, x, y) =>
+    set((s) =>
+      s.meshTrace
+        ? { meshTrace: { ...s.meshTrace, points: s.meshTrace.points.map((p, i) => (i === index ? { x, y } : p)) } }
+        : s,
+    ),
+
+  deleteTracePoint: (index) =>
+    set((s) =>
+      s.meshTrace
+        ? { meshTrace: { ...s.meshTrace, points: s.meshTrace.points.filter((_, i) => i !== index) } }
         : s,
     ),
 
