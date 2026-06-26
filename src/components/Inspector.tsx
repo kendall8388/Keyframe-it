@@ -131,14 +131,7 @@ export function Inspector() {
   const reorderSlot = useStore((s) => s.reorderSlot)
   const keyDrawOrder = useStore((s) => s.keyDrawOrder)
   const deleteDrawOrderKey = useStore((s) => s.deleteDrawOrderKey)
-  const addClip = useStore((s) => s.addClip)
-  const removeClip = useStore((s) => s.removeClip)
-  const addClipPoint = useStore((s) => s.addClipPoint)
-  const setClipInverse = useStore((s) => s.setClipInverse)
-  const setClipEndSlot = useStore((s) => s.setClipEndSlot)
   const deleteSlot = useStore((s) => s.deleteSlot)
-  const addMesh = useStore((s) => s.addMesh)
-  const removeMesh = useStore((s) => s.removeMesh)
   const linkMesh = useStore((s) => s.linkMesh)
   const unlinkMesh = useStore((s) => s.unlinkMesh)
   const bindMeshWeights = useStore((s) => s.bindMeshWeights)
@@ -154,7 +147,6 @@ export function Inspector() {
   const paintMode = useStore((s) => s.paintMode)
   const setPaintMode = useStore((s) => s.setPaintMode)
   const setTool = useStore((s) => s.setTool)
-  const startMeshTrace = useStore((s) => s.startMeshTrace)
   const meshTrace = useStore((s) => s.meshTrace)
   const clearAllMeshes = useStore((s) => s.clearAllMeshes)
   const meshSoftRadius = useStore((s) => s.meshSoftRadius)
@@ -162,10 +154,6 @@ export function Inspector() {
   const meshSel = useStore((s) => s.meshSel)
   const clearMeshSel = useStore((s) => s.clearMeshSel)
   const meshGuides = useStore((s) => s.meshGuides)
-  const startMeshGuides = useStore((s) => s.startMeshGuides)
-  const clearGuides = useStore((s) => s.clearGuides)
-  const cancelGuides = useStore((s) => s.cancelGuides)
-  const applyGuides = useStore((s) => s.applyGuides)
   const selectedSlotIds = useStore((s) => s.selectedSlotIds)
   const autoTraceMeshes = useStore((s) => s.autoTraceMeshes)
   const bindMeshWeightsMany = useStore((s) => s.bindMeshWeightsMany)
@@ -173,8 +161,10 @@ export function Inspector() {
   const pruneMeshWeightsMany = useStore((s) => s.pruneMeshWeightsMany)
   const weldMeshesMany = useStore((s) => s.weldMeshesMany)
   const clearMeshesMany = useStore((s) => s.clearMeshesMany)
-  const [traceDetail, setTraceDetail] = useState(60)
-  const [traceUniform, setTraceUniform] = useState(40)
+  const traceDetail = useStore((s) => s.traceDetail)
+  const setTraceDetail = useStore((s) => s.setTraceDetail)
+  const traceUniform = useStore((s) => s.traceUniform)
+  const setTraceUniform = useStore((s) => s.setTraceUniform)
   const deleteBone = useStore((s) => s.deleteBone)
   const bendFlip = useStore((s) => s.bendFlip)
   const toggleBendFlip = useStore((s) => s.toggleBendFlip)
@@ -183,21 +173,10 @@ export function Inspector() {
   const toggleIkFlip = useStore((s) => s.toggleIkFlip)
   const toggleIkStretch = useStore((s) => s.toggleIkStretch)
   const toggleIkVolume = useStore((s) => s.toggleIkVolume)
-  const selectedBBoxId = useStore((s) => s.selectedBBoxId)
-  const addBoundingBox = useStore((s) => s.addBoundingBox)
-  const deleteBBox = useStore((s) => s.deleteBBox)
-  const addBBoxPoint = useStore((s) => s.addBBoxPoint)
-  const selectedPathId = useStore((s) => s.selectedPathId)
-  const addPath = useStore((s) => s.addPath)
-  const deletePath = useStore((s) => s.deletePath)
-  const addPathPoint = useStore((s) => s.addPathPoint)
   const addPathConstraint = useStore((s) => s.addPathConstraint)
   const deletePathConstraint = useStore((s) => s.deletePathConstraint)
   const setConstraintPosition = useStore((s) => s.setConstraintPosition)
   const setConstraintRotateToTangent = useStore((s) => s.setConstraintRotateToTangent)
-
-  const bbox = doc.boundingBoxes?.find((b) => b.id === selectedBBoxId) ?? null
-  const path = doc.paths?.find((p) => p.id === selectedPathId) ?? null
 
   const slot = doc.slots.find((s) => s.id === selectedSlotId) ?? null
   const bone = doc.bones.find((b) => b.id === selectedBoneId) ?? null
@@ -357,17 +336,12 @@ export function Inspector() {
                 ⟲ Flip IK bend {bendFlip[bone.id] ? '(flipped)' : ''}
               </button>
             )}
-            <div className="row">
-              <button className="mini" onClick={() => addBoundingBox(bone.id)}>
-                ▱ Box
-              </button>
-              <button className="mini" onClick={() => addPath(bone.id)}>
-                ∿ Path
-              </button>
-              {!(doc.controllers ?? []).some((c) => c.boneId === bone.id) && (
+            {/* ▱ Box and ∿ Path are created from the contextual tool-options bar (select the tool) */}
+            {!(doc.controllers ?? []).some((c) => c.boneId === bone.id) && (
+              <div className="row">
                 <button className="mini" title="Add an on-canvas joystick/slider that drives this bone's local position (pair with a bone-driven Slider to drive a pose/animation)" onClick={() => addController(bone.id)}>🕹 Controller</button>
-              )}
-            </div>
+              </div>
+            )}
             {(doc.controllers ?? []).filter((c) => c.boneId === bone.id).map((c) => (
               <div key={c.id} className="field" style={{ gap: 6 }}>
                 <span>🕹 ctrl</span>
@@ -491,45 +465,7 @@ export function Inspector() {
           </>
         )}
 
-        {bbox && (
-          <>
-            <div className="section-title">
-              Bounding box · {bbox.name}
-              <InfoDot>
-                {bbox.points.length} points. Use the <b>▱ Box</b> tool to drag the green
-                vertices.
-              </InfoDot>
-            </div>
-            <div className="row">
-              <button className="mini" onClick={() => addBBoxPoint(bbox.id)}>
-                + point
-              </button>
-              <button className="mini danger" onClick={() => deleteBBox(bbox.id)}>
-                delete box
-              </button>
-            </div>
-          </>
-        )}
-
-        {path && (
-          <>
-            <div className="section-title">
-              Path · {path.name}
-              <InfoDot>
-                {path.points.length} points. Use the <b>∿ Path</b> tool to drag the purple
-                points. Constrain a bone to it from that bone's panel.
-              </InfoDot>
-            </div>
-            <div className="row">
-              <button className="mini" onClick={() => addPathPoint(path.id)}>
-                + point
-              </button>
-              <button className="mini danger" onClick={() => deletePath(path.id)}>
-                delete path
-              </button>
-            </div>
-          </>
-        )}
+        {/* Box & Path geometry editing lives in the tool-options bar (select the ▱ Box / ∿ Path tool) */}
 
         {slot && (
           <>
@@ -692,46 +628,7 @@ export function Inspector() {
               )
             })()}
 
-            {/* clipping — this slot becomes a polygon mask over the slots drawn after it */}
-            <div className="attach-key">
-              <div className="section-title" style={{ marginTop: 10 }}>
-                Clipping ▰
-                <InfoDot>
-                  Turn this slot into a <b>clip mask</b> — a polygon that hides the slots drawn after
-                  it (up to an end slot). Use it for cutout / reveal effects.
-                </InfoDot>
-              </div>
-              {!slot.clip ? (
-                <>
-                  <button className="mini" onClick={() => addClip(slot.id)}>▰ Add clip region</button>
-                </>
-              ) : (
-                <>
-                  <div className="hint">
-                    Drag the green points in the viewport to shape the mask ({slot.clip.points.length} points).
-                    The slot's own image isn't drawn while it's a clipper.
-                  </div>
-                  <label className="field" title="Hide what's INSIDE the polygon instead of outside">
-                    <span>inverse</span>
-                    <input type="checkbox" checked={!!slot.clip.inverse} onChange={(e) => setClipInverse(slot.id, e.target.checked)} />
-                    <span style={{ width: 'auto', color: 'var(--muted)' }}>hide inside</span>
-                  </label>
-                  <label className="field" title="The clip affects slots after this one, up to & including the end slot">
-                    <span>end slot</span>
-                    <select value={slot.clip.endSlotId ?? ''} onChange={(e) => setClipEndSlot(slot.id, e.target.value || null)}>
-                      <option value="">(to the end)</option>
-                      {[...doc.slots].sort((a, b) => a.order - b.order).filter((sl) => sl.order > slot.order && !sl.clip).map((sl) => (
-                        <option key={sl.id} value={sl.id}>{sl.name}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="row">
-                    <button className="mini" onClick={() => addClipPoint(slot.id)} title="Insert a point on the longest edge">+ point</button>
-                    <button className="mini danger" onClick={() => removeClip(slot.id)}>remove clip</button>
-                  </div>
-                </>
-              )}
-            </div>
+            {/* Clipping (▰ Clip) is configured from the tool-options bar at the bottom of the canvas */}
 
             {mode === 'animate' && anim && (() => {
               const fallback = resolveImageId(doc, activeSkinId, slot)
@@ -817,114 +714,13 @@ export function Inspector() {
                   <button className="mini" onClick={() => weldMeshesMany(selectedSlotIds)} title="Merge coincident vertices">Weld</button>
                   <button className="mini danger" onClick={() => clearMeshesMany(selectedSlotIds)} title="Remove meshes from all selected">Clear</button>
                 </div>
-              </div>
-            )}
-
-            {meshGuides?.slotId === slot.id && (
-              <div className="batch-mesh">
-                <div className="batch-mesh-h">✏️ Drawing guides — drag over the part ({meshGuides.strokes.length} stroke{meshGuides.strokes.length === 1 ? '' : 's'})</div>
-                <div className="row">
-                  <button className="mini accent" onClick={() => applyGuides({ detail: traceDetail, uniform: traceUniform })} title="Auto-mesh, with extra vertices along your guide strokes">✨ Auto-mesh with guides</button>
-                  <button className="mini" disabled={!meshGuides.strokes.length} onClick={() => clearGuides()}>Clear</button>
-                  <button className="mini danger" onClick={() => cancelGuides()}>Cancel</button>
-                </div>
-              </div>
-            )}
-
-            {!slot.mesh && !meshTrace && meshGuides?.slotId !== slot.id && (
-              <>
-                <div className="row">
-                  <button
-                    className="mini accent"
-                    disabled={!slot.imageId}
-                    onClick={() => { autoTraceMeshes([slot.id], { detail: traceDetail, uniform: traceUniform }); setTool('mesh') }}
-                    title="Auto-trace a mesh that follows the image's outline"
-                  >
-                    ✨ Auto-mesh
-                  </button>
-                  <button
-                    className="mini"
-                    disabled={!slot.imageId}
-                    onClick={() => startMeshGuides(slot.id)}
-                    title="Draw topology guide strokes the mesh will follow (e.g. an edge loop at a joint)"
-                  >
-                    ✏️ Guides
-                  </button>
-                </div>
                 <label className="field"><span>detail</span><input type="range" min={0} max={100} value={traceDetail} onChange={(e) => setTraceDetail(+e.target.value)} /><span className="range-val">{traceDetail}</span></label>
                 <label className="field"><span>uniform</span><input type="range" min={0} max={100} value={traceUniform} onChange={(e) => setTraceUniform(+e.target.value)} /><span className="range-val">{traceUniform}</span></label>
-              </>
-            )}
-            {slot.mesh?.source ? null : meshGuides?.slotId === slot.id ? null : meshTrace?.slotId === slot.id ? (
-              <div className="hint">
-                Tracing… click around the shape, click the <b>orange</b> start point or
-                press <b>Enter</b> to close. <b>Esc</b> cancels. ({meshTrace.points.length} pts)
-              </div>
-            ) : !slot.mesh ? (
-              <div className="row">
-                <button
-                  className="mini"
-                  disabled={!slot.imageId}
-                  onClick={() => {
-                    addMesh(slot.id)
-                    setTool('mesh')
-                  }}
-                  title="Lay a rectangular grid over the whole image"
-                >
-                  ⬚ Grid mesh
-                </button>
-                <button
-                  className="mini"
-                  disabled={!slot.imageId}
-                  onClick={() => startMeshTrace(slot.id)}
-                  title="Trace a custom outline (eye, mouth, cape…) — only that shape is drawn"
-                >
-                  ✎ Trace shape
-                </button>
-              </div>
-            ) : (
-              <div className="row">
-                <button
-                  className="mini"
-                  onClick={() => autoTraceMeshes([slot.id], { detail: traceDetail, uniform: traceUniform })}
-                  title="Re-auto-trace the mesh from the image outline"
-                >
-                  ✨ Auto-mesh
-                </button>
-                <button
-                  className="mini"
-                  onClick={() => startMeshGuides(slot.id)}
-                  title="Draw topology guide strokes, then auto-mesh follows them"
-                >
-                  ✏️ Guides
-                </button>
-                <button
-                  className="mini"
-                  onClick={() => {
-                    removeMesh(slot.id)
-                    addMesh(slot.id)
-                  }}
-                  title="Reset to a grid mesh (clears deformation)"
-                >
-                  reset grid
-                </button>
-                <button
-                  className="mini"
-                  onClick={() => startMeshTrace(slot.id)}
-                  title="Re-trace a custom outline by hand"
-                >
-                  ✎ retrace
-                </button>
-                <button className="mini danger" onClick={() => removeMesh(slot.id)}>
-                  remove
-                </button>
               </div>
             )}
-            {slot.mesh && !slot.mesh.source && !meshTrace && !slot.mesh.weights && (
-              <div className="hint">
-                Use the <b>⬚ Mesh</b> tool, then drag the yellow vertices to bend the image.
-              </div>
-            )}
+
+            {/* Mesh build actions (auto-mesh / grid / trace / guides + detail/uniform) live in the
+                tool-options bar — select the ⬚ Mesh tool. Weight-painting & soft-edit stay below. */}
 
             {slot.mesh && !slot.mesh.source && !meshTrace && meshGuides?.slotId !== slot.id && (
               <>

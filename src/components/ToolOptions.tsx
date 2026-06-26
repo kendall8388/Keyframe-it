@@ -1,0 +1,172 @@
+import { useStore } from '../store'
+
+/**
+ * Contextual tool-options bar, floated over the bottom of the viewport. The Box / Path / Clip / Mesh
+ * tools are "modes" whose controls used to hide in the Inspector — this surfaces them next to the
+ * canvas while the tool is active. (Deep mesh controls — weights, soft-edit, linked mesh, multi-part
+ * batch — stay in the Inspector.)
+ */
+export function ToolOptions() {
+  const tool = useStore((s) => s.tool)
+  if (tool !== 'bbox' && tool !== 'path' && tool !== 'clip' && tool !== 'mesh') return null
+  return (
+    <div className="tool-options" onPointerDown={(e) => e.stopPropagation()}>
+      {tool === 'bbox' && <BoxOpts />}
+      {tool === 'path' && <PathOpts />}
+      {tool === 'clip' && <ClipOpts />}
+      {tool === 'mesh' && <MeshOpts />}
+    </div>
+  )
+}
+
+function BoxOpts() {
+  const doc = useStore((s) => s.doc)
+  const boneId = useStore((s) => s.selectedBoneId)
+  const bboxId = useStore((s) => s.selectedBBoxId)
+  const st = useStore.getState
+  const bbox = (doc.boundingBoxes ?? []).find((b) => b.id === bboxId)
+  const bone = doc.bones.find((b) => b.id === boneId)
+  return (
+    <>
+      <span className="to-label">▱ Box</span>
+      {bbox ? (
+        <>
+          <span className="to-meta">{bbox.name} · {bbox.points.length} pts</span>
+          <button className="mini" onClick={() => st().addBBoxPoint(bbox.id)}>＋ point</button>
+          <button className="mini danger" onClick={() => st().deleteBBox(bbox.id)}>delete</button>
+          <span className="to-hint">drag green points · click an edge to add · Alt-click to remove</span>
+        </>
+      ) : bone ? (
+        <button className="mini accent" onClick={() => st().addBoundingBox(bone.id)}>＋ Add box to “{bone.name}”</button>
+      ) : (
+        <span className="to-hint">Select a bone, then add a hit-box.</span>
+      )}
+    </>
+  )
+}
+
+function PathOpts() {
+  const doc = useStore((s) => s.doc)
+  const boneId = useStore((s) => s.selectedBoneId)
+  const pathId = useStore((s) => s.selectedPathId)
+  const st = useStore.getState
+  const path = (doc.paths ?? []).find((p) => p.id === pathId)
+  const bone = doc.bones.find((b) => b.id === boneId)
+  return (
+    <>
+      <span className="to-label">∿ Path</span>
+      {path ? (
+        <>
+          <span className="to-meta">{path.name} · {path.points.length} pts</span>
+          <button className="mini" onClick={() => st().addPathPoint(path.id)}>＋ point</button>
+          <button className="mini danger" onClick={() => st().deletePath(path.id)}>delete</button>
+          <span className="to-hint">drag purple points · click an edge to add · Alt-click to remove</span>
+        </>
+      ) : bone ? (
+        <button className="mini accent" onClick={() => st().addPath(bone.id)}>＋ Add path to “{bone.name}”</button>
+      ) : (
+        <span className="to-hint">Select a bone, then add a path.</span>
+      )}
+    </>
+  )
+}
+
+function ClipOpts() {
+  const doc = useStore((s) => s.doc)
+  const slotId = useStore((s) => s.selectedSlotId)
+  const st = useStore.getState
+  const slot = doc.slots.find((s) => s.id === slotId)
+  return (
+    <>
+      <span className="to-label">▰ Clip</span>
+      {!slot ? (
+        <span className="to-hint">Select a part to turn into a clip mask.</span>
+      ) : !slot.clip ? (
+        <button className="mini accent" onClick={() => st().addClip(slot.id)}>＋ Add clip region to “{slot.name}”</button>
+      ) : (
+        <>
+          <span className="to-meta">{slot.clip.points.length} pts</span>
+          <label className="to-check" title="Hide what's INSIDE the polygon instead of outside">
+            <input type="checkbox" checked={!!slot.clip.inverse} onChange={(e) => st().setClipInverse(slot.id, e.target.checked)} /> hide inside
+          </label>
+          <label className="to-field" title="The clip affects slots after this one, up to & including the end slot">
+            <span>end</span>
+            <select value={slot.clip.endSlotId ?? ''} onChange={(e) => st().setClipEndSlot(slot.id, e.target.value || null)}>
+              <option value="">(to end)</option>
+              {[...doc.slots].sort((a, b) => a.order - b.order).filter((sl) => sl.order > slot.order && !sl.clip).map((sl) => (
+                <option key={sl.id} value={sl.id}>{sl.name}</option>
+              ))}
+            </select>
+          </label>
+          <button className="mini" onClick={() => st().addClipPoint(slot.id)}>＋ point</button>
+          <button className="mini danger" onClick={() => st().removeClip(slot.id)}>remove</button>
+        </>
+      )}
+    </>
+  )
+}
+
+function MeshOpts() {
+  const doc = useStore((s) => s.doc)
+  const slotId = useStore((s) => s.selectedSlotId)
+  const meshTrace = useStore((s) => s.meshTrace)
+  const meshGuides = useStore((s) => s.meshGuides)
+  const detail = useStore((s) => s.traceDetail)
+  const uniform = useStore((s) => s.traceUniform)
+  const st = useStore.getState
+  const slot = doc.slots.find((s) => s.id === slotId)
+
+  const sliders = (
+    <>
+      <label className="to-field"><span>detail</span><input type="range" min={0} max={100} value={detail} onChange={(e) => st().setTraceDetail(+e.target.value)} /><span className="range-val">{detail}</span></label>
+      <label className="to-field"><span>uniform</span><input type="range" min={0} max={100} value={uniform} onChange={(e) => st().setTraceUniform(+e.target.value)} /><span className="range-val">{uniform}</span></label>
+    </>
+  )
+
+  if (!slot) return <><span className="to-label">⬚ Mesh</span><span className="to-hint">Select a part to add a mesh.</span></>
+  if (slot.mesh?.source) return <><span className="to-label">⬚ Mesh</span><span className="to-hint">🔗 Linked mesh — manage it in the Inspector.</span></>
+
+  if (meshTrace?.slotId === slot.id)
+    return (
+      <>
+        <span className="to-label">✎ Tracing</span>
+        <span className="to-meta">{meshTrace.points.length} pts</span>
+        <span className="to-hint">click around the shape · drag a dot to adjust · Alt-click to remove · click the orange dot or Enter to close · Esc cancels</span>
+      </>
+    )
+  if (meshGuides?.slotId === slot.id)
+    return (
+      <>
+        <span className="to-label">✏️ Guides</span>
+        <span className="to-meta">{meshGuides.strokes.length} strokes</span>
+        <button className="mini accent" onClick={() => st().applyGuides({ detail, uniform })}>✨ Auto-mesh with guides</button>
+        <button className="mini" disabled={!meshGuides.strokes.length} onClick={() => st().clearGuides()}>Clear</button>
+        <button className="mini danger" onClick={() => st().cancelGuides()}>Cancel</button>
+      </>
+    )
+
+  return (
+    <>
+      <span className="to-label">⬚ Mesh</span>
+      {!slot.mesh ? (
+        <>
+          <button className="mini accent" disabled={!slot.imageId} onClick={() => { st().autoTraceMeshes([slot.id], { detail, uniform }); st().setTool('mesh') }} title="Auto-trace a mesh from the image outline">✨ Auto-mesh</button>
+          <button className="mini" disabled={!slot.imageId} onClick={() => { st().addMesh(slot.id); st().setTool('mesh') }} title="Lay a rectangular grid over the image">⬚ Grid</button>
+          <button className="mini" disabled={!slot.imageId} onClick={() => st().startMeshTrace(slot.id)} title="Trace a custom outline by hand">✎ Trace</button>
+          <button className="mini" disabled={!slot.imageId} onClick={() => st().startMeshGuides(slot.id)} title="Draw guide strokes the mesh follows">✏️ Guides</button>
+          {sliders}
+        </>
+      ) : (
+        <>
+          <button className="mini" onClick={() => st().autoTraceMeshes([slot.id], { detail, uniform })}>✨ Auto-mesh</button>
+          <button className="mini" onClick={() => st().startMeshGuides(slot.id)}>✏️ Guides</button>
+          <button className="mini" onClick={() => { st().removeMesh(slot.id); st().addMesh(slot.id) }} title="Reset to a grid mesh">reset grid</button>
+          <button className="mini" onClick={() => st().startMeshTrace(slot.id)}>✎ retrace</button>
+          <button className="mini danger" onClick={() => st().removeMesh(slot.id)}>remove</button>
+          {sliders}
+          <span className="to-hint">weights &amp; soft-edit in the Inspector</span>
+        </>
+      )}
+    </>
+  )
+}

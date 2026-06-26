@@ -365,6 +365,10 @@ interface EditorState {
   clearMeshSel: () => void
   meshSoftRadius: number // 0 = off; >0 = proportional falloff radius (image-local px)
   setMeshSoftRadius: (v: number) => void
+  traceDetail: number // 0..100 — auto-mesh vertex density
+  traceUniform: number // 0..100 — auto-mesh vertex spacing uniformity
+  setTraceDetail: (v: number) => void
+  setTraceUniform: (v: number) => void
   deleteDeformKey: (slotId: string, time: number) => void
   /** Auto-weight a slot's mesh to nearby bones (skinning). */
   bindMeshWeights: (slotId: string, maxInfluences?: number) => void
@@ -657,6 +661,8 @@ export const useStore = create<EditorState>((set, get) => ({
   meshGuides: null,
   meshSel: null,
   meshSoftRadius: 0,
+  traceDetail: 60,
+  traceUniform: 40,
   view: { panX: 0, panY: 0, zoom: 1 },
 
   selectBone: (id) => set({ selectedBoneId: id, selectedSlotId: null, selectedSlotIds: [], selectedBoneIds: [], selectedBBoxId: null }),
@@ -1413,6 +1419,8 @@ export const useStore = create<EditorState>((set, get) => ({
   selectMeshVerts: (slotId, indices) => set({ meshSel: indices.length ? { slotId, indices } : null }),
   clearMeshSel: () => set({ meshSel: null }),
   setMeshSoftRadius: (v) => set({ meshSoftRadius: Math.max(0, v) }),
+  setTraceDetail: (v) => set({ traceDetail: Math.max(0, Math.min(100, v)) }),
+  setTraceUniform: (v) => set({ traceUniform: Math.max(0, Math.min(100, v)) }),
 
   bindMeshWeights: (slotId, maxInfluences = 2) =>
     set((s) => {

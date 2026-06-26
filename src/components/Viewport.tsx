@@ -20,6 +20,7 @@ import {
   type Mat,
 } from '../math'
 import type { Transform } from '../types'
+import { ToolOptions } from './ToolOptions'
 
 type DragKind =
   | 'none'
@@ -2394,6 +2395,7 @@ export function Viewport() {
           <div className="tool-hint-box">{toolHint}</div>
         </div>
       )}
+      <ToolOptions />
       {ctxMenu && (
         <div
           className="dock-ctx viewport-ctx"
