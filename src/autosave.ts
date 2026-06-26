@@ -1,8 +1,8 @@
 import { useStore } from './store'
-import { saveProject, loadProject, getLastProjectId } from './persistence'
+import { saveProject } from './persistence'
 
-// Debounced autosave of the current project to IndexedDB, plus restore of the
-// last-open project on startup.
+// Debounced autosave of the current (active-tab) project to IndexedDB. Boot/restore of the open tabs
+// is handled by initTabs() in tabs.ts.
 
 const SAVE_MS = 1200
 let timer: number | undefined
@@ -15,12 +15,7 @@ function scheduleSave() {
     saving = true
     const s = useStore.getState()
     try {
-      await saveProject({
-        id: s.projectId,
-        name: s.projectName,
-        doc: s.doc,
-        updatedAt: Date.now(),
-      })
+      await saveProject({ id: s.projectId, name: s.projectName, doc: s.doc, updatedAt: Date.now() })
     } catch {
       /* ignore quota / private mode */
     } finally {
@@ -30,20 +25,6 @@ function scheduleSave() {
 }
 
 export function initAutosave() {
-  // fresh start (no saved project) → open the welcome/start screen to pick an example or template
-  const showWelcome = () => useStore.getState().setWelcomeOpen(true)
-  const last = getLastProjectId()
-  if (last) {
-    loadProject(last)
-      .then((rec) => {
-        if (rec) useStore.getState().restoreProject(rec.id, rec.name, rec.doc)
-        else showWelcome()
-      })
-      .catch(() => showWelcome())
-  } else {
-    showWelcome()
-  }
-
   useStore.subscribe((s, prev) => {
     if (s.doc !== prev.doc || s.projectName !== prev.projectName) scheduleSave()
   })

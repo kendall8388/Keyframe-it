@@ -22,6 +22,7 @@ import { AiRigModal } from './components/AiRigModal'
 import { SaveModal } from './components/SaveModal'
 import { PoserPanel } from './components/PoserModal'
 import { TransitionsPanel } from './components/TransitionsPanel'
+import { ProjectTabs } from './components/ProjectTabs'
 import { ImageEditor } from './components/ImageEditor'
 import { ImagesModal } from './components/ImagesModal'
 import { SlidersPanel } from './components/SlidersModal'
@@ -244,7 +245,7 @@ export default function App() {
             ))}
           </div>
         </details>
-        <span className="sep" />
+        <ProjectTabs />
         <select value={presetSel} onChange={(e) => onPreset(e.target.value)} title="Switch workspace layout">
           <option value="">Layout…</option>
           <option value="__default__">Default</option>

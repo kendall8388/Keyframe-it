@@ -20,6 +20,7 @@ import { applyFx, clearFx as clearFxDoc, removeFx as removeFxDoc, type FxId, typ
 import { applyThemeToDoc, clearThemeFromDoc } from './theme'
 import { computeWorldMatrices, constrainedLocals, orderedSlots, poseWorld, resolveDeform, resolveLocals } from './engine/pose'
 import { invalidateImage } from './engine/imageCache'
+import { saveProject, loadProject } from './persistence'
 import { applyToPoint, decompose, invert, multiply, transformToMatrix } from './math'
 import { makeGridMesh, makePolygonMesh } from './engine/mesh'
 import { computeAutoWeights } from './engine/skin'
@@ -480,6 +481,15 @@ interface EditorState {
   setProjectName: (name: string) => void
   /** Load a saved project (doc + identity) without minting a new id. */
   restoreProject: (id: string, name: string, doc: SkeletonDoc) => void
+  // ---- project tabs (multiple projects open at once) ----
+  openTabs: { id: string; name: string }[]
+  setOpenTabs: (tabs: { id: string; name: string }[]) => void
+  /** Open a fresh blank project in a new tab (then the Welcome lets you fill it). */
+  newTab: () => void
+  /** Save the current project, then switch to (and load) another open tab. */
+  switchTab: (id: string) => Promise<void>
+  /** Close a tab; if it's the active one, switch to a neighbour (or open Welcome if none left). */
+  closeTab: (id: string) => Promise<void>
 
   // ---- sprite sheet slicer ----
   openSlicer: (src: string) => void
@@ -545,6 +555,8 @@ function emptyDoc(): SkeletonDoc {
     animations: [],
   }
 }
+
+const INITIAL_PROJECT_ID = uid()
 
 export const useStore = create<EditorState>((set, get) => ({
   doc: emptyDoc(),
@@ -650,8 +662,9 @@ export const useStore = create<EditorState>((set, get) => ({
   aiRigOpen: false,
   poserOpen: false,
   activeSkinId: null,
-  projectId: uid(),
+  projectId: INITIAL_PROJECT_ID,
   projectName: 'Untitled',
+  openTabs: [{ id: INITIAL_PROJECT_ID, name: 'Untitled' }],
   canUndo: false,
   canRedo: false,
   bendFlip: {},
@@ -2640,6 +2653,37 @@ export const useStore = create<EditorState>((set, get) => ({
       playhead: 0,
       playing: false,
     })
+  },
+
+  setOpenTabs: (tabs) => set({ openTabs: tabs }),
+
+  newTab: () => {
+    get().newDoc() // fresh empty project + new projectId (the tab subscription registers it)
+    get().setWelcomeOpen(true)
+  },
+
+  switchTab: async (id) => {
+    const s = get()
+    if (id === s.projectId) return
+    // persist the current project immediately so nothing recent is lost on the swap
+    try { await saveProject({ id: s.projectId, name: s.projectName, doc: s.doc, updatedAt: Date.now() }) } catch { /* ignore */ }
+    const rec = await loadProject(id)
+    if (rec) get().restoreProject(rec.id, rec.name, rec.doc)
+  },
+
+  closeTab: async (id) => {
+    const s = get()
+    const idx = s.openTabs.findIndex((t) => t.id === id)
+    if (idx < 0) return
+    const remaining = s.openTabs.filter((t) => t.id !== id)
+    if (id === s.projectId) {
+      const next = remaining[idx] ?? remaining[idx - 1] ?? remaining[0]
+      set({ openTabs: remaining })
+      if (next) await get().switchTab(next.id)
+      else { get().newDoc(); get().setWelcomeOpen(true) } // last tab closed → fresh blank tab + start screen
+    } else {
+      set({ openTabs: remaining })
+    }
   },
 
   openSlicer: (src) => set({ slicerSrc: src }),

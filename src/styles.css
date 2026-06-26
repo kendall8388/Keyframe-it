@@ -637,6 +637,22 @@ button.example:hover:not(:disabled) {
 }
 .layout-presets select { width: auto; min-width: 100px; }
 .layout-presets .sep { flex: 1; }
+
+/* project tabs strip */
+.proj-tabs { flex: 1; display: flex; align-items: center; gap: 4px; min-width: 0; overflow-x: auto; padding: 0 4px; }
+.proj-tab {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 180px;
+  padding: 3px 6px 3px 10px; border-radius: 6px 6px 0 0; cursor: pointer;
+  background: var(--panel2); color: var(--muted); border: 1px solid transparent; border-bottom: none;
+  font-size: 12px; white-space: nowrap; user-select: none;
+}
+.proj-tab:hover { color: var(--text); }
+.proj-tab.on { background: var(--panel); color: var(--text); border-color: var(--line); }
+.proj-tab-name { overflow: hidden; text-overflow: ellipsis; }
+.proj-tab-x { background: none; border: none; color: var(--muted); cursor: pointer; padding: 0 3px; border-radius: 3px; font-size: 13px; line-height: 1; opacity: 0.6; }
+.proj-tab-x:hover { opacity: 1; background: var(--line); color: var(--text); }
+.proj-tab-new { background: none; border: 1px solid var(--line); color: var(--muted); cursor: pointer; border-radius: 5px; padding: 2px 8px; font-size: 13px; }
+.proj-tab-new:hover { color: var(--text); border-color: var(--accent); }
 .panels-menu { position: relative; }
 .panels-menu > summary {
   list-style: none;

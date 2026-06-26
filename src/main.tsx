@@ -5,8 +5,10 @@ import App from './App'
 import './styles.css'
 import { initHistory } from './history'
 import { initAutosave } from './autosave'
+import { initTabs } from './tabs'
 
 initHistory()
+initTabs()
 initAutosave()
 
 createRoot(document.getElementById('root')!).render(
