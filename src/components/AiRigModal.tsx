@@ -168,7 +168,7 @@ export function AiRigModal() {
                   {img ? 'Change image…' : 'Choose image…'}
                 </button>
                 {img && <span className="pmeta">{img.el.naturalWidth}×{img.el.naturalHeight}</span>}
-                <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => onFile(e.target.files?.[0])} />
+                <input ref={fileRef} type="file" accept="image/*" hidden onClick={(e) => ((e.target as HTMLInputElement).value = '')} onChange={(e) => onFile(e.target.files?.[0])} />
               </div>
               {img && !sketchOn && (
                 <div className="ai-rig-preview">

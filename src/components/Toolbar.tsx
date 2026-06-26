@@ -314,17 +314,20 @@ export function Toolbar() {
 
       <ProblemsMenu />
 
-      {/* hidden file inputs (kept mounted so menu clicks can trigger them) */}
-      <input ref={imgInput} type="file" accept="image/*" multiple hidden onChange={(e) => onImages(e.target.files)} />
-      <input ref={sheetInput} type="file" accept="image/*" hidden onChange={(e) => onSheet(e.target.files)} />
+      {/* hidden file inputs (kept mounted so menu clicks can trigger them). Clear the value on click
+          so re-picking the SAME file still fires onChange (otherwise re-slicing/re-importing the
+          same file silently does nothing). */}
+      <input ref={imgInput} type="file" accept="image/*" multiple hidden onClick={(e) => ((e.target as HTMLInputElement).value = '')} onChange={(e) => onImages(e.target.files)} />
+      <input ref={sheetInput} type="file" accept="image/*" hidden onClick={(e) => ((e.target as HTMLInputElement).value = '')} onChange={(e) => onSheet(e.target.files)} />
       <input
         ref={psdInput}
         type="file"
         accept=".psd,.psb,image/vnd.adobe.photoshop"
         hidden
+        onClick={(e) => ((e.target as HTMLInputElement).value = '')}
         onChange={(e) => onPsd(e.target.files)}
       />
-      <input ref={docInput} type="file" accept="application/json,.json" hidden onChange={(e) => onOpenDoc(e.target.files)} />
+      <input ref={docInput} type="file" accept="application/json,.json" hidden onClick={(e) => ((e.target as HTMLInputElement).value = '')} onChange={(e) => onOpenDoc(e.target.files)} />
     </div>
   )
 }
