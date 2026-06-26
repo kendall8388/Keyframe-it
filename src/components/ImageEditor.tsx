@@ -1086,14 +1086,19 @@ export function ImageEditor() {
     })
     setActiveId(id)
   }
-  /** Add an image as a NEW layer, fit (contain) and centred on the canvas. */
+  /** Add an image as a NEW layer, fit (contain) and centred on the canvas — scales the image
+   *  UP to fill the canvas if it's smaller, DOWN if it's larger. */
   const addImageLayer = (img: HTMLImageElement, name = 'Image') => {
     snapshot()
     const id = newId()
     const cv = makeCanvas(dims.w, dims.h)
-    const s = Math.min(1, dims.w / (img.naturalWidth || 1), dims.h / (img.naturalHeight || 1))
-    const w = img.naturalWidth * s, h = img.naturalHeight * s
-    cv.getContext('2d')!.drawImage(img, (dims.w - w) / 2, (dims.h - h) / 2, w, h)
+    const iw = img.naturalWidth || 1, ih = img.naturalHeight || 1
+    const s = Math.min(dims.w / iw, dims.h / ih) // contain: up for small images, down for big
+    const w = iw * s, h = ih * s
+    const ictx = cv.getContext('2d')!
+    ictx.imageSmoothingEnabled = true
+    ictx.imageSmoothingQuality = 'high'
+    ictx.drawImage(img, (dims.w - w) / 2, (dims.h - h) / 2, w, h)
     canvases.current.set(id, cv)
     setLayers((ls) => {
       const i = ls.findIndex((l) => l.id === activeId)
@@ -1177,6 +1182,113 @@ export function ImageEditor() {
     canvases.current.delete(activeId)
     setLayers((ls) => ls.filter((l) => l.id !== activeId))
     setActiveId(below.id)
+  }
+  // flip ONLY the active layer across the canvas centre (the bottom Flip H/V flip every layer)
+  const flipLayer = (horizontal: boolean) => {
+    snapshot()
+    const w = dims.w, h = dims.h
+    const out = makeCanvas(w, h)
+    const o = out.getContext('2d')!
+    o.translate(horizontal ? w : 0, horizontal ? 0 : h)
+    o.scale(horizontal ? -1 : 1, horizontal ? 1 : -1)
+    o.drawImage(active(), 0, 0)
+    canvases.current.set(activeId, out)
+    recomposite()
+    setLayers((ls) => [...ls])
+    flashMsg(horizontal ? 'Flipped layer horizontally' : 'Flipped layer vertically')
+  }
+  // scale the active layer's content (its alpha bounds) to fill the canvas, centred — a one-click
+  // "scale up" for art that came in small.
+  const fitLayer = () => {
+    const w = dims.w, h = dims.h
+    const d = actx().getImageData(0, 0, w, h).data
+    let minX = w, minY = h, maxX = -1, maxY = -1
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++)
+        if (d[(y * w + x) * 4 + 3] > 8) {
+          if (x < minX) minX = x; if (x > maxX) maxX = x
+          if (y < minY) minY = y; if (y > maxY) maxY = y
+        }
+    if (maxX < 0) { flashMsg('Layer is empty'); return }
+    const bw = maxX - minX + 1, bh = maxY - minY + 1
+    const s = Math.min(w / bw, h / bh)
+    snapshot()
+    const out = makeCanvas(w, h)
+    const o = out.getContext('2d')!
+    o.imageSmoothingEnabled = true
+    o.imageSmoothingQuality = 'high'
+    const dw = bw * s, dh = bh * s
+    o.drawImage(active(), minX, minY, bw, bh, (w - dw) / 2, (h - dh) / 2, dw, dh)
+    canvases.current.set(activeId, out)
+    recomposite()
+    setLayers((ls) => [...ls])
+    flashMsg(`Scaled layer to fit (${Math.round(s * 100)}%)`)
+  }
+  // split the active layer into one layer per disconnected piece (separated by transparent gaps).
+  const splitToLayers = () => {
+    const w = dims.w, h = dims.h
+    const img = actx().getImageData(0, 0, w, h)
+    const d = img.data
+    const label = new Int32Array(w * h)
+    type Comp = { id: number; count: number; minX: number; minY: number; maxX: number; maxY: number }
+    const comps: Comp[] = []
+    const stack: number[] = []
+    let nextId = 0
+    for (let start = 0; start < w * h; start++) {
+      if (label[start] || d[start * 4 + 3] <= 8) continue
+      const id = ++nextId
+      const c: Comp = { id, count: 0, minX: w, minY: h, maxX: -1, maxY: -1 }
+      stack.length = 0; stack.push(start); label[start] = id
+      while (stack.length) {
+        const p = stack.pop()!
+        c.count++
+        const x = p % w, y = (p / w) | 0
+        if (x < c.minX) c.minX = x; if (x > c.maxX) c.maxX = x
+        if (y < c.minY) c.minY = y; if (y > c.maxY) c.maxY = y
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) {
+            if (!dx && !dy) continue
+            const nx = x + dx, ny = y + dy
+            if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue
+            const q = ny * w + nx
+            if (!label[q] && d[q * 4 + 3] > 8) { label[q] = id; stack.push(q) }
+          }
+      }
+      comps.push(c)
+    }
+    let keep = comps.filter((c) => c.count >= 64).sort((a, b) => b.count - a.count)
+    if (keep.length <= 1) { flashMsg('Only one piece found — nothing to split'); return }
+    let capped = false
+    if (keep.length > 64) { keep = keep.slice(0, 64); capped = true }
+    snapshot()
+    const baseName = layers.find((l) => l.id === activeId)?.name || 'Piece'
+    const made: Layer[] = []
+    for (let idx = 0; idx < keep.length; idx++) {
+      const c = keep[idx]
+      const cv = makeCanvas(w, h)
+      const out = cv.getContext('2d')!.createImageData(w, h)
+      for (let y = c.minY; y <= c.maxY; y++)
+        for (let x = c.minX; x <= c.maxX; x++) {
+          const p = y * w + x
+          if (label[p] === c.id) {
+            const o = p * 4
+            out.data[o] = d[o]; out.data[o + 1] = d[o + 1]; out.data[o + 2] = d[o + 2]; out.data[o + 3] = d[o + 3]
+          }
+        }
+      cv.getContext('2d')!.putImageData(out, 0, 0)
+      const id = newId()
+      canvases.current.set(id, cv)
+      made.push({ id, name: `${baseName} ${idx + 1}`, visible: true, opacity: 1, mode: 'source-over' })
+    }
+    canvases.current.delete(activeId)
+    setLayers((ls) => {
+      const i = ls.findIndex((l) => l.id === activeId)
+      const next = ls.slice()
+      next.splice(i, 1, ...made)
+      return next
+    })
+    setActiveId(made[made.length - 1].id)
+    flashMsg(`Split into ${made.length} layers${capped ? ' (largest 64)' : ''}`)
   }
   const setActiveMode = (v: GlobalCompositeOperation) => {
     setLayers((ls) => ls.map((l) => (l.id === activeId ? { ...l, mode: v } : l)))
@@ -1440,9 +1552,21 @@ export function ImageEditor() {
               </div>
             </div>
 
+            <div className="ie-sec">
+              <div className="ie-sec-h">Active layer</div>
+              <div className="ie-group">
+                <button className="mini" onClick={() => flipLayer(true)} title="Flip just this layer horizontally">⇄ Flip H</button>
+                <button className="mini" onClick={() => flipLayer(false)} title="Flip just this layer vertically">⇅ Flip V</button>
+                <button className="mini" onClick={fitLayer} title="Scale this layer's art to fill the canvas (scales small art up)">⤢ Fit</button>
+              </div>
+              <div className="ie-group">
+                <button className="mini wide" onClick={splitToLayers} title="Separate the disconnected pieces in this layer into one layer each">⊞ Split into layers</button>
+              </div>
+            </div>
+
             <div className="ie-group">
-              <button className="mini" onClick={() => flip(true)}>⇄ Flip H</button>
-              <button className="mini" onClick={() => flip(false)}>⇅ Flip V</button>
+              <button className="mini" onClick={() => flip(true)} title="Flip ALL layers horizontally">⇄ Flip H (all)</button>
+              <button className="mini" onClick={() => flip(false)} title="Flip ALL layers vertically">⇅ Flip V (all)</button>
               <button className="mini" onClick={trim} title="Crop transparent margins">⌑ Trim</button>
               <button className="mini" onClick={expand} title="Add a transparent margin all round so art can extend further">⤢ Expand</button>
               <input className="ie-num" type="number" min={0} max={500} value={margin} onChange={(e) => setMargin(+e.target.value)} title="Expand margin (px)" />
