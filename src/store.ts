@@ -273,6 +273,8 @@ interface EditorState {
   deleteBBox: (id: string) => void
   setBBoxPoint: (id: string, index: number, x: number, y: number) => void
   addBBoxPoint: (id: string) => void
+  insertBBoxPoint: (id: string, afterIndex: number, x: number, y: number) => void
+  deleteBBoxPoint: (id: string, index: number) => void
   setMode: (m: Mode) => void
   setTool: (t: Tool) => void
   setGizmoSpace: (g: 'world' | 'local') => void
@@ -334,6 +336,7 @@ interface EditorState {
   removeClip: (slotId: string) => void
   setClipPoint: (slotId: string, index: number, x: number, y: number) => void
   addClipPoint: (slotId: string) => void
+  insertClipPoint: (slotId: string, afterIndex: number, x: number, y: number) => void
   deleteClipPoint: (slotId: string, index: number) => void
   setClipInverse: (slotId: string, inverse: boolean) => void
   setClipEndSlot: (slotId: string, endSlotId: string | null) => void
@@ -485,6 +488,8 @@ interface EditorState {
   addPath: (boneId: string) => void
   setPathPoint: (id: string, index: number, x: number, y: number) => void
   addPathPoint: (id: string) => void
+  insertPathPoint: (id: string, afterIndex: number, x: number, y: number) => void
+  deletePathPoint: (id: string, index: number) => void
   deletePath: (id: string) => void
   addPathConstraint: (boneId: string, pathId: string) => void
   deletePathConstraint: (id: string) => void
@@ -756,6 +761,30 @@ export const useStore = create<EditorState>((set, get) => ({
         }),
       },
     })),
+
+  insertBBoxPoint: (id, afterIndex, x, y) =>
+    set((s) => ({
+      doc: {
+        ...s.doc,
+        boundingBoxes: (s.doc.boundingBoxes ?? []).map((b) => {
+          if (b.id !== id) return b
+          const points = [...b.points]
+          points.splice(afterIndex + 1, 0, { x, y })
+          return { ...b, points }
+        }),
+      },
+    })),
+
+  deleteBBoxPoint: (id, index) =>
+    set((s) => ({
+      doc: {
+        ...s.doc,
+        boundingBoxes: (s.doc.boundingBoxes ?? []).map((b) =>
+          b.id === id && b.points.length > 3 ? { ...b, points: b.points.filter((_, i) => i !== index) } : b,
+        ),
+      },
+    })),
+
   setMode: (m) =>
     set((s) => {
       // entering animate mode requires an active animation
@@ -1237,6 +1266,15 @@ export const useStore = create<EditorState>((set, get) => ({
         const j = (best + 1) % pts.length
         const mid = { x: Math.round((pts[best].x + pts[j].x) / 2), y: Math.round((pts[best].y + pts[j].y) / 2) }
         return { ...sl, clip: { ...sl.clip, points: [...pts.slice(0, best + 1), mid, ...pts.slice(best + 1)] } }
+      }) },
+    })),
+  insertClipPoint: (slotId, afterIndex, x, y) =>
+    set((s) => ({
+      doc: { ...s.doc, slots: s.doc.slots.map((sl) => {
+        if (sl.id !== slotId || !sl.clip) return sl
+        const pts = [...sl.clip.points]
+        pts.splice(afterIndex + 1, 0, { x: Math.round(x), y: Math.round(y) })
+        return { ...sl, clip: { ...sl.clip, points: pts } }
       }) },
     })),
   deleteClipPoint: (slotId, index) =>
@@ -2881,6 +2919,28 @@ export const useStore = create<EditorState>((set, get) => ({
             points: [...p.points, { x: last.x + (last.x - prev.x), y: last.y + (last.y - prev.y) }],
           }
         }),
+      },
+    })),
+
+  insertPathPoint: (id, afterIndex, x, y) =>
+    set((s) => ({
+      doc: {
+        ...s.doc,
+        paths: (s.doc.paths ?? []).map((p) => {
+          if (p.id !== id) return p
+          const points = [...p.points]
+          points.splice(afterIndex + 1, 0, { x, y })
+          return { ...p, points }
+        }),
+      },
+    })),
+  deletePathPoint: (id, index) =>
+    set((s) => ({
+      doc: {
+        ...s.doc,
+        paths: (s.doc.paths ?? []).map((p) =>
+          p.id === id && p.points.length > 2 ? { ...p, points: p.points.filter((_, i) => i !== index) } : p,
+        ),
       },
     })),
 

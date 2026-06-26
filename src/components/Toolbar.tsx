@@ -246,21 +246,21 @@ export function Toolbar() {
         <button
           className={tool === 'bbox' ? 'on' : ''}
           onClick={() => setTool('bbox')}
-          title="Bounding box: hit-detection polygons. Add one from a bone's Inspector, then drag its green vertices"
+          title="Bounding box: hit-detection polygons. Add one from a bone's Inspector, then drag its green vertices · click an edge to add a point · Alt-click a point to remove it"
         >
           ▱ Box
         </button>
         <button
           className={tool === 'path' ? 'on' : ''}
           onClick={() => setTool('path')}
-          title="Path: a spline bones can follow. Add one from a bone's Inspector, then drag its purple points"
+          title="Path: a spline bones can follow. Add one from a bone's Inspector, then drag its purple points · click an edge to add a point · Alt-click a point to remove it"
         >
           ∿ Path
         </button>
         <button
           className={tool === 'clip' ? 'on' : ''}
           onClick={() => setTool('clip')}
-          title="Clip: turn a slot into a polygon mask over the slots after it. Add one from a part's Inspector, then drag its purple points"
+          title="Clip: turn a slot into a polygon mask over the slots after it. Add one from a part's Inspector, then drag its purple points · click an edge to add a point · Alt-click a point to remove it"
         >
           ▰ Clip
         </button>

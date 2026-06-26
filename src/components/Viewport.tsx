@@ -1301,6 +1301,64 @@ export function Viewport() {
     return bestIndex >= 0 ? { slotId: slot.id, index: bestIndex } : null
   }
 
+  /** Hit-test the nearest insertable polygon EDGE for the active tool (path/bbox/clip), in screen
+   *  space. Returns the segment to insert after + the projected point in bone-local coords. */
+  function polyEdgeHit(
+    sx: number,
+    sy: number,
+  ): { kind: 'path' | 'bbox' | 'clip'; id?: string; slotId?: string; afterIndex: number; lx: number; ly: number } | null {
+    const s = getState()
+    const world = worldMatrices()
+    const view = s.view
+    let best: { kind: 'path' | 'bbox' | 'clip'; id?: string; slotId?: string; afterIndex: number; lx: number; ly: number } | null = null
+    let bestD = 8 // px — must be closer than the 10px vertex grab so vertices win
+
+    const scan = (
+      bw: Mat,
+      pts: { x: number; y: number }[],
+      closed: boolean,
+      emit: (afterIndex: number, lx: number, ly: number) => typeof best,
+    ) => {
+      const sp = pts.map((p) => {
+        const [wx, wy] = applyToPoint(bw, p.x, p.y)
+        return [wx * view.zoom + view.panX, wy * view.zoom + view.panY] as [number, number]
+      })
+      const n = pts.length
+      const segs = closed ? n : n - 1
+      for (let i = 0; i < segs; i++) {
+        const a = sp[i], b = sp[(i + 1) % n]
+        const dx = b[0] - a[0], dy = b[1] - a[1]
+        const len2 = dx * dx + dy * dy || 1
+        const t = Math.max(0, Math.min(1, ((sx - a[0]) * dx + (sy - a[1]) * dy) / len2))
+        const px = a[0] + dx * t, py = a[1] + dy * t
+        const d = Math.hypot(sx - px, sy - py)
+        if (d < bestD) {
+          bestD = d
+          const [wx, wy] = screenToWorld(px, py)
+          const [lx, ly] = applyToPoint(invert(bw), wx, wy)
+          best = emit(i, lx, ly)
+        }
+      }
+    }
+
+    if (s.tool === 'path') {
+      for (const path of s.doc.paths ?? []) {
+        const bw = world.get(path.boneId)
+        if (bw && path.points.length >= 2) scan(bw, path.points, false, (afterIndex, lx, ly) => ({ kind: 'path', id: path.id, afterIndex, lx, ly }))
+      }
+    } else if (s.tool === 'bbox') {
+      for (const bb of s.doc.boundingBoxes ?? []) {
+        const bw = world.get(bb.boneId)
+        if (bw && bb.points.length >= 2) scan(bw, bb.points, true, (afterIndex, lx, ly) => ({ kind: 'bbox', id: bb.id, afterIndex, lx, ly }))
+      }
+    } else if (s.tool === 'clip') {
+      const slot = s.doc.slots.find((sl) => sl.id === s.selectedSlotId)
+      const bw = slot?.clip ? world.get(slot.boneId) : null
+      if (slot?.clip && bw && slot.clip.points.length >= 2) scan(bw, slot.clip.points, true, (afterIndex, lx, ly) => ({ kind: 'clip', slotId: slot.id, afterIndex, lx, ly }))
+    }
+    return best
+  }
+
   function localTransformForEdit(boneId: string): Transform {
     const s = getState()
     const anim =
@@ -1398,19 +1456,21 @@ export function Viewport() {
       const hit = pathVertexHit(sx, sy)
       if (hit) {
         s.selectPath(hit.pathId)
-        drag.current = {
-          kind: 'pathVertex',
-          startX: sx,
-          startY: sy,
-          pathId: hit.pathId,
-          vertexIndex: hit.index,
-        }
+        if (e.altKey) { s.deletePathPoint(hit.pathId, hit.index); drag.current = { kind: 'none', startX: sx, startY: sy }; requestRender(); return }
+        drag.current = { kind: 'pathVertex', startX: sx, startY: sy, pathId: hit.pathId, vertexIndex: hit.index }
       } else {
-        // select the bone of the clicked part, so the Inspector shows the ∿ Path button
-        const sid = slotUnder(sx, sy)
-        const sl = sid ? s.doc.slots.find((x) => x.id === sid) : null
-        if (sl) s.selectBone(sl.boneId)
-        drag.current = { kind: 'pan', startX: sx, startY: sy }
+        const edge = polyEdgeHit(sx, sy) // click an edge to insert a point and grab it
+        if (edge?.id) {
+          s.selectPath(edge.id)
+          s.insertPathPoint(edge.id, edge.afterIndex, edge.lx, edge.ly)
+          drag.current = { kind: 'pathVertex', startX: sx, startY: sy, pathId: edge.id, vertexIndex: edge.afterIndex + 1 }
+        } else {
+          // select the bone of the clicked part, so the Inspector shows the ∿ Path button
+          const sid = slotUnder(sx, sy)
+          const sl = sid ? s.doc.slots.find((x) => x.id === sid) : null
+          if (sl) s.selectBone(sl.boneId)
+          drag.current = { kind: 'pan', startX: sx, startY: sy }
+        }
       }
       return
     }
@@ -1419,19 +1479,21 @@ export function Viewport() {
       const hit = bboxVertexHit(sx, sy)
       if (hit) {
         s.selectBBox(hit.bboxId)
-        drag.current = {
-          kind: 'bboxVertex',
-          startX: sx,
-          startY: sy,
-          bboxId: hit.bboxId,
-          vertexIndex: hit.index,
-        }
+        if (e.altKey) { s.deleteBBoxPoint(hit.bboxId, hit.index); drag.current = { kind: 'none', startX: sx, startY: sy }; requestRender(); return }
+        drag.current = { kind: 'bboxVertex', startX: sx, startY: sy, bboxId: hit.bboxId, vertexIndex: hit.index }
       } else {
-        // select the bone of the clicked part, so the Inspector shows the ▱ Box button
-        const sid = slotUnder(sx, sy)
-        const sl = sid ? s.doc.slots.find((x) => x.id === sid) : null
-        if (sl) s.selectBone(sl.boneId)
-        drag.current = { kind: 'pan', startX: sx, startY: sy }
+        const edge = polyEdgeHit(sx, sy)
+        if (edge?.id) {
+          s.selectBBox(edge.id)
+          s.insertBBoxPoint(edge.id, edge.afterIndex, edge.lx, edge.ly)
+          drag.current = { kind: 'bboxVertex', startX: sx, startY: sy, bboxId: edge.id, vertexIndex: edge.afterIndex + 1 }
+        } else {
+          // select the bone of the clicked part, so the Inspector shows the ▱ Box button
+          const sid = slotUnder(sx, sy)
+          const sl = sid ? s.doc.slots.find((x) => x.id === sid) : null
+          if (sl) s.selectBone(sl.boneId)
+          drag.current = { kind: 'pan', startX: sx, startY: sy }
+        }
       }
       return
     }
@@ -1439,12 +1501,19 @@ export function Viewport() {
     if (s.tool === 'clip') {
       const hit = clipVertexHit(sx, sy)
       if (hit) {
+        if (e.altKey) { s.deleteClipPoint(hit.slotId, hit.index); drag.current = { kind: 'none', startX: sx, startY: sy }; requestRender(); return }
         drag.current = { kind: 'clipVertex', startX: sx, startY: sy, clipSlotId: hit.slotId, vertexIndex: hit.index }
       } else {
-        // select the clicked part so the Inspector shows its Clipping section
-        const sid = slotUnder(sx, sy)
-        if (sid) s.selectSlot(sid)
-        drag.current = { kind: 'pan', startX: sx, startY: sy }
+        const edge = polyEdgeHit(sx, sy)
+        if (edge?.slotId) {
+          s.insertClipPoint(edge.slotId, edge.afterIndex, edge.lx, edge.ly)
+          drag.current = { kind: 'clipVertex', startX: sx, startY: sy, clipSlotId: edge.slotId, vertexIndex: edge.afterIndex + 1 }
+        } else {
+          // select the clicked part so the Inspector shows its Clipping section
+          const sid = slotUnder(sx, sy)
+          if (sid) s.selectSlot(sid)
+          drag.current = { kind: 'pan', startX: sx, startY: sy }
+        }
       }
       return
     }
@@ -1744,7 +1813,23 @@ export function Viewport() {
         requestRender()
       }
     }
-    if (d.kind === 'none') return
+    if (d.kind === 'none') {
+      // hover feedback for the polygon tools: grab over a handle, copy (insert) over an edge
+      const sp = getState()
+      const cv = canvasRef.current!
+      if (sp.tool === 'path' || sp.tool === 'bbox' || sp.tool === 'clip') {
+        const rc = cv.getBoundingClientRect()
+        const mx = e.clientX - rc.left, my = e.clientY - rc.top
+        const overVert = sp.tool === 'path' ? pathVertexHit(mx, my) : sp.tool === 'bbox' ? bboxVertexHit(mx, my) : clipVertexHit(mx, my)
+        cv.style.cursor = overVert ? (e.altKey ? 'pointer' : 'grab') : polyEdgeHit(mx, my) ? 'copy' : ''
+      } else if (sp.tool === 'mesh' && !brushActive(sp)) {
+        const rc = cv.getBoundingClientRect()
+        cv.style.cursor = meshVertexHit(e.clientX - rc.left, e.clientY - rc.top) ? 'grab' : ''
+      } else if (cv.style.cursor) {
+        cv.style.cursor = ''
+      }
+      return
+    }
     const canvas = canvasRef.current!
     const r = canvas.getBoundingClientRect()
     const sx = e.clientX - r.left
