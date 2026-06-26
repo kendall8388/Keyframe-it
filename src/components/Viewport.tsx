@@ -2114,13 +2114,16 @@ export function Viewport() {
       const bw = g.gm
       const ox = bw[4] * s.view.zoom + s.view.panX
       const oy = bw[5] * s.view.zoom + s.view.panY
+      // clamp MAGNITUDE to 0.05 while keeping the sign — so scaling a FLIPPED part (negative
+      // scale) grows/shrinks it without snapping it back to a tiny un-flipped sliver.
+      const clampScale = (v: number) => (v < 0 ? -1 : 1) * Math.max(0.05, Math.abs(v))
       if (d.scaleAxis === 'xy') {
         // uniform: factor = how far the cursor is from the origin vs. at grab time → scale X & Y alike
         const proj = Math.hypot(sx - ox, sy - oy)
         const factor = d.startProj ? proj / d.startProj : 1
         g.apply({
-          scaleX: Math.max(0.05, d.startScaleX! * factor),
-          scaleY: Math.max(0.05, d.startScaleY! * factor),
+          scaleX: clampScale(d.startScaleX! * factor),
+          scaleY: clampScale(d.startScaleY! * factor),
         })
         return
       }
@@ -2128,8 +2131,8 @@ export function Viewport() {
       const n = Math.hypot(ax[0], ax[1]) || 1
       const proj = (sx - ox) * (ax[0] / n) + (sy - oy) * (ax[1] / n)
       const factor = d.startProj ? proj / d.startProj : 1
-      if (d.scaleAxis === 'x') g.apply({ scaleX: Math.max(0.05, d.startScaleX! * factor) })
-      else g.apply({ scaleY: Math.max(0.05, d.startScaleY! * factor) })
+      if (d.scaleAxis === 'x') g.apply({ scaleX: clampScale(d.startScaleX! * factor) })
+      else g.apply({ scaleY: clampScale(d.startScaleY! * factor) })
       return
     }
 
