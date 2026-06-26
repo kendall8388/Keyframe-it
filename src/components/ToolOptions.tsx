@@ -114,8 +114,10 @@ function MeshOpts() {
   const meshGuides = useStore((s) => s.meshGuides)
   const detail = useStore((s) => s.traceDetail)
   const uniform = useStore((s) => s.traceUniform)
+  const meshSel = useStore((s) => s.meshSel)
   const st = useStore.getState
   const slot = doc.slots.find((s) => s.id === slotId)
+  const jiggleSel = slot && meshSel?.slotId === slot.id ? meshSel.indices : null
 
   const sliders = (
     <>
@@ -166,7 +168,11 @@ function MeshOpts() {
           <button className="mini" onClick={() => st().startMeshTrace(slot.id)}>✎ retrace</button>
           <button className="mini danger" onClick={() => st().removeMesh(slot.id)}>remove</button>
           {sliders}
-          <span className="to-hint">drag vertices to deform · weights &amp; soft-edit in the Inspector</span>
+          {jiggleSel && jiggleSel.length >= 3 ? (
+            <button className="mini accent" title="Create a spring bone at the selected vertices and weight them to it — that region then jiggles from the body's motion (secondary motion)." onClick={() => st().jiggleMeshSelection(slot.id, jiggleSel)}>🌀 Jiggle these ({jiggleSel.length})</button>
+          ) : (
+            <span className="to-hint">box-select vertices → 🌀 Jiggle · drag to deform · weights in the Inspector</span>
+          )}
         </>
       )}
     </>

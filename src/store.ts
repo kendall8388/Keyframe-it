@@ -373,6 +373,9 @@ interface EditorState {
   /** Auto-weight a slot's mesh to nearby bones (skinning). */
   bindMeshWeights: (slotId: string, maxInfluences?: number) => void
   clearMeshWeights: (slotId: string) => void
+  /** One-click jiggle: create a spring bone at the selected mesh vertices' centroid and weight them
+   *  to it, so that region jiggles from the body's motion (secondary motion). Returns the bone id. */
+  jiggleMeshSelection: (slotId: string, indices: number[]) => string | null
   // ---- batch mesh ops over many slots (multi-mesh workflow) ----
   /** Auto-trace meshes from the alpha outline for each slot (async — decodes images). */
   autoTraceMeshes: (slotIds: string[], opts: { detail?: number; uniform?: number; threshold?: number; guides?: { x: number; y: number }[][] }) => Promise<void>
@@ -1451,6 +1454,26 @@ export const useStore = create<EditorState>((set, get) => ({
         }),
       },
     })),
+
+  jiggleMeshSelection: (slotId, indices) => {
+    const slot = get().doc.slots.find((sl) => sl.id === slotId)
+    if (!slot?.mesh || slot.mesh.source || indices.length < 1) return null
+    const verts = slot.mesh.vertices
+    // centroid of the selection in image-local → bone-local (apply the slot's offset)
+    let cx = 0, cy = 0
+    for (const i of indices) { cx += verts[i].x; cy += verts[i].y }
+    cx /= indices.length; cy /= indices.length
+    const [bx, by] = applyToPoint(transformToMatrix(slot.offset), cx, cy)
+    // a horizontal bone whose pivot is the region centroid — reacts to vertical body motion
+    const boneId = get().addBone(slot.boneId, { x: bx, y: by, rotation: 0 }, 40)
+    const n = get().doc.bones.filter((b) => /jiggle/i.test(b.name)).length
+    get().renameBone(boneId, n > 1 ? `jiggle${n}` : 'jiggle')
+    get().setBoneSpring(boneId, { stiffness: 14, damping: 3, gravity: 0, wind: 0.2, motion: 1 })
+    // ensure the mesh is skinned, then bind the selected region fully to the jiggle bone
+    if (!get().doc.slots.find((sl) => sl.id === slotId)?.mesh?.weights) get().bindMeshWeights(slotId)
+    get().paintWeightsBatch(slotId, boneId, indices.map((i) => ({ index: i, delta: 1 })))
+    return boneId
+  },
 
   // ---- batch ops over many slots ----
   autoTraceMeshes: async (slotIds, opts) => {

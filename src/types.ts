@@ -37,6 +37,7 @@ export interface SpringConfig {
   damping: number // how quickly oscillation settles (higher = less bouncy)
   gravity: number // constant rotation bias in degrees (e.g. droop)
   wind: number // 0..1 how much the global wind affects this bone
+  motion?: number // 0..1 — react to the parent's movement (body bounces → this jiggles). Default 1.
 }
 
 export interface ImageAsset {
