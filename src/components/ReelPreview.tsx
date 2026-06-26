@@ -44,6 +44,9 @@ export function ReelPreview() {
     const duration = anim?.duration ?? 0
 
     const paint = () => {
+      try { draw() } catch { /* a transient bad frame (mid image-swap, 0-size canvas) must never crash the panel */ }
+    }
+    const draw = () => {
       // fit canvas to its container (DPR-aware)
       const dpr = Math.min(2, window.devicePixelRatio || 1)
       const W = Math.max(40, Math.floor(wrap.clientWidth))

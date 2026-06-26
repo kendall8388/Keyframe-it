@@ -46,6 +46,7 @@ export interface ImageAsset {
   width: number
   height: number
   psdSource?: string // filename of the PSD this layer was imported from (for re-sync + provenance)
+  themeBase?: string // original (un-recoloured) data URL, kept so a recolor theme can be re-applied/cleared
 }
 
 /**
@@ -377,6 +378,7 @@ export interface SkeletonDoc {
   // `mixDefault` is the fallback for any pair without an explicit override.
   mixDefault?: number
   mixes?: { from: string; to: string; duration: number }[]
+  theme?: string // id of the currently-applied one-click recolor theme (editor marker; see theme.ts)
 }
 
 /** An on-canvas joystick: dragging its knob sets a control bone's local x/y within ±range.

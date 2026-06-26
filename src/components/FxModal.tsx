@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useStore } from '../store'
 import type { SkeletonDoc } from '../types'
+import { THEMES } from '../theme'
 
 const hexToRgb = (hex: string) => {
   const n = parseInt(hex.slice(1), 16)
@@ -43,6 +44,15 @@ function sampleBodyColor(doc: SkeletonDoc): Promise<string | null> {
 export function FxPanel() {
   const addFx = useStore((s) => s.addFx)
   const clearFx = useStore((s) => s.clearFx)
+  const applyTheme = useStore((s) => s.applyTheme)
+  const clearTheme = useStore((s) => s.clearTheme)
+  const activeTheme = useStore((s) => s.doc.theme)
+  const [theming, setTheming] = useState(false)
+
+  const pickTheme = async (id: string) => {
+    setTheming(true)
+    try { await applyTheme(id) } finally { setTheming(false) }
+  }
 
   const [color, setColor] = useState('#ffd25c')
   const [glow, setGlow] = useState(1)
@@ -64,6 +74,28 @@ export function FxPanel() {
       <div className="hint">
         Win packs key the <b>win</b> clip; <b>Anticipation</b> keys the anticipation clip. The tint
         colours the glow / rays. Re-applying updates in place.
+      </div>
+
+      <div className="fx-row">
+        <div className="fx-row-head">
+          <b>🎨 Recolor theme</b>
+          {activeTheme && <button onClick={() => clearTheme()} title="Restore the original colours">Clear</button>}
+        </div>
+        <div className="theme-swatches">
+          {THEMES.map((t) => (
+            <button
+              key={t.id}
+              className={'theme-swatch' + (activeTheme === t.id ? ' on' : '')}
+              disabled={theming}
+              title={`Recolor the symbol — ${t.label}`}
+              onClick={() => pickTheme(t.id)}
+              style={{ background: `linear-gradient(135deg, ${t.ramp[0]} 0%, ${t.ramp[1]} 55%, ${t.ramp[2]} 100%)` }}
+            >
+              <span className="theme-swatch-label">{t.label}</span>
+            </button>
+          ))}
+        </div>
+        <div className="hint" style={{ margin: 0 }}>One click recolours all the art (keeps shading) and tints the FX. Works on your own art too.</div>
       </div>
 
       <div className="fx-row">

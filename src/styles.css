@@ -276,11 +276,11 @@ button.example:hover:not(:disabled) {
 .dock-tabs {
   flex: 0 0 auto;
   display: flex;
+  flex-wrap: wrap; /* tabs flow onto extra rows instead of overflowing into a horizontal scrollbar */
   gap: 2px;
   padding: 3px 4px 0;
   background: var(--panel2);
   border-bottom: 1px solid var(--line);
-  overflow-x: auto;
 }
 .dock-tab {
   padding: 3px 9px;
@@ -2515,6 +2515,44 @@ button.ai-btn:hover:not(:disabled) {
   margin-top: 2px;
   padding: 7px;
   width: 100%;
+}
+
+/* one-click recolor theme swatches */
+.theme-swatches {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+.theme-swatch {
+  position: relative;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+  overflow: hidden;
+}
+.theme-swatch:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.theme-swatch.on {
+  border-color: #fff;
+  box-shadow: 0 0 0 1px #fff inset;
+}
+.theme-swatch:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.theme-swatch-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 600;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
 }
 
 /* ---- welcome / start screen ---- */

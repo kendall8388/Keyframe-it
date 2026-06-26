@@ -17,6 +17,7 @@ import { IDENTITY_TRANSFORM } from './types'
 import { loadCatDoc } from './example'
 import { buildSlotSymbolDoc, buildBlankSymbol } from './symbol'
 import { applyFx, clearFx as clearFxDoc, type FxId, type FxOptions } from './fx'
+import { applyThemeToDoc, clearThemeFromDoc } from './theme'
 import { computeWorldMatrices, constrainedLocals, orderedSlots, poseWorld, resolveDeform, resolveLocals } from './engine/pose'
 import { invalidateImage } from './engine/imageCache'
 import { applyToPoint, decompose, invert, multiply, transformToMatrix } from './math'
@@ -456,6 +457,10 @@ interface EditorState {
   loadBlankSymbol: (size?: number) => void
   /** Apply an FX pack (glow / rays / sparkle / shockwave / shine / flash / pop / anticipation). */
   addFx: (id: FxId, opts?: FxOptions) => void
+  /** Apply a one-click recolor theme to the symbol's art + FX tints (async — recolours images). */
+  applyTheme: (themeId: string) => Promise<void>
+  /** Remove the recolor theme, restoring original art and white FX tints. */
+  clearTheme: () => void
   /** Strip every FX-added bone/slot/image/keyframe from the current doc. */
   clearFx: () => void
   setProjectName: (name: string) => void
@@ -3029,6 +3034,12 @@ export const useStore = create<EditorState>((set, get) => ({
       return { doc, activeAnimationId: animId, mode: 'animate' as const, playhead: 0, playing: true, recording: true }
     }),
   clearFx: () => set((s) => ({ doc: clearFxDoc(s.doc) })),
+
+  applyTheme: async (themeId) => {
+    const next = await applyThemeToDoc(get().doc, themeId)
+    set({ doc: next })
+  },
+  clearTheme: () => set((s) => ({ doc: clearThemeFromDoc(s.doc) })),
 }))
 
 // dev-only: expose the store for debugging in the browser console
