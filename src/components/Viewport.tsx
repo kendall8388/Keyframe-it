@@ -759,13 +759,16 @@ export function Viewport() {
     // scales the WHOLE rig (everything stems from it). It only appears when root is
     // explicitly selected, so it won't steal clicks from parts in normal posing.
     if (s.tool === 'select' && s.selectedBoneId) {
-      const bw = world.get(s.selectedBoneId)
+      // when a PART is selected, the gizmo targets its slot offset (drawn on the art); else the bone
+      const gizSlot = s.selectedSlotId ? s.doc.slots.find((sl) => sl.id === s.selectedSlotId && sl.boneId === s.selectedBoneId) : null
+      const bwBone = world.get(s.selectedBoneId)
+      const bw = bwBone && gizSlot ? multiply(bwBone, transformToMatrix(gizSlot.offset)) : bwBone
       if (bw) {
         const ox = bw[4] * view.zoom + view.panX
         const oy = bw[5] * view.zoom + view.panY
-        const a = Math.atan2(bw[1], bw[0]) // bone's world x-axis direction on screen
-        // root = the whole-rig "master" handle: bigger, gold, with extra flourishes
-        const isRoot = s.selectedBoneId === 'root'
+        const a = Math.atan2(bw[1], bw[0]) // gizmo's world x-axis direction on screen
+        // root = the whole-rig "master" handle: bigger, gold, with extra flourishes (bone only)
+        const isRoot = !gizSlot && s.selectedBoneId === 'root'
         const RING = isRoot ? ROT_RING * MASTER_M : ROT_RING
         const SCL = isRoot ? SCALE_R * MASTER_M : SCALE_R
         const MOV = isRoot ? MOVE_AXIS * MASTER_M : MOVE_AXIS
@@ -873,7 +876,7 @@ export function Viewport() {
           (dk === 'rotateRing' || dk === 'scaleBone' || dk === 'moveAxis') &&
           drag.current.boneId === s.selectedBoneId
         ) {
-          const cur = localTransformForEdit(s.selectedBoneId)
+          const cur = gizSlot ? gizSlot.offset : localTransformForEdit(s.selectedBoneId)
           const label =
             dk === 'rotateRing'
               ? `${Math.round(cur.rotation)}°`
@@ -1412,6 +1415,41 @@ export function Viewport() {
     return { ...(locals.get(boneId) ?? s.doc.bones.find((b) => b.id === boneId)!.setup) }
   }
 
+  /** What the select-tool transform gizmo edits, given a bone (+ optional slot). When a part/slot is
+   *  selected, the gizmo targets the slot's OFFSET — so it draws on the artwork and rotate/scale
+   *  pivot at the art — instead of the far-away bone origin. `parentW` is the frame the edited
+   *  transform is relative to (a bone's parent, or the slot's bone). */
+  function gizmoCtx(boneId: string, slotId?: string) {
+    const s = getState()
+    const bw = worldMatrices().get(boneId)!
+    if (slotId) {
+      const slot = s.doc.slots.find((sl) => sl.id === slotId)!
+      return {
+        gm: multiply(bw, transformToMatrix(slot.offset)),
+        parentW: bw,
+        cur: () => getState().doc.slots.find((sl) => sl.id === slotId)!.offset,
+        apply: (patch: Partial<Transform>) => getState().updateSlotOffset(slotId, patch),
+      }
+    }
+    const bone = s.doc.bones.find((b) => b.id === boneId)!
+    return {
+      gm: bw,
+      parentW: bone.parentId ? worldMatrices().get(bone.parentId)! : IDENTITY,
+      cur: () => localTransformForEdit(boneId),
+      apply: (patch: Partial<Transform>) => getState().applyTransformEdit(boneId, { ...localTransformForEdit(boneId), ...patch }),
+    }
+  }
+
+  /** The current gizmo target from the live selection: the selected part's slot offset, else the bone. */
+  function gizmoTarget() {
+    const s = getState()
+    if (s.tool !== 'select' || !s.selectedBoneId) return null
+    if (!worldMatrices().get(s.selectedBoneId)) return null
+    const slot = s.selectedSlotId ? s.doc.slots.find((sl) => sl.id === s.selectedSlotId && sl.boneId === s.selectedBoneId) : null
+    const ctx = gizmoCtx(s.selectedBoneId, slot?.id)
+    return { ...ctx, boneId: s.selectedBoneId, slotId: slot?.id as string | undefined, isRoot: !slot && s.selectedBoneId === 'root' }
+  }
+
   // Right-click menu on canvas handles/edges: delete a point, or add one on an edge. Falls back to
   // the browser's menu when no editable tool is active.
   function onContextMenu(e: React.MouseEvent) {
@@ -1739,108 +1777,83 @@ export function Viewport() {
         }
       }
     }
-    // directional move arrows of the already-selected bone (translate locked to one axis)
-    if (s.selectedBoneId) {
-      const bw = worldMatrices().get(s.selectedBoneId)
-      if (bw) {
-        const ox = bw[4] * s.view.zoom + s.view.panX
-        const oy = bw[5] * s.view.zoom + s.view.panY
-        const nbx = Math.hypot(bw[0], bw[1]) || 1
-        const nby = Math.hypot(bw[2], bw[3]) || 1
-        // world-space axis units (screen direction == world direction — view has no rotation/flip)
-        const axes: { axis: 'x' | 'y'; ux: number; uy: number }[] =
-          s.gizmoSpace === 'local'
-            ? [
-                { axis: 'x', ux: bw[0] / nbx, uy: bw[1] / nbx },
-                { axis: 'y', ux: bw[2] / nby, uy: bw[3] / nby },
-              ]
-            : [
-                { axis: 'x', ux: 1, uy: 0 },
-                { axis: 'y', ux: 0, uy: 1 },
-              ]
-        const MOV = s.selectedBoneId === 'root' ? MOVE_AXIS * MASTER_M : MOVE_AXIS
-        const HEAD = s.selectedBoneId === 'root' ? MOVE_HEAD * 1.25 : MOVE_HEAD
-        for (const a of axes) {
-          const t = (sx - ox) * a.ux + (sy - oy) * a.uy // projection along the axis
-          const perp = Math.abs((sx - ox) * -a.uy + (sy - oy) * a.ux)
-          if (t >= 6 && t <= MOV + HEAD + 3 && perp <= 6) {
-            const [gwx, gwy] = screenToWorld(sx, sy) // grab point in world space
-            drag.current = {
-              kind: 'moveAxis',
-              startX: sx,
-              startY: sy,
-              boneId: s.selectedBoneId,
-              moveAxis: a.axis,
-              axWX: a.ux,
-              axWY: a.uy,
-              originLocalX: bw[4], // bone's start WORLD origin
-              originLocalY: bw[5],
-              downLocalX: gwx,
-              downLocalY: gwy,
-            }
-            return
-          }
-        }
-      }
-    }
-    // scale handles of the already-selected bone (square handles outside the ring)
-    if (s.selectedBoneId) {
-      const bw = worldMatrices().get(s.selectedBoneId)
-      if (bw) {
-        const ox = bw[4] * s.view.zoom + s.view.panX
-        const oy = bw[5] * s.view.zoom + s.view.panY
-        const axes: { axis: 'x' | 'y'; dx: number; dy: number }[] = [
-          { axis: 'x', dx: bw[0], dy: bw[1] },
-          { axis: 'y', dx: bw[2], dy: bw[3] },
-        ]
-        const SCL = s.selectedBoneId === 'root' ? SCALE_R * MASTER_M : SCALE_R
-        for (const ax of axes) {
-          const n = Math.hypot(ax.dx, ax.dy) || 1
-          const ux = ax.dx / n
-          const uy = ax.dy / n
-          const hx = ox + ux * SCL
-          const hy = oy + uy * SCL
-          if (Math.hypot(sx - hx, sy - hy) <= 8) {
-            const cur = localTransformForEdit(s.selectedBoneId)
-            drag.current = {
-              kind: 'scaleBone',
-              startX: sx,
-              startY: sy,
-              boneId: s.selectedBoneId,
-              scaleAxis: ax.axis,
-              startScaleX: cur.scaleX,
-              startScaleY: cur.scaleY,
-              startProj: (sx - ox) * ux + (sy - oy) * uy,
-            }
-            return
-          }
-        }
-      }
-    }
-
-    // rotation ring of the already-selected bone takes priority near its circumference
-    if (s.selectedBoneId) {
-      const bw = worldMatrices().get(s.selectedBoneId)
-      if (bw) {
-        const ox = bw[4] * s.view.zoom + s.view.panX
-        const oy = bw[5] * s.view.zoom + s.view.panY
-        const RING = s.selectedBoneId === 'root' ? ROT_RING * MASTER_M : ROT_RING
-        if (Math.abs(Math.hypot(sx - ox, sy - oy) - RING) <= 9) {
-          const bone = s.doc.bones.find((b) => b.id === s.selectedBoneId)!
-          const pinv = invert(bone.parentId ? worldMatrices().get(bone.parentId)! : IDENTITY)
-          const [wx, wy] = screenToWorld(sx, sy)
-          const [lx, ly] = applyToPoint(pinv, wx, wy)
-          const cur = localTransformForEdit(s.selectedBoneId)
+    // the select-tool gizmo: edits the selected PART's slot offset (drawn on the art) or the bone
+    const giz = gizmoTarget()
+    // directional move arrows (translate locked to one axis)
+    if (giz) {
+      const bw = giz.gm
+      const ox = bw[4] * s.view.zoom + s.view.panX
+      const oy = bw[5] * s.view.zoom + s.view.panY
+      const nbx = Math.hypot(bw[0], bw[1]) || 1
+      const nby = Math.hypot(bw[2], bw[3]) || 1
+      const axes: { axis: 'x' | 'y'; ux: number; uy: number }[] =
+        s.gizmoSpace === 'local'
+          ? [
+              { axis: 'x', ux: bw[0] / nbx, uy: bw[1] / nbx },
+              { axis: 'y', ux: bw[2] / nby, uy: bw[3] / nby },
+            ]
+          : [
+              { axis: 'x', ux: 1, uy: 0 },
+              { axis: 'y', ux: 0, uy: 1 },
+            ]
+      const MOV = giz.isRoot ? MOVE_AXIS * MASTER_M : MOVE_AXIS
+      const HEAD = giz.isRoot ? MOVE_HEAD * 1.25 : MOVE_HEAD
+      for (const a of axes) {
+        const t = (sx - ox) * a.ux + (sy - oy) * a.uy // projection along the axis
+        const perp = Math.abs((sx - ox) * -a.uy + (sy - oy) * a.ux)
+        if (t >= 6 && t <= MOV + HEAD + 3 && perp <= 6) {
+          const [gwx, gwy] = screenToWorld(sx, sy)
           drag.current = {
-            kind: 'rotateRing',
-            startX: sx,
-            startY: sy,
-            boneId: s.selectedBoneId,
-            rotStart: cur.rotation,
-            angStart: Math.atan2(ly - cur.y, lx - cur.x) / DEG,
+            kind: 'moveAxis', startX: sx, startY: sy, boneId: giz.boneId, slotId: giz.slotId,
+            moveAxis: a.axis, axWX: a.ux, axWY: a.uy,
+            originLocalX: bw[4], originLocalY: bw[5], // gizmo's start WORLD origin
+            downLocalX: gwx, downLocalY: gwy,
           }
           return
         }
+      }
+    }
+    // scale handles (square handles outside the ring)
+    if (giz) {
+      const bw = giz.gm
+      const ox = bw[4] * s.view.zoom + s.view.panX
+      const oy = bw[5] * s.view.zoom + s.view.panY
+      const axes: { axis: 'x' | 'y'; dx: number; dy: number }[] = [
+        { axis: 'x', dx: bw[0], dy: bw[1] },
+        { axis: 'y', dx: bw[2], dy: bw[3] },
+      ]
+      const SCL = giz.isRoot ? SCALE_R * MASTER_M : SCALE_R
+      for (const ax of axes) {
+        const n = Math.hypot(ax.dx, ax.dy) || 1
+        const ux = ax.dx / n, uy = ax.dy / n
+        const hx = ox + ux * SCL, hy = oy + uy * SCL
+        if (Math.hypot(sx - hx, sy - hy) <= 8) {
+          const cur = giz.cur()
+          drag.current = {
+            kind: 'scaleBone', startX: sx, startY: sy, boneId: giz.boneId, slotId: giz.slotId,
+            scaleAxis: ax.axis, startScaleX: cur.scaleX, startScaleY: cur.scaleY,
+            startProj: (sx - ox) * ux + (sy - oy) * uy,
+          }
+          return
+        }
+      }
+    }
+    // rotation ring takes priority near its circumference
+    if (giz) {
+      const bw = giz.gm
+      const ox = bw[4] * s.view.zoom + s.view.panX
+      const oy = bw[5] * s.view.zoom + s.view.panY
+      const RING = giz.isRoot ? ROT_RING * MASTER_M : ROT_RING
+      if (Math.abs(Math.hypot(sx - ox, sy - oy) - RING) <= 9) {
+        const pinv = invert(giz.parentW)
+        const [wx, wy] = screenToWorld(sx, sy)
+        const [lx, ly] = applyToPoint(pinv, wx, wy)
+        const cur = giz.cur()
+        drag.current = {
+          kind: 'rotateRing', startX: sx, startY: sy, boneId: giz.boneId, slotId: giz.slotId,
+          rotStart: cur.rotation, angStart: Math.atan2(ly - cur.y, lx - cur.x) / DEG,
+        }
+        return
       }
     }
     const hit = pickBone(sx, sy)
@@ -2043,52 +2056,42 @@ export function Viewport() {
     }
 
     if (d.kind === 'rotateRing') {
-      const bone = s.doc.bones.find((b) => b.id === d.boneId)
-      if (!bone) return
-      // root has no parent → edits live in world space (IDENTITY), not root's own frame
-      const pinv = invert(bone.parentId ? worldMatrices().get(bone.parentId)! : IDENTITY)
+      const g = gizmoCtx(d.boneId!, d.slotId)
       const [wx, wy] = screenToWorld(sx, sy)
-      const [lx, ly] = applyToPoint(pinv, wx, wy)
-      const cur = localTransformForEdit(d.boneId!)
+      const [lx, ly] = applyToPoint(invert(g.parentW), wx, wy)
+      const cur = g.cur()
       const ang = Math.atan2(ly - cur.y, lx - cur.x) / DEG
       let rot = d.rotStart! + (ang - d.angStart!)
       if (e.shiftKey) rot = Math.round(rot / 15) * 15 // hold Shift to snap to 15°
-      s.applyTransformEdit(d.boneId!, { ...cur, rotation: rot })
+      g.apply({ rotation: rot })
       return
     }
 
     if (d.kind === 'scaleBone') {
-      const bw = worldMatrices().get(d.boneId!)
-      if (!bw) return
+      const g = gizmoCtx(d.boneId!, d.slotId)
+      const bw = g.gm
       const ox = bw[4] * s.view.zoom + s.view.panX
       const oy = bw[5] * s.view.zoom + s.view.panY
       const ax = d.scaleAxis === 'x' ? [bw[0], bw[1]] : [bw[2], bw[3]]
       const n = Math.hypot(ax[0], ax[1]) || 1
       const proj = (sx - ox) * (ax[0] / n) + (sy - oy) * (ax[1] / n)
       const factor = d.startProj ? proj / d.startProj : 1
-      const cur = localTransformForEdit(d.boneId!)
-      if (d.scaleAxis === 'x') {
-        s.applyTransformEdit(d.boneId!, { ...cur, scaleX: Math.max(0.05, d.startScaleX! * factor) })
-      } else {
-        s.applyTransformEdit(d.boneId!, { ...cur, scaleY: Math.max(0.05, d.startScaleY! * factor) })
-      }
+      if (d.scaleAxis === 'x') g.apply({ scaleX: Math.max(0.05, d.startScaleX! * factor) })
+      else g.apply({ scaleY: Math.max(0.05, d.startScaleY! * factor) })
       return
     }
 
     if (d.kind === 'moveAxis') {
-      const bone = s.doc.bones.find((b) => b.id === d.boneId)
-      if (!bone) return
-      // project the cursor's world delta onto the locked world axis, then convert the
-      // new world origin back into the bone's parent space (= its x/y fields).
+      // project the cursor's world delta onto the locked world axis, then convert the new world
+      // origin back into the edited transform's parent space (bone's parent, or the slot's bone).
+      const g = gizmoCtx(d.boneId!, d.slotId)
       const [cwx, cwy] = screenToWorld(sx, sy)
       const proj = (cwx - d.downLocalX!) * d.axWX! + (cwy - d.downLocalY!) * d.axWY!
       const nwx = d.originLocalX! + d.axWX! * proj
       const nwy = d.originLocalY! + d.axWY! * proj
-      const pinv = invert(bone.parentId ? worldMatrices().get(bone.parentId)! : IDENTITY)
-      let [nx, ny] = applyToPoint(pinv, nwx, nwy)
+      let [nx, ny] = applyToPoint(invert(g.parentW), nwx, nwy)
       if (e.shiftKey) { nx = Math.round(nx / 5) * 5; ny = Math.round(ny / 5) * 5 }
-      const cur = localTransformForEdit(d.boneId!)
-      s.applyTransformEdit(d.boneId!, { ...cur, x: nx, y: ny })
+      g.apply({ x: nx, y: ny })
       return
     }
 
