@@ -1224,16 +1224,17 @@ export const useStore = create<EditorState>((set, get) => ({
         ;[order[idx], order[swap]] = [order[swap], order[idx]]
         return mapActiveAnim(s, (a) => writeDrawOrderKey(a, s.playhead, order))
       }
+      // move the slot one step in resolved draw order, then RENUMBER every slot to its new index.
+      // (Swapping two `order` values silently no-ops when slots share a duplicate order — common
+      // after PSD/sheet imports — which is why back/front looked broken.)
       const sorted = [...s.doc.slots].sort((a, b) => a.order - b.order)
       const idx = sorted.findIndex((sl) => sl.id === id)
       const swap = idx + dir
       if (idx < 0 || swap < 0 || swap >= sorted.length) return s
-      const a = sorted[idx]
-      const b = sorted[swap]
-      const ao = a.order
-      a.order = b.order
-      b.order = ao
-      return { doc: { ...s.doc, slots: sorted } }
+      ;[sorted[idx], sorted[swap]] = [sorted[swap], sorted[idx]]
+      const rank = new Map(sorted.map((sl, i) => [sl.id, i]))
+      const slots = s.doc.slots.map((sl) => ({ ...sl, order: rank.get(sl.id)! }))
+      return { doc: { ...s.doc, slots } }
     }),
   // snapshot the current resolved draw order into a key at the playhead (a baseline you can tweak)
   keyDrawOrder: () =>

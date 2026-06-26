@@ -81,8 +81,8 @@ interface DragState {
   angStart?: number
   // ikTarget: which constraint is being dragged
   ikId?: string
-  // scaleBone: which local axis + the bone's scale and grab projection at press
-  scaleAxis?: 'x' | 'y'
+  // scaleBone: which local axis ('xy' = uniform/proportional) + the bone's scale and grab projection at press
+  scaleAxis?: 'x' | 'y' | 'xy'
   startScaleX?: number
   startScaleY?: number
   startProj?: number
@@ -836,6 +836,22 @@ export function Viewport() {
           ctx.strokeStyle = '#0a0a12'
           ctx.lineWidth = 1
           ctx.strokeRect(hx - hs, hy - hs, hs * 2, hs * 2)
+        }
+        // uniform (proportional) scale handle — gold circle on the diagonal between the two axes;
+        // dragging it scales X and Y together.
+        {
+          const cux = handles[0][0] + handles[1][0]
+          const cuy = handles[0][1] + handles[1][1]
+          const cn = Math.hypot(cux, cuy) || 1
+          const hx = ox + (cux / cn) * SCL
+          const hy = oy + (cuy / cn) * SCL
+          ctx.fillStyle = '#ffcc33'
+          ctx.beginPath()
+          ctx.arc(hx, hy, hs + 1.5, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.strokeStyle = '#0a0a12'
+          ctx.lineWidth = 1
+          ctx.stroke()
         }
         // directional move arrows — translate locked to the X (red) / Y (green) axis.
         // World space = screen X/Y; Local space = the bone's own rotated axes.
@@ -1816,6 +1832,26 @@ export function Viewport() {
         }
       }
     }
+    // uniform (proportional) scale handle — the gold circle on the diagonal
+    if (giz) {
+      const bw = giz.gm
+      const ox = bw[4] * s.view.zoom + s.view.panX
+      const oy = bw[5] * s.view.zoom + s.view.panY
+      const SCL = giz.isRoot ? SCALE_R * MASTER_M : SCALE_R
+      const nx = Math.hypot(bw[0], bw[1]) || 1, ny = Math.hypot(bw[2], bw[3]) || 1
+      const cux = bw[0] / nx + bw[2] / ny, cuy = bw[1] / nx + bw[3] / ny
+      const cn = Math.hypot(cux, cuy) || 1
+      const hx = ox + (cux / cn) * SCL, hy = oy + (cuy / cn) * SCL
+      if (Math.hypot(sx - hx, sy - hy) <= 9) {
+        const cur = giz.cur()
+        drag.current = {
+          kind: 'scaleBone', startX: sx, startY: sy, boneId: giz.boneId, slotId: giz.slotId,
+          scaleAxis: 'xy', startScaleX: cur.scaleX, startScaleY: cur.scaleY,
+          startProj: Math.hypot(sx - ox, sy - oy) || 1,
+        }
+        return
+      }
+    }
     // scale handles (square handles outside the ring)
     if (giz) {
       const bw = giz.gm
@@ -2075,6 +2111,16 @@ export function Viewport() {
       const bw = g.gm
       const ox = bw[4] * s.view.zoom + s.view.panX
       const oy = bw[5] * s.view.zoom + s.view.panY
+      if (d.scaleAxis === 'xy') {
+        // uniform: factor = how far the cursor is from the origin vs. at grab time → scale X & Y alike
+        const proj = Math.hypot(sx - ox, sy - oy)
+        const factor = d.startProj ? proj / d.startProj : 1
+        g.apply({
+          scaleX: Math.max(0.05, d.startScaleX! * factor),
+          scaleY: Math.max(0.05, d.startScaleY! * factor),
+        })
+        return
+      }
       const ax = d.scaleAxis === 'x' ? [bw[0], bw[1]] : [bw[2], bw[3]]
       const n = Math.hypot(ax[0], ax[1]) || 1
       const proj = (sx - ox) * (ax[0] / n) + (sy - oy) * (ax[1] / n)
