@@ -242,6 +242,48 @@ export function clearFx(doc: SkeletonDoc): SkeletonDoc {
   d.animations = d.animations.filter((a) => !(isFx(a.id) && !Object.keys(a.tracks ?? {}).length && !Object.keys(a.colorTracks ?? {}).length))
   return d
 }
+/** Remove a SINGLE FX pack's bones/slots/images/keys (the per-effect ✕), leaving the others intact. */
+export function removeFx(doc: SkeletonDoc, id: FxId): SkeletonDoc {
+  const d = structuredClone(doc) as SkeletonDoc
+  const win = d.animations.find((a) => a.name === 'win')
+  const ant = d.animations.find((a) => a.name === 'anticipation')
+  const dropTrack = (a: Animation | undefined, key: string) => { if (a?.tracks) delete a.tracks[key]; if (a?.colorTracks) delete a.colorTracks[key] }
+  const dropByPrefix = (prefix: string) => {
+    const ids = new Set<string>()
+    d.bones = d.bones.filter((b) => (b.id.startsWith(prefix) ? (ids.add(b.id), false) : true))
+    d.slots = d.slots.filter((s) => (s.id.startsWith(prefix) ? (ids.add(s.id), false) : true))
+    for (const k of ids) { dropTrack(win, k); dropTrack(ant, k) }
+  }
+  switch (id) {
+    case 'winGlow':
+      if (win?.colorTracks) delete win.colorTracks['fx-glow-slot']
+      if (!ant?.colorTracks?.['fx-glow-slot']) dropByPrefix('fx-glow') // glow is shared with anticipation
+      break
+    case 'anticipation':
+      if (ant?.tracks) delete ant.tracks[mainBone(d, null).id]
+      if (ant?.colorTracks) delete ant.colorTracks['fx-glow-slot']
+      if (!win?.colorTracks?.['fx-glow-slot']) dropByPrefix('fx-glow')
+      break
+    case 'pop':
+      if (win?.tracks) delete win.tracks[mainBone(d, null).id]
+      break
+    case 'rays': dropByPrefix('fx-rays'); break
+    case 'sparkleBurst': dropByPrefix('fx-spk'); break
+    case 'shockwave': dropByPrefix('fx-ring-'); break
+    case 'pulseRing': dropByPrefix('fx-pulse'); break
+    case 'shineSweep': dropByPrefix('fx-sheen'); break
+    case 'hitFlash': dropByPrefix('fx-flash'); break
+    case 'coinShower': dropByPrefix('fx-coin'); break
+    case 'confetti': dropByPrefix('fx-conf'); break
+  }
+  // prune fx- images no remaining slot references (handles images shared across packs, e.g. fx-ring)
+  const used = new Set(d.slots.map((s) => s.imageId).filter(Boolean) as string[])
+  d.images = d.images.filter((i) => !i.id.startsWith('fx-') || used.has(i.id))
+  // drop fx-* clips that ended up empty
+  d.animations = d.animations.filter((a) => !(a.id.startsWith('fx-') && !Object.keys(a.tracks ?? {}).length && !Object.keys(a.colorTracks ?? {}).length))
+  return d
+}
+
 /** The bone the FX should pop/anchor to: the conventional `symbol` bone, else the selection, else
  *  the first real (non-root) bone, else root. */
 function mainBone(doc: SkeletonDoc, selId: string | null): Bone {

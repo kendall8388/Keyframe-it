@@ -2558,6 +2558,8 @@ button.ai-btn:hover:not(:disabled) {
 .fx-row-head button {
   padding: 4px 12px;
 }
+.fx-head-btns { display: inline-flex; gap: 4px; align-items: center; }
+.fx-head-btns .fx-x { padding: 4px 8px; line-height: 1; }
 .fx-clear {
   margin-top: 2px;
   padding: 7px;

@@ -508,14 +508,14 @@ export function Timeline() {
                   }}
                 >
                   <div className="playhead thin" style={{ left: `${pct(playhead)}%` }} />
-                  {track?.keys.map((k) => {
+                  {track?.keys.map((k, ki) => {
                     const isSel =
                       selectedKey?.boneId === bone.id &&
                       Math.abs(selectedKey.time - k.time) < 1e-4
                     const inBox = (dopeSel[bone.id] ?? []).some((t) => Math.abs(t - k.time) < 1e-4)
                     return (
                       <div
-                        key={k.time}
+                        key={`${k.time}-${ki}`}
                         className={
                           'key tl-bonekey' +
                           (isSel ? ' sel' : '') +

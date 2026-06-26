@@ -2,6 +2,20 @@ import { useState } from 'react'
 import { useStore } from '../store'
 import type { SkeletonDoc } from '../types'
 import { THEMES } from '../theme'
+import type { FxId } from '../fx'
+
+/** A FX pack row header: title + Apply + a per-effect ✕ remove. */
+function FxHead({ label, id, onApply, onRemove }: { label: string; id: FxId; onApply: () => void; onRemove: (id: FxId) => void }) {
+  return (
+    <div className="fx-row-head">
+      <b>{label}</b>
+      <span className="fx-head-btns">
+        <button className="accent" onClick={onApply}>Apply</button>
+        <button className="mini danger fx-x" title="Remove this effect" onClick={() => onRemove(id)}>✕</button>
+      </span>
+    </div>
+  )
+}
 
 const hexToRgb = (hex: string) => {
   const n = parseInt(hex.slice(1), 16)
@@ -43,6 +57,7 @@ function sampleBodyColor(doc: SkeletonDoc): Promise<string | null> {
  */
 export function FxPanel() {
   const addFx = useStore((s) => s.addFx)
+  const removeFx = useStore((s) => s.removeFx)
   const clearFx = useStore((s) => s.clearFx)
   const applyTheme = useStore((s) => s.applyTheme)
   const clearTheme = useStore((s) => s.clearTheme)
@@ -108,21 +123,21 @@ export function FxPanel() {
       </div>
 
       <div className="fx-row">
-        <div className="fx-row-head"><b>✨ Win glow</b><button className="accent" onClick={() => addFx('winGlow', { intensity: glow, tint })}>Apply</button></div>
+        <FxHead label="✨ Win glow" id="winGlow" onRemove={removeFx} onApply={() => addFx('winGlow', { intensity: glow, tint })} />
         <label className="field"><span>intensity {glow.toFixed(1)}×</span>
           <input type="range" min={0.4} max={1.8} step={0.1} value={glow} onChange={(e) => setGlow(+e.target.value)} />
         </label>
       </div>
 
       <div className="fx-row">
-        <div className="fx-row-head"><b>🔆 Light rays</b><button className="accent" onClick={() => addFx('rays', { intensity: rays, tint })}>Apply</button></div>
+        <FxHead label="🔆 Light rays" id="rays" onRemove={removeFx} onApply={() => addFx('rays', { intensity: rays, tint })} />
         <label className="field"><span>intensity {rays.toFixed(1)}×</span>
           <input type="range" min={0.4} max={1.8} step={0.1} value={rays} onChange={(e) => setRays(+e.target.value)} />
         </label>
       </div>
 
       <div className="fx-row">
-        <div className="fx-row-head"><b>💫 Sparkle burst</b><button className="accent" onClick={() => addFx('sparkleBurst', { count, intensity: sparkleI })}>Apply</button></div>
+        <FxHead label="💫 Sparkle burst" id="sparkleBurst" onRemove={removeFx} onApply={() => addFx('sparkleBurst', { count, intensity: sparkleI })} />
         <label className="field"><span>count {count}</span>
           <input type="range" min={1} max={8} step={1} value={count} onChange={(e) => setCount(+e.target.value)} />
         </label>
@@ -132,50 +147,50 @@ export function FxPanel() {
       </div>
 
       <div className="fx-row">
-        <div className="fx-row-head"><b>⭕ Shockwave</b><button className="accent" onClick={() => addFx('shockwave')}>Apply</button></div>
+        <FxHead label="⭕ Shockwave" id="shockwave" onRemove={removeFx} onApply={() => addFx('shockwave')} />
         <div className="hint" style={{ margin: 0 }}>A ring that bursts outward from the symbol on win.</div>
       </div>
 
       <div className="fx-row">
-        <div className="fx-row-head"><b>🎯 Pulse rings</b><button className="accent" onClick={() => addFx('pulseRing')}>Apply</button></div>
+        <FxHead label="🎯 Pulse rings" id="pulseRing" onRemove={removeFx} onApply={() => addFx('pulseRing')} />
         <div className="hint" style={{ margin: 0 }}>Three concentric rings pulse outward in sequence on win.</div>
       </div>
 
       <div className="fx-row">
-        <div className="fx-row-head"><b>🪙 Coin shower</b><button className="accent" onClick={() => addFx('coinShower', { count: coins })}>Apply</button></div>
+        <FxHead label="🪙 Coin shower" id="coinShower" onRemove={removeFx} onApply={() => addFx('coinShower', { count: coins })} />
         <label className="field"><span>coins {coins}</span>
           <input type="range" min={2} max={12} step={1} value={coins} onChange={(e) => setCoins(+e.target.value)} />
         </label>
       </div>
 
       <div className="fx-row">
-        <div className="fx-row-head"><b>🎊 Confetti</b><button className="accent" onClick={() => addFx('confetti', { count: conf })}>Apply</button></div>
+        <FxHead label="🎊 Confetti" id="confetti" onRemove={removeFx} onApply={() => addFx('confetti', { count: conf })} />
         <label className="field"><span>pieces {conf}</span>
           <input type="range" min={4} max={18} step={1} value={conf} onChange={(e) => setConf(+e.target.value)} />
         </label>
       </div>
 
       <div className="fx-row">
-        <div className="fx-row-head"><b>🌟 Shine sweep</b><button className="accent" onClick={() => addFx('shineSweep')}>Apply</button></div>
+        <FxHead label="🌟 Shine sweep" id="shineSweep" onRemove={removeFx} onApply={() => addFx('shineSweep')} />
         <div className="hint" style={{ margin: 0 }}>A highlight that sweeps across the symbol, clipped to its bounds.</div>
       </div>
 
       <div className="fx-row">
-        <div className="fx-row-head"><b>⚡ Hit flash</b><button className="accent" onClick={() => addFx('hitFlash', { intensity: flash })}>Apply</button></div>
+        <FxHead label="⚡ Hit flash" id="hitFlash" onRemove={removeFx} onApply={() => addFx('hitFlash', { intensity: flash })} />
         <label className="field"><span>intensity {flash.toFixed(1)}×</span>
           <input type="range" min={0.4} max={1.5} step={0.1} value={flash} onChange={(e) => setFlash(+e.target.value)} />
         </label>
       </div>
 
       <div className="fx-row">
-        <div className="fx-row-head"><b>🎉 Pop</b><button className="accent" onClick={() => addFx('pop', { strength: pop })}>Apply</button></div>
+        <FxHead label="🎉 Pop" id="pop" onRemove={removeFx} onApply={() => addFx('pop', { strength: pop })} />
         <label className="field"><span>overshoot {(1 + pop).toFixed(2)}×</span>
           <input type="range" min={0.1} max={0.7} step={0.02} value={pop} onChange={(e) => setPop(+e.target.value)} />
         </label>
       </div>
 
       <div className="fx-row">
-        <div className="fx-row-head"><b>😬 Anticipation</b><button className="accent" onClick={() => addFx('anticipation', { intensity: antic, tint })}>Apply</button></div>
+        <FxHead label="😬 Anticipation" id="anticipation" onRemove={removeFx} onApply={() => addFx('anticipation', { intensity: antic, tint })} />
         <div className="hint" style={{ margin: 0 }}>Shimmy + building glow on the <b>anticipation</b> clip (near-win tension).</div>
         <label className="field"><span>intensity {antic.toFixed(1)}×</span>
           <input type="range" min={0.4} max={1.8} step={0.1} value={antic} onChange={(e) => setAntic(+e.target.value)} />
