@@ -40,7 +40,7 @@ export function WelcomeModal() {
             <button className="wel-card" onClick={() => pick(() => s.loadExample())}>
               <span>🐱</span><div><b>Character Example</b><i>Rigged character with clips to explore</i></div>
             </button>
-            <button className="wel-card" onClick={() => pick(() => s.newDoc())}>
+            <button className="wel-card" onClick={() => pick(() => { if (!isEmpty) s.newDoc() })}>
               <span>◆</span><div><b>Empty Project</b><i>Start from scratch (just a root bone)</i></div>
             </button>
           </section>

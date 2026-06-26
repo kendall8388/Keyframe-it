@@ -91,13 +91,101 @@ export function earClip(poly: { x: number; y: number }[]): number[] {
 }
 
 /** Build a mesh from a traced outline (points in image-local centered space). */
-export function makePolygonMesh(asset: ImageAsset, points: { x: number; y: number }[]): Mesh {
-  const vertices = points.map((p) => ({ x: p.x, y: p.y }))
-  const uvs = points.map((p) => ({
-    u: p.x / asset.width + 0.5,
-    v: p.y / asset.height + 0.5,
-  }))
-  return { vertices, uvs, triangles: earClip(points), cols: 0, rows: 0 }
+type Pt = { x: number; y: number }
+
+/** Even-odd ray-cast point-in-polygon. */
+function pointInPoly(x: number, y: number, poly: Pt[]): boolean {
+  let inside = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j]
+    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside
+  }
+  return inside
+}
+/** Distance from a point to the nearest polygon edge. */
+function distToPoly(x: number, y: number, poly: Pt[]): number {
+  let best = Infinity
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[j], b = poly[i]
+    const dx = b.x - a.x, dy = b.y - a.y
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)))
+    best = Math.min(best, Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t)))
+  }
+  return best
+}
+
+/** Bowyer–Watson Delaunay triangulation → index triples into `pts`. */
+function delaunay(pts: Pt[]): number[] {
+  const n = pts.length
+  if (n < 3) return []
+  let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity
+  for (const p of pts) { minx = Math.min(minx, p.x); miny = Math.min(miny, p.y); maxx = Math.max(maxx, p.x); maxy = Math.max(maxy, p.y) }
+  const dmax = Math.max(maxx - minx, maxy - miny) || 1
+  const mx = (minx + maxx) / 2, my = (miny + maxy) / 2
+  const v: Pt[] = [...pts, { x: mx - 20 * dmax, y: my - dmax }, { x: mx, y: my + 20 * dmax }, { x: mx + 20 * dmax, y: my - dmax }]
+  const circ = (a: Pt, b: Pt, c: Pt) => {
+    const ad = a.x * a.x + a.y * a.y, bd = b.x * b.x + b.y * b.y, cd = c.x * c.x + c.y * c.y
+    const D = 2 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y))
+    if (Math.abs(D) < 1e-9) return { x: 0, y: 0, r2: Infinity }
+    const ux = (ad * (b.y - c.y) + bd * (c.y - a.y) + cd * (a.y - b.y)) / D
+    const uy = (ad * (c.x - b.x) + bd * (a.x - c.x) + cd * (b.x - a.x)) / D
+    return { x: ux, y: uy, r2: (a.x - ux) ** 2 + (a.y - uy) ** 2 }
+  }
+  let tris: [number, number, number][] = [[n, n + 1, n + 2]]
+  for (let i = 0; i < n; i++) {
+    const p = v[i]
+    const edges: [number, number][] = []
+    tris = tris.filter((t) => {
+      const cc = circ(v[t[0]], v[t[1]], v[t[2]])
+      if ((p.x - cc.x) ** 2 + (p.y - cc.y) ** 2 <= cc.r2) { edges.push([t[0], t[1]], [t[1], t[2]], [t[2], t[0]]); return false }
+      return true
+    })
+    for (let e = 0; e < edges.length; e++) {
+      let shared = false
+      for (let f = 0; f < edges.length; f++) {
+        if (e === f) continue
+        if ((edges[e][0] === edges[f][0] && edges[e][1] === edges[f][1]) || (edges[e][0] === edges[f][1] && edges[e][1] === edges[f][0])) { shared = true; break }
+      }
+      if (!shared) tris.push([edges[e][0], edges[e][1], i])
+    }
+  }
+  const out: number[] = []
+  for (const t of tris) if (t[0] < n && t[1] < n && t[2] < n) out.push(t[0], t[1], t[2])
+  return out
+}
+
+/** Build a mesh from a boundary outline. Adds INTERIOR vertices (a grid clipped to the shape) and
+ *  Delaunay-triangulates the lot, so the mesh has internal triangles and deforms/bends smoothly —
+ *  not just a fan of the boundary points. */
+export function makePolygonMesh(asset: ImageAsset, points: Pt[]): Mesh {
+  const verts: Pt[] = points.map((p) => ({ x: p.x, y: p.y }))
+  // interior sampling spacing ≈ the average boundary edge, so interior triangles match the boundary
+  let perim = 0
+  for (let i = 0; i < points.length; i++) { const a = points[i], b = points[(i + 1) % points.length]; perim += Math.hypot(b.x - a.x, b.y - a.y) }
+  const step = Math.max(10, perim / Math.max(8, points.length))
+  let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity
+  for (const p of points) { minx = Math.min(minx, p.x); miny = Math.min(miny, p.y); maxx = Math.max(maxx, p.x); maxy = Math.max(maxy, p.y) }
+  for (let y = miny + step; y < maxy; y += step) {
+    const row = Math.round((y - miny) / step)
+    for (let x = minx + (row % 2 ? step / 2 : 0) + step; x < maxx; x += step) { // staggered rows = nicer triangles
+      if (pointInPoly(x, y, points) && distToPoly(x, y, points) > step * 0.45) verts.push({ x, y })
+      if (verts.length > 600) break // safety cap
+    }
+  }
+  let triangles = earClip(points)
+  if (verts.length > points.length) {
+    // Delaunay of boundary+interior isn't boundary-constrained, so drop triangles outside a
+    // concave outline (centroid test). Fall back to the ear-clip if culling left too few.
+    const tris = delaunay(verts)
+    const kept: number[] = []
+    for (let t = 0; t < tris.length; t += 3) {
+      const a = verts[tris[t]], b = verts[tris[t + 1]], c = verts[tris[t + 2]]
+      if (pointInPoly((a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, points)) kept.push(tris[t], tris[t + 1], tris[t + 2])
+    }
+    if (kept.length >= points.length) triangles = kept
+  }
+  const uvs = verts.map((p) => ({ u: p.x / asset.width + 0.5, v: p.y / asset.height + 0.5 }))
+  return { vertices: verts, uvs, triangles, cols: 0, rows: 0 }
 }
 
 /**

@@ -76,6 +76,8 @@ body {
   letter-spacing: 0.3px;
   margin-right: 6px;
 }
+.brand .brand-mark { color: var(--accent2, #ffcc33); } /* gold ◆ and . — matches the start screen */
+.brand .brand-w { color: #fff; }
 .toolbar .group {
   display: flex;
   gap: 4px;

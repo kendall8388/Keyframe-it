@@ -124,7 +124,9 @@ export function Toolbar() {
 
   return (
     <div className="toolbar">
-      <span className="brand" role="button" title="Start screen" onClick={() => useStore.getState().setWelcomeOpen(true)}>◆ Keyframe.it</span>
+      <span className="brand" role="button" title="Start screen" onClick={() => useStore.getState().setWelcomeOpen(true)}>
+        <span className="brand-mark">◆</span> <span className="brand-w">Keyframe</span><span className="brand-mark">.</span><span className="brand-w">it</span>
+      </span>
       {editorSession && !editorView && (
         <button className="resume-edit" onClick={() => setEditorView(true)} title="Return to the image editor (your edits are still open)">
           🖼 Editing “{editorSession.name}” →
