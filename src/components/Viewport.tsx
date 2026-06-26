@@ -758,10 +758,7 @@ export function Viewport() {
     // arrows = move along an axis. Shown for root too — dragging root moves/rotates/
     // scales the WHOLE rig (everything stems from it). It only appears when root is
     // explicitly selected, so it won't steal clicks from parts in normal posing.
-    // ...but not the big root "master" gizmo when the user has actually clicked a PART on root —
-    // that handle sits at root's origin, far from the part, and reads as a detached/stray gizmo.
-    const partOnRootFocused = s.selectedBoneId === 'root' && !!s.selectedSlotId
-    if (s.tool === 'select' && s.selectedBoneId && !partOnRootFocused) {
+    if (s.tool === 'select' && s.selectedBoneId) {
       const bw = world.get(s.selectedBoneId)
       if (bw) {
         const ox = bw[4] * view.zoom + view.panX
@@ -1492,10 +1489,18 @@ export function Viewport() {
     }
 
     if (s.tool === 'origin') {
+      // grab a bone by its joint/tip, OR by clicking the part it drives (so you can drag the pivot
+      // straight onto the artwork — the art stays put while the origin moves under it)
       const hit = pickBone(sx, sy)
-      if (hit) {
-        s.selectBone(hit.id)
-        drag.current = { kind: 'moveOrigin', startX: sx, startY: sy, boneId: hit.id }
+      let boneId = hit?.id ?? null
+      if (!boneId) {
+        const sid = slotUnder(sx, sy)
+        const sl = sid ? s.doc.slots.find((x) => x.id === sid) : null
+        if (sl) { boneId = sl.boneId; s.selectSlot(sl.id) }
+      }
+      if (boneId) {
+        s.selectBone(boneId)
+        drag.current = { kind: 'moveOrigin', startX: sx, startY: sy, boneId }
       } else {
         drag.current = { kind: 'pan', startX: sx, startY: sy }
       }
