@@ -3143,10 +3143,20 @@ export const useStore = create<EditorState>((set, get) => ({
   clearFx: () => set((s) => ({ doc: clearFxDoc(s.doc) })),
 
   applyTheme: async (themeId) => {
-    const next = await applyThemeToDoc(get().doc, themeId)
+    const prev = get().doc
+    const next = await applyThemeToDoc(prev, themeId)
+    // recolouring rewrites image.src in place (same id) — drop stale decoded images so it shows now
+    const before = new Map(prev.images.map((i) => [i.id, i.src]))
+    for (const im of next.images) if (before.get(im.id) !== im.src) invalidateImage(im.id)
     set({ doc: next })
   },
-  clearTheme: () => set((s) => ({ doc: clearThemeFromDoc(s.doc) })),
+  clearTheme: () =>
+    set((s) => {
+      const next = clearThemeFromDoc(s.doc)
+      const before = new Map(s.doc.images.map((i) => [i.id, i.src]))
+      for (const im of next.images) if (before.get(im.id) !== im.src) invalidateImage(im.id)
+      return { doc: next }
+    }),
 }))
 
 // dev-only: expose the store for debugging in the browser console
