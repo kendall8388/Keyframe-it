@@ -98,6 +98,7 @@ export function ImageEditor() {
   // layer canvases, keyed by layer id (metadata lives in `layers` state)
   const canvases = useRef<Map<string, HTMLCanvasElement>>(new Map())
   const undoStack = useRef<Snap[]>([])
+  const redoStack = useRef<Snap[]>([])
   const drawing = useRef(false)
   const lastPt = useRef<Pt | null>(null)
   const cloneSrc = useRef<Pt | null>(null)
@@ -141,6 +142,7 @@ export function ImageEditor() {
   const [activeId, setActiveId] = useState('')
   const [dropping, setDropping] = useState(false) // drag-an-image-onto-the-canvas hint
   const [canUndo, setCanUndo] = useState(false)
+  const [canRedo, setCanRedo] = useState(false)
   const [hasSel, setHasSel] = useState(false)
   const [hasCloneSrc, setHasCloneSrc] = useState(false)
   const [flash, setFlash] = useState('')
@@ -157,11 +159,13 @@ export function ImageEditor() {
       const id = newId()
       canvases.current = new Map([[id, base]])
       undoStack.current = []
+      redoStack.current = []
       selMask.current = null
       cloneSrc.current = null
       setLayers([{ id, name: 'Base', visible: true, opacity: 1, mode: 'source-over' }])
       setActiveId(id)
       setCanUndo(false)
+      setCanRedo(false)
       setHasSel(false)
       setHasCloneSrc(false)
       setFlash('')
@@ -309,7 +313,8 @@ export function ImageEditor() {
       if (mod && (e.key === '=' || e.key === '+')) { e.preventDefault(); zoomCentered(zoom * 1.3); return }
       if (mod && e.key === '-') { e.preventDefault(); zoomCentered(zoom / 1.3); return }
       if (mod && e.key === '0') { e.preventDefault(); fitView(); return }
-      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return }
+      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return }
+      if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return }
       if (mod) return // leave other Ctrl/Cmd combos alone
       if (isField(e.target)) return
       if (transformingRef.current) {
@@ -459,22 +464,16 @@ export function ImageEditor() {
   }
 
   // ---- undo (full snapshot of every layer) ----
-  const snapshot = () => {
-    const snap: Snap = {
-      dims: { ...dims },
-      activeId,
-      layers: layers.map((L) => {
-        const cv = canvases.current.get(L.id)!
-        return { meta: { ...L }, data: cv.getContext('2d')!.getImageData(0, 0, cv.width, cv.height) }
-      }),
-    }
-    undoStack.current.push(snap)
-    if (undoStack.current.length > 12) undoStack.current.shift()
-    setCanUndo(true)
-  }
-  const undo = () => {
-    const snap = undoStack.current.pop()
-    if (!snap) return
+  // a full snapshot of the current document (every layer's pixels + meta)
+  const captureSnap = (): Snap => ({
+    dims: { ...dims },
+    activeId,
+    layers: layers.map((L) => {
+      const cv = canvases.current.get(L.id)!
+      return { meta: { ...L }, data: cv.getContext('2d')!.getImageData(0, 0, cv.width, cv.height) }
+    }),
+  })
+  const restoreSnap = (snap: Snap) => {
     const map = new Map<string, HTMLCanvasElement>()
     for (const L of snap.layers) {
       const cv = makeCanvas(L.data.width, L.data.height)
@@ -485,7 +484,31 @@ export function ImageEditor() {
     setDims(snap.dims)
     setLayers(snap.layers.map((L) => L.meta))
     setActiveId(snap.activeId)
+  }
+  // call BEFORE a mutating op: pushes the pre-op state so it can be undone (and kills the redo
+  // chain, since a fresh edit invalidates any redo history).
+  const snapshot = () => {
+    undoStack.current.push(captureSnap())
+    if (undoStack.current.length > 12) undoStack.current.shift()
+    redoStack.current = []
+    setCanUndo(true)
+    setCanRedo(false)
+  }
+  const undo = () => {
+    const snap = undoStack.current.pop()
+    if (!snap) return
+    redoStack.current.push(captureSnap()) // remember current state so redo can return to it
+    restoreSnap(snap)
     setCanUndo(undoStack.current.length > 0)
+    setCanRedo(true)
+  }
+  const redo = () => {
+    const snap = redoStack.current.pop()
+    if (!snap) return
+    undoStack.current.push(captureSnap())
+    restoreSnap(snap)
+    setCanRedo(redoStack.current.length > 0)
+    setCanUndo(true)
   }
 
   const flashMsg = (m: string) => {
@@ -1670,7 +1693,8 @@ export function ImageEditor() {
             </div>
 
             <div className="ie-group">
-              <button className="mini" disabled={!canUndo} onClick={undo}>↶ Undo</button>
+              <button className="mini" disabled={!canUndo} onClick={undo} title="Undo (Ctrl+Z)">↶ Undo</button>
+              <button className="mini" disabled={!canRedo} onClick={redo} title="Redo (Ctrl+Shift+Z / Ctrl+Y)">↷ Redo</button>
               {hasSel && <span className="pmeta sel-on">⬚ selection</span>}
               <span className="pmeta">{dims.w}×{dims.h}</span>
             </div>
