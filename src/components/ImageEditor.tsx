@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { ColorPicker } from './ColorPicker'
+import { Icon } from './Icon'
 
 type Tool = 'move' | 'brush' | 'eraser' | 'magic' | 'wand' | 'fill' | 'clone' | 'lasso' | 'eyedropper' | 'pan'
 const NAV = 150
@@ -121,6 +122,7 @@ export function ImageEditor() {
   const [picker, setPicker] = useState<{ which: 'fg' | 'bg'; x: number; y: number } | null>(null)
   const [layers, setLayers] = useState<Layer[]>([])
   const [activeId, setActiveId] = useState('')
+  const [dropping, setDropping] = useState(false) // drag-an-image-onto-the-canvas hint
   const [canUndo, setCanUndo] = useState(false)
   const [hasSel, setHasSel] = useState(false)
   const [hasCloneSrc, setHasCloneSrc] = useState(false)
@@ -1015,6 +1017,36 @@ export function ImageEditor() {
     })
     setActiveId(id)
   }
+  /** Add an image as a NEW layer, fit (contain) and centred on the canvas. */
+  const addImageLayer = (img: HTMLImageElement, name = 'Image') => {
+    snapshot()
+    const id = newId()
+    const cv = makeCanvas(dims.w, dims.h)
+    const s = Math.min(1, dims.w / (img.naturalWidth || 1), dims.h / (img.naturalHeight || 1))
+    const w = img.naturalWidth * s, h = img.naturalHeight * s
+    cv.getContext('2d')!.drawImage(img, (dims.w - w) / 2, (dims.h - h) / 2, w, h)
+    canvases.current.set(id, cv)
+    setLayers((ls) => {
+      const i = ls.findIndex((l) => l.id === activeId)
+      const next = ls.slice()
+      next.splice(i + 1, 0, { id, name, visible: true, opacity: 1, mode: 'source-over' })
+      return next
+    })
+    setActiveId(id)
+    flashMsg(`Added “${name}” as a new layer`)
+  }
+  /** Drop image files onto the canvas → each becomes a new layer. */
+  const onDropImages = (e: React.DragEvent) => {
+    e.preventDefault()
+    setDropping(false)
+    const files = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith('image/'))
+    for (const f of files) {
+      const img = new Image()
+      img.onload = () => { addImageLayer(img, f.name.replace(/\.[^.]+$/, '')); URL.revokeObjectURL(img.src) }
+      img.src = URL.createObjectURL(f)
+    }
+  }
+
   const duplicateLayer = () => {
     const id = newId()
     const cp = makeCanvas(dims.w, dims.h)
@@ -1191,10 +1223,12 @@ export function ImageEditor() {
   return (
     <div className={'ie-fullscreen' + (editorView ? '' : ' ie-hidden')}>
       <div className="ie-topbar">
-        <span className="brand">◆ Keyframe.it</span>
+        <span className="brand">
+          <span className="brand-mark">◆</span> <span className="brand-w">Keyframe</span><span className="brand-mark">.</span><span className="brand-w">it</span>
+        </span>
         <div className="ie-tabs">
-          <button onClick={() => setEditorView(false)} title="Back to the rig / animation workspace (your edits stay open)">🦴 Studio</button>
-          <button className="on">🖼 Image Editor</button>
+          <button onClick={() => setEditorView(false)} title="Back to the rig / animation workspace (your edits stay open)"><Icon name="studio" /> Studio</button>
+          <button className="on"><Icon name="imageStudio" /> Image Editor</button>
         </div>
         <span className="ie-title">✏️ {session.name}{flash && <em className="ie-flash"> — {flash}</em>}</span>
         <div className="spacer" />
@@ -1234,7 +1268,14 @@ export function ImageEditor() {
             <button className="sw-def" onClick={() => { setColor('#000000'); setBgColor('#ffffff') }} title="Default black / white (D)">◳</button>
           </div>
         </div>
-        <div className="ie-stagewrap" ref={stageWrapRef}>
+        <div
+          className="ie-stagewrap"
+          ref={stageWrapRef}
+          onDragOver={(e) => { if (Array.from(e.dataTransfer.types).includes('Files')) { e.preventDefault(); if (!dropping) setDropping(true) } }}
+          onDragLeave={(e) => { if (e.currentTarget === e.target) setDropping(false) }}
+          onDrop={onDropImages}
+        >
+          {dropping && <div className="ie-drop-hint"><div>⬇ Drop image to add it as a new layer</div></div>}
           <div className="ie-stage" ref={stageRef} style={{ width: Vw, height: Vh }} onWheel={onWheel}>
             <div className="ie-content" style={{ width: cw, height: ch, transform: `translate(${pan.x}px, ${pan.y}px)` }}>
               <canvas

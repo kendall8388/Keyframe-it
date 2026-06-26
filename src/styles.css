@@ -1853,6 +1853,9 @@ button.ai-btn:hover:not(:disabled) {
 }
 .ie-tabs button {
   padding: 4px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .ie-tabs button.on {
   background: var(--accent, #2b6cff);
@@ -2124,6 +2127,27 @@ button.ai-btn:hover:not(:disabled) {
   background: #15171b;
   border: 1px solid var(--line);
   border-radius: 8px;
+}
+/* drag-an-image-onto-the-canvas hint (Image Editor) */
+.ie-drop-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(20, 26, 35, 0.55);
+  border: 2px dashed var(--accent, #4f93f7);
+  border-radius: 8px;
+  pointer-events: none;
+}
+.ie-drop-hint > div {
+  background: rgba(20, 26, 35, 0.92);
+  border: 1px solid var(--accent, #4f93f7);
+  color: #cfe9ff;
+  padding: 10px 20px;
+  border-radius: 10px;
+  font-size: 14px;
 }
 .ie-stage {
   position: relative;
