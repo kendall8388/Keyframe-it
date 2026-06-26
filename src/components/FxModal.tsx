@@ -62,6 +62,8 @@ export function FxPanel() {
   const [flash, setFlash] = useState(1)
   const [pop, setPop] = useState(0.34)
   const [antic, setAntic] = useState(1)
+  const [coins, setCoins] = useState(6)
+  const [conf, setConf] = useState(10)
 
   const tint = hexToRgb(color)
   const matchSymbol = async () => {
@@ -132,6 +134,25 @@ export function FxPanel() {
       <div className="fx-row">
         <div className="fx-row-head"><b>⭕ Shockwave</b><button className="accent" onClick={() => addFx('shockwave')}>Apply</button></div>
         <div className="hint" style={{ margin: 0 }}>A ring that bursts outward from the symbol on win.</div>
+      </div>
+
+      <div className="fx-row">
+        <div className="fx-row-head"><b>🎯 Pulse rings</b><button className="accent" onClick={() => addFx('pulseRing')}>Apply</button></div>
+        <div className="hint" style={{ margin: 0 }}>Three concentric rings pulse outward in sequence on win.</div>
+      </div>
+
+      <div className="fx-row">
+        <div className="fx-row-head"><b>🪙 Coin shower</b><button className="accent" onClick={() => addFx('coinShower', { count: coins })}>Apply</button></div>
+        <label className="field"><span>coins {coins}</span>
+          <input type="range" min={2} max={12} step={1} value={coins} onChange={(e) => setCoins(+e.target.value)} />
+        </label>
+      </div>
+
+      <div className="fx-row">
+        <div className="fx-row-head"><b>🎊 Confetti</b><button className="accent" onClick={() => addFx('confetti', { count: conf })}>Apply</button></div>
+        <label className="field"><span>pieces {conf}</span>
+          <input type="range" min={4} max={18} step={1} value={conf} onChange={(e) => setConf(+e.target.value)} />
+        </label>
       </div>
 
       <div className="fx-row">

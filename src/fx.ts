@@ -97,6 +97,108 @@ function fxRingImage(): ImageAsset {
   return { id: 'fx-ring', name: 'fxRing', src: c.toDataURL('image/png'), width: S, height: S }
 }
 
+function fxCoinImage(): ImageAsset {
+  const S = 40, h = S / 2
+  const { c, ctx } = makeCanvas(S, S)
+  const g = ctx.createRadialGradient(h - 4, h - 5, 2, h, h, h)
+  g.addColorStop(0, '#fff6c0')
+  g.addColorStop(0.5, '#ffd24d')
+  g.addColorStop(1, '#d08e12')
+  ctx.fillStyle = g
+  ctx.beginPath(); ctx.arc(h, h, h - 2, 0, Math.PI * 2); ctx.fill()
+  ctx.strokeStyle = 'rgba(150,100,8,0.7)'; ctx.lineWidth = 2; ctx.stroke()
+  ctx.strokeStyle = 'rgba(190,130,15,0.6)'; ctx.lineWidth = 1.5
+  ctx.beginPath(); ctx.arc(h, h, h - 7, 0, Math.PI * 2); ctx.stroke()
+  ctx.fillStyle = 'rgba(255,255,255,0.7)'
+  ctx.beginPath(); ctx.ellipse(h - 4, h - 6, 4, 2.2, -0.5, 0, Math.PI * 2); ctx.fill()
+  return { id: 'fx-coin', name: 'fxCoin', src: c.toDataURL('image/png'), width: S, height: S }
+}
+function fxConfettiImage(): ImageAsset {
+  const W = 14, H = 18
+  const { c, ctx } = makeCanvas(W, H)
+  ctx.fillStyle = '#fff' // white — each confetti slot tints itself a different colour
+  ctx.beginPath()
+  ctx.moveTo(2, 1); ctx.lineTo(W - 1, 3); ctx.lineTo(W - 2, H - 1); ctx.lineTo(1, H - 3); ctx.closePath()
+  ctx.fill()
+  return { id: 'fx-confetti', name: 'fxConfetti', src: c.toDataURL('image/png'), width: W, height: H }
+}
+
+const clampN = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
+
+/** Coins rain down past the symbol on win. Each coin is its own bone (no track conflicts). */
+function addCoinShower(doc: SkeletonDoc, o: FxOptions): string {
+  const count = clampN(Math.round(o.count ?? 6), 2, 12)
+  if (!doc.images.some((i) => i.id === 'fx-coin')) doc.images.push(fxCoinImage())
+  const root = doc.bones[0]
+  const win = ensureWin(doc); const d = win.duration
+  win.tracks = win.tracks ?? {}; win.colorTracks = win.colorTracks ?? {}
+  for (let i = count; i < 12; i++) { // drop extras when lowering the count
+    const bId = `fx-coin${i + 1}-bone`, sId = `fx-coin${i + 1}-slot`
+    doc.bones = doc.bones.filter((b) => b.id !== bId); doc.slots = doc.slots.filter((s) => s.id !== sId)
+    delete win.tracks![bId]; delete win.colorTracks![sId]
+  }
+  for (let i = 0; i < count; i++) {
+    const bId = `fx-coin${i + 1}-bone`, sId = `fx-coin${i + 1}-slot`
+    const x = -120 + (count > 1 ? (i / (count - 1)) * 240 : 0) + (i % 2 ? 12 : -12)
+    const drift = (i % 2 ? 1 : -1) * 16
+    const sc = 0.7 + 0.5 * (((i * 7) % 10) / 10)
+    if (!doc.bones.some((b) => b.id === bId)) doc.bones.push({ id: bId, name: `fxCoin${i + 1}`, parentId: root.id, length: 0, setup: T() })
+    if (!doc.slots.some((s) => s.id === sId)) doc.slots.push({ id: sId, name: `fxCoin${i + 1}`, boneId: bId, imageId: 'fx-coin', offset: T({ scaleX: sc, scaleY: sc }), order: maxOrder(doc) + 1, blend: 'normal', color: { r: 1, g: 1, b: 1, a: 0 } })
+    const t0 = 0.04 + (i / count) * 0.4 // start staggered but never at exactly 0 (avoids a duplicate key at t=0)
+    const tEnd = Math.min(0.99, t0 + 0.5)
+    win.tracks![bId] = { boneId: bId, keys: [K(0, T({ x, y: -200 }), 'step'), K(d * t0, T({ x, y: -200 })), K(d * tEnd, T({ x: x + drift, y: 220, rotation: (i % 2 ? 1 : -1) * 200 }), 'easeIn'), K(d, T({ x: x + drift, y: 220 }))] }
+    win.colorTracks![sId] = { slotId: sId, keys: [C(0, 0, 'step'), C(d * t0, 0), C(d * (t0 + 0.05), 1), C(d * Math.min(0.95, t0 + 0.42), 1), C(d * tEnd, 0)] }
+  }
+  return `coin shower ×${count}`
+}
+
+/** Concentric rings pulse outward in sequence on win (vs the single-burst shockwave). */
+function addPulseRing(doc: SkeletonDoc): string {
+  if (!doc.images.some((i) => i.id === 'fx-ring')) doc.images.push(fxRingImage())
+  const root = doc.bones[0]
+  const win = ensureWin(doc); const d = win.duration
+  win.tracks = win.tracks ?? {}; win.colorTracks = win.colorTracks ?? {}
+  const N = 3
+  for (let i = 0; i < N; i++) {
+    const bId = `fx-pulse${i + 1}-bone`, sId = `fx-pulse${i + 1}-slot`
+    if (!doc.bones.some((b) => b.id === bId)) doc.bones.push({ id: bId, name: `fxPulse${i + 1}`, parentId: root.id, length: 0, setup: T() })
+    if (!doc.slots.some((s) => s.id === sId)) doc.slots.push({ id: sId, name: `fxPulse${i + 1}`, boneId: bId, imageId: 'fx-ring', offset: T(), order: minOrder(doc) - 1, blend: 'additive', color: { r: 1, g: 1, b: 1, a: 0 } })
+    const t = 0.1 + i * 0.26
+    win.tracks![bId] = { boneId: bId, keys: [K(0, T({ scaleX: 0.25, scaleY: 0.25 }), 'step'), K(d * t, T({ scaleX: 0.25, scaleY: 0.25 })), K(d * Math.min(0.99, t + 0.5), T({ scaleX: 1.9, scaleY: 1.9 }), 'easeOut'), K(d, T({ scaleX: 1.9, scaleY: 1.9 }))] }
+    win.colorTracks![sId] = { slotId: sId, keys: [C(0, 0, 'step'), C(d * t, 0), C(d * (t + 0.03), 0.65), C(d * Math.min(0.97, t + 0.42), 0)] }
+  }
+  return 'pulse rings ×3'
+}
+
+/** Colourful confetti bursts out and flutters down on win. */
+function addConfetti(doc: SkeletonDoc, o: FxOptions): string {
+  const count = clampN(Math.round(o.count ?? 10), 4, 18)
+  if (!doc.images.some((i) => i.id === 'fx-confetti')) doc.images.push(fxConfettiImage())
+  const cols = [{ r: 1, g: 0.32, b: 0.42 }, { r: 0.3, g: 0.72, b: 1 }, { r: 1, g: 0.85, b: 0.32 }, { r: 0.5, g: 0.9, b: 0.5 }, { r: 0.78, g: 0.5, b: 1 }]
+  const root = doc.bones[0]
+  const win = ensureWin(doc); const d = win.duration
+  win.tracks = win.tracks ?? {}; win.colorTracks = win.colorTracks ?? {}
+  for (let i = count; i < 18; i++) {
+    const bId = `fx-conf${i + 1}-bone`, sId = `fx-conf${i + 1}-slot`
+    doc.bones = doc.bones.filter((b) => b.id !== bId); doc.slots = doc.slots.filter((s) => s.id !== sId)
+    delete win.tracks![bId]; delete win.colorTracks![sId]
+  }
+  for (let i = 0; i < count; i++) {
+    const bId = `fx-conf${i + 1}-bone`, sId = `fx-conf${i + 1}-slot`
+    const ang = (i / count) * Math.PI * 2 + (i % 2 ? 0.3 : 0)
+    const dist = 60 + (i % 3) * 34
+    const ex = Math.cos(ang) * dist, ey = Math.sin(ang) * dist - 20
+    const spin = (i % 2 ? 1 : -1) * (180 + (i % 4) * 90)
+    const col = cols[i % cols.length]
+    const sc = 0.8 + ((i * 3) % 6) / 10
+    if (!doc.bones.some((b) => b.id === bId)) doc.bones.push({ id: bId, name: `fxConf${i + 1}`, parentId: root.id, length: 0, setup: T() })
+    if (!doc.slots.some((s) => s.id === sId)) doc.slots.push({ id: sId, name: `fxConf${i + 1}`, boneId: bId, imageId: 'fx-confetti', offset: T({ scaleX: sc, scaleY: sc }), order: maxOrder(doc) + 1, blend: 'normal', color: { ...col, a: 0 } })
+    win.tracks![bId] = { boneId: bId, keys: [K(0, T({ scaleX: 0.4, scaleY: 0.4 }), 'step'), K(d * 0.04, T({ x: 0, y: 0, scaleX: 0.5, scaleY: 0.5 })), K(d * 0.32, T({ x: ex, y: ey, rotation: spin * 0.5 }), 'easeOut'), K(d * 0.9, T({ x: ex * 1.1, y: ey + 170, rotation: spin }), 'easeIn'), K(d, T({ x: ex * 1.1, y: ey + 170, rotation: spin }))] }
+    win.colorTracks![sId] = { slotId: sId, keys: [TC(0, 0, col, 'step'), TC(d * 0.04, 0, col), TC(d * 0.1, 1, col), TC(d * 0.8, 1, col), TC(d * 0.96, 0, col)] }
+  }
+  return `confetti ×${count}`
+}
+
 /** Tunable knobs for the FX packs (all optional, sensible defaults). */
 export interface FxOptions {
   intensity?: number // glow peak alpha / sparkle brightness (default 1)
@@ -343,12 +445,15 @@ function addHitFlash(doc: SkeletonDoc, o: FxOptions): string {
   return 'hit flash'
 }
 
-export type FxId = 'winGlow' | 'rays' | 'sparkleBurst' | 'shockwave' | 'shineSweep' | 'hitFlash' | 'pop' | 'anticipation'
+export type FxId = 'winGlow' | 'rays' | 'sparkleBurst' | 'shockwave' | 'shineSweep' | 'hitFlash' | 'pop' | 'anticipation' | 'coinShower' | 'pulseRing' | 'confetti'
 export const FX_PACKS: { id: FxId; label: string; desc: string }[] = [
   { id: 'winGlow', label: '✨ Win glow', desc: 'A warm additive glow behind the symbol that flares on win' },
   { id: 'rays', label: '🔆 Light rays', desc: 'Radiating light rays behind the symbol that flare & rotate on win' },
   { id: 'sparkleBurst', label: '💫 Sparkle burst', desc: 'Sparkles that pop & twinkle in sequence on win' },
   { id: 'shockwave', label: '⭕ Shockwave', desc: 'A ring that bursts outward from the symbol on win' },
+  { id: 'pulseRing', label: '🎯 Pulse rings', desc: 'Concentric rings that pulse outward in sequence on win' },
+  { id: 'coinShower', label: '🪙 Coin shower', desc: 'Gold coins rain down past the symbol on win' },
+  { id: 'confetti', label: '🎊 Confetti', desc: 'Colourful confetti bursts out and flutters down on win' },
   { id: 'shineSweep', label: '🌟 Shine sweep', desc: 'A highlight that sweeps across the symbol (clipped to its bounds)' },
   { id: 'hitFlash', label: '⚡ Hit flash', desc: 'A bright additive flash of the symbol at the moment it wins' },
   { id: 'pop', label: '🎉 Pop', desc: 'A squash-&-stretch scale pop on the main bone in the win clip' },
@@ -367,6 +472,9 @@ export function applyFx(doc: SkeletonDoc, id: FxId, opts: FxOptions = {}): { doc
     : id === 'shineSweep' ? addShineSweep(d)
     : id === 'hitFlash' ? addHitFlash(d, opts)
     : id === 'anticipation' ? addAnticipation(d, opts)
+    : id === 'coinShower' ? addCoinShower(d, opts)
+    : id === 'pulseRing' ? addPulseRing(d)
+    : id === 'confetti' ? addConfetti(d, opts)
     : addPop(d, opts)
   const clip = id === 'anticipation' ? 'anticipation' : 'win'
   const anim = d.animations.find((a) => a.name === clip) ?? d.animations.find((a) => a.name === 'win')
