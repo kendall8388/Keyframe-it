@@ -490,6 +490,10 @@ export function Inspector() {
               </div>
               )
             })()}
+            <div className="row">
+              <button className="mini" onClick={() => updateSlotOffset(slot.id, { scaleX: -slot.offset.scaleX })} title="Mirror this image left↔right (flips its X scale)">⇄ Flip H</button>
+              <button className="mini" onClick={() => updateSlotOffset(slot.id, { scaleY: -slot.offset.scaleY })} title="Mirror this image top↕bottom (flips its Y scale)">⇅ Flip V</button>
+            </div>
             {(() => {
               const animActive = mode === 'animate' ? doc.animations.find((a) => a.id === activeAnimationId) ?? null : null
               const c: SlotColor = animActive ? resolveColor(animActive, slot.id, playhead, slot.color ?? WHITE) : slot.color ?? WHITE
