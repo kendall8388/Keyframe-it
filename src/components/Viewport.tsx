@@ -765,7 +765,9 @@ export function Viewport() {
       // when a PART is selected, the gizmo targets its slot offset (drawn on the art); else the bone
       const gizSlot = s.selectedSlotId ? s.doc.slots.find((sl) => sl.id === s.selectedSlotId && sl.boneId === s.selectedBoneId) : null
       const bwBone = world.get(s.selectedBoneId)
-      const bw = bwBone && gizSlot ? multiply(bwBone, transformToMatrix(gizSlot.offset)) : bwBone
+      // gizmo FRAME uses the offset's rotation but UNIT scale, so a flipped part (negative
+      // scaleX/scaleY) doesn't mirror the handles. The scale apply still edits the real scale.
+      const bw = bwBone && gizSlot ? multiply(bwBone, transformToMatrix({ ...gizSlot.offset, scaleX: 1, scaleY: 1 })) : bwBone
       if (bw) {
         const ox = bw[4] * view.zoom + view.panX
         const oy = bw[5] * view.zoom + view.panY
@@ -1444,7 +1446,8 @@ export function Viewport() {
     if (slotId) {
       const slot = s.doc.slots.find((sl) => sl.id === slotId)!
       return {
-        gm: multiply(bw, transformToMatrix(slot.offset)),
+        // unit-scale frame (rotation + position only) so handles don't mirror on a flipped part
+        gm: multiply(bw, transformToMatrix({ ...slot.offset, scaleX: 1, scaleY: 1 })),
         parentW: bw,
         cur: () => getState().doc.slots.find((sl) => sl.id === slotId)!.offset,
         apply: (patch: Partial<Transform>) => getState().updateSlotOffset(slotId, patch),
