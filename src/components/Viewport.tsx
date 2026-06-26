@@ -1035,6 +1035,21 @@ export function Viewport() {
             ? skinVertices(slot.mesh.weights!, world)
             : resolveDeform(anim, slot.id, s.playhead, slot.mesh.vertices)
           const pts = verts.map((v) => applyToPoint(m, v.x, v.y))
+          const painting = skinned && s.paintBoneId
+          const wtOf = (i: number) => (slot.mesh!.weights![i] ?? []).find((x) => x.boneId === s.paintBoneId)?.weight ?? 0
+          const heatRGB = (w: number) => `${Math.round(40 + w * 215)},80,${Math.round(230 - w * 200)}`
+          // filled weight heatmap across the faces — shows the paint bone's influence at a glance
+          if (painting) {
+            for (let t = 0; t < slot.mesh.triangles.length; t += 3) {
+              const a = slot.mesh.triangles[t], b = slot.mesh.triangles[t + 1], c = slot.mesh.triangles[t + 2]
+              const avg = (wtOf(a) + wtOf(b) + wtOf(c)) / 3
+              if (avg < 0.01) continue
+              ctx.fillStyle = `rgba(${heatRGB(avg)},${(0.12 + avg * 0.4).toFixed(3)})`
+              ctx.beginPath()
+              ctx.moveTo(pts[a][0], pts[a][1]); ctx.lineTo(pts[b][0], pts[b][1]); ctx.lineTo(pts[c][0], pts[c][1]); ctx.closePath()
+              ctx.fill()
+            }
+          }
           // edges
           ctx.strokeStyle = 'rgba(90,169,230,0.7)'
           ctx.lineWidth = 1
@@ -1052,18 +1067,13 @@ export function Viewport() {
           }
           ctx.stroke()
           // vertices — heatmap of weight to the paint bone when painting; selected = cyan
-          const painting = skinned && s.paintBoneId
           const sel = s.meshSel && s.meshSel.slotId === slot.id ? new Set(s.meshSel.indices) : null
           pts.forEach(([px, py], i) => {
             const isSel = sel?.has(i)
             ctx.beginPath()
             ctx.arc(px, py, isSel ? 5.5 : painting ? 5 : 4, 0, Math.PI * 2)
             if (painting) {
-              const infl = slot.mesh!.weights![i] ?? []
-              const w = infl.find((x) => x.boneId === s.paintBoneId)?.weight ?? 0
-              const r = Math.round(40 + w * 215)
-              const b = Math.round(230 - w * 200)
-              ctx.fillStyle = `rgb(${r},80,${b})`
+              ctx.fillStyle = `rgb(${heatRGB(wtOf(i))})`
             } else {
               ctx.fillStyle = isSel ? '#3ad6ff' : '#ffcc33'
             }

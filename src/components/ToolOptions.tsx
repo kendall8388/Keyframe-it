@@ -115,9 +115,16 @@ function MeshOpts() {
   const detail = useStore((s) => s.traceDetail)
   const uniform = useStore((s) => s.traceUniform)
   const meshSel = useStore((s) => s.meshSel)
+  const paintMode = useStore((s) => s.paintMode)
+  const paintBoneId = useStore((s) => s.paintBoneId)
+  const paintErase = useStore((s) => s.paintErase)
+  const paintRadius = useStore((s) => s.paintRadius)
   const st = useStore.getState
   const slot = doc.slots.find((s) => s.id === slotId)
   const jiggleSel = slot && meshSel?.slotId === slot.id ? meshSel.indices : null
+  const jiggleBtn = jiggleSel && jiggleSel.length >= 3 ? (
+    <button className="mini accent" title="Create a spring bone at the selected vertices and weight them to it — that region then jiggles from the body's motion." onClick={() => st().jiggleMeshSelection(slot!.id, jiggleSel)}>🌀 Jiggle these ({jiggleSel.length})</button>
+  ) : null
 
   const sliders = (
     <>
@@ -160,19 +167,41 @@ function MeshOpts() {
           {sliders}
           <span className="to-hint">Mesh = deform cage. Grid/Fit cover the part (no crop) — Cutout keeps only the traced shape.</span>
         </>
-      ) : (
+      ) : !slot.mesh.weights ? (
         <>
           <button className="mini" onClick={() => st().autoTraceMeshes([slot.id], { detail, uniform })}>✨ Auto-mesh</button>
-          <button className="mini" onClick={() => st().startMeshGuides(slot.id)}>✏️ Guides</button>
           <button className="mini" onClick={() => { st().removeMesh(slot.id); st().addMesh(slot.id) }} title="Reset to a grid mesh">reset grid</button>
           <button className="mini" onClick={() => st().startMeshTrace(slot.id)}>✎ retrace</button>
+          <button className="mini accent" onClick={() => st().bindMeshWeights(slot.id)} title="Auto-weight the mesh to nearby bones, then weight-paint how each part follows the skeleton">🦴 Bind to bones</button>
           <button className="mini danger" onClick={() => st().removeMesh(slot.id)}>remove</button>
           {sliders}
-          {jiggleSel && jiggleSel.length >= 3 ? (
-            <button className="mini accent" title="Create a spring bone at the selected vertices and weight them to it — that region then jiggles from the body's motion (secondary motion)." onClick={() => st().jiggleMeshSelection(slot.id, jiggleSel)}>🌀 Jiggle these ({jiggleSel.length})</button>
-          ) : (
-            <span className="to-hint">box-select vertices → 🌀 Jiggle · drag to deform · weights in the Inspector</span>
+          {jiggleBtn ?? <span className="to-hint">drag vertices to deform · Bind to weight-paint · box-select → 🌀 Jiggle</span>}
+        </>
+      ) : (
+        <>
+          <span className="to-label">🦴 Weights</span>
+          <div className="seg">
+            <button className={paintMode === 'paint' ? 'on' : ''} onClick={() => st().setPaintMode('paint')}>🖌 Paint</button>
+            <button className={paintMode === 'smooth' ? 'on' : ''} onClick={() => st().setPaintMode('smooth')} title="Blur weights toward neighbours to soften seams">💧 Smooth</button>
+          </div>
+          {paintMode === 'paint' && (
+            <select value={paintBoneId ?? ''} onChange={(e) => st().setPaintBone(e.target.value || null)} title="Pick a bone, then drag over the mesh to paint how strongly it follows that bone">
+              <option value="">bone… (pick)</option>
+              {doc.bones.filter((b) => b.id !== 'root').map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
           )}
+          {paintMode === 'paint' && paintBoneId && (
+            <label className="to-check" title="Subtract weight instead of adding (or hold Shift while painting)"><input type="checkbox" checked={paintErase} onChange={(e) => st().setPaintErase(e.target.checked)} /> erase</label>
+          )}
+          <label className="to-field"><span>brush</span><input type="range" min={8} max={140} step={2} value={paintRadius} onChange={(e) => st().setPaintRadius(+e.target.value)} /></label>
+          <span className="to-hint">
+            {paintMode === 'smooth' ? 'drag over the mesh to blur weights'
+              : paintBoneId ? `drag over the mesh to paint ${doc.bones.find((b) => b.id === paintBoneId)?.name ?? ''}’s influence (red = full)`
+                : 'pick a bone, then drag over the mesh'}
+          </span>
+          {jiggleBtn}
+          <button className="mini" onClick={() => st().clearMeshWeights(slot.id)} title="Remove skin weights (back to free-form vertex deform)">unbind</button>
+          <button className="mini danger" onClick={() => st().removeMesh(slot.id)}>remove</button>
         </>
       )}
     </>
