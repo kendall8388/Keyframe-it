@@ -3458,7 +3458,7 @@ function buildMonkeyRig(doc: SkeletonDoc) {
     const id = 'tail' + (i + 1)
     tailIds.push(id)
     W[id] = tailPts[i]
-    spec.push({ id, name: id, parent: i === 0 ? 'torso' : 'tail' + i, spring: { stiffness: Math.max(5, 10 - i), damping: Math.max(2.6, 4.2 - i * 0.3), gravity: 0, wind: 0.7 + i * 0.05 } })
+    spec.push({ id, name: id, parent: i === 0 ? 'torso' : 'tail' + i })
   }
 
   // create bones — point bones (rotation 0, length 0); the auto-weighter uses nearest-bone distance
@@ -3482,28 +3482,16 @@ function buildMonkeyRig(doc: SkeletonDoc) {
   assign(byName('Right_shoulder'), 'armRU'); assign(byName('right_wrist'), 'armRF'); assign(byName('right_hand'), 'armRH'); assign(byName('staff'), 'armRH')
   assign(byName('right_shoulder'), 'armLU'); assign(byName('left_wrist'), 'armLF'); assign(byName('left_hand'), 'armLH')
 
-  // legs: one solid piece → mesh it and weight to hips + the two leg bones so it can bend/pose
-  const legsSlot = byName('legs')
-  assign(legsSlot, 'hips')
-  const legsImg = legsSlot && doc.images.find((im) => im.id === legsSlot.imageId)
-  if (legsSlot && legsImg) {
-    legsSlot.mesh = makeGridMesh(legsImg, 4, 5)
-    legsSlot.mesh.weights = computeAutoWeights(doc, legsSlot, 2, ['hips', 'legL', 'legR'])
-  }
+  // legs: bound to the hips bone (rigid for now — poseable as a unit)
+  assign(byName('legs'), 'hips')
 
-  // tail pieces: mesh each and weight to the whole 6-bone chain so the tail bends in a smooth wave
+  // tail pieces: each rigidly bound to its nearest chain bone (the chain is keyframe-swayed)
   for (const s of [near('Tail_part2', 256, 285), near('Tail_part2', 309, 232), byName('Tail_end')]) {
     if (!s) continue
     let bi = 0, bd = Infinity
     tailPts.forEach((p, i) => { const d = Math.hypot(p.x - s.offset.x, p.y - s.offset.y); if (d < bd) { bd = d; bi = i } })
-    assign(s, tailIds[bi]) // bind to the nearest chain bone; weights spread it across the rest
-    const img = doc.images.find((im) => im.id === s.imageId)
-    if (img) {
-      s.mesh = makeGridMesh(img, 4, 4)
-      s.mesh.weights = computeAutoWeights(doc, s, 3, tailIds)
-    }
+    assign(s, tailIds[bi])
   }
-  doc.wind = { strength: 7, speed: 0.5 } // drives the tail springs into a gentle travelling wave
 }
 
 /** Give the Monkey example a lively idle (breathing torso, head bob, gentle arm sway — the tail
@@ -3519,6 +3507,14 @@ function addMonkeyAnimations(doc: SkeletonDoc) {
   if (has('head')) tracks.head = { boneId: 'head', keys: [K(0, T()), K(dur * 0.5, T({ y: -3, rotation: 1.4 })), K(dur, T())] }
   if (has('armRU')) tracks.armRU = { boneId: 'armRU', keys: [K(0, T()), K(dur * 0.5, T({ rotation: 2.5 })), K(dur, T())] }
   if (has('armLU')) tracks.armLU = { boneId: 'armLU', keys: [K(0, T()), K(dur * 0.5, T({ rotation: -2.5 })), K(dur, T())] }
+  // tail: a keyframed travelling wave (5 samples of a sine, phase-shifted down the chain so it
+  // loops seamlessly). Deterministic — no springs/physics.
+  const tailBones = doc.bones.filter((b) => /^tail\d+$/.test(b.id)).sort((a, b) => a.id.localeCompare(b.id))
+  tailBones.forEach((b, i) => {
+    const amp = 3 + i * 1.6, phase = i * 0.6
+    const rot = (u: number) => amp * Math.sin(u * Math.PI * 2 - phase)
+    tracks[b.id] = { boneId: b.id, keys: [0, 0.25, 0.5, 0.75, 1].map((u) => K(u * dur, T({ rotation: rot(u) }))) }
+  })
   if (!Object.keys(tracks).length) tracks.root = { boneId: 'root', keys: [K(0, T()), K(dur * 0.5, T({ y: -6, scaleX: 0.992, scaleY: 1.016 })), K(dur, T())] }
   let idle = doc.animations?.find((a) => /idle/i.test(a.name))
   if (idle) idle.tracks = { ...idle.tracks, ...tracks }
