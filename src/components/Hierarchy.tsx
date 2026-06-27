@@ -4,6 +4,7 @@ import type { Bone } from '../types'
 
 export function Hierarchy() {
   const setBoneParent = useStore((s) => s.setBoneParent)
+  const setSlotBone = useStore((s) => s.setSlotBone)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const doc = useStore((s) => s.doc)
   const bones = useStore((s) => s.doc.bones)
@@ -144,7 +145,7 @@ export function Hierarchy() {
             e.dataTransfer.effectAllowed = 'move'
           }}
           onDragOver={(e) => {
-            if (e.dataTransfer.types.includes('bone')) {
+            if (e.dataTransfer.types.includes('bone') || e.dataTransfer.types.includes('slot')) {
               e.preventDefault()
               if (dropTarget !== bone.id) setDropTarget(bone.id)
             }
@@ -153,10 +154,12 @@ export function Hierarchy() {
           onDrop={(e) => {
             e.preventDefault()
             setDropTarget(null)
-            const dragged = e.dataTransfer.getData('bone')
-            if (dragged && dragged !== bone.id) setBoneParent(dragged, bone.id)
+            const draggedBone = e.dataTransfer.getData('bone')
+            if (draggedBone && draggedBone !== bone.id) setBoneParent(draggedBone, bone.id)
+            const draggedSlot = e.dataTransfer.getData('slot')
+            if (draggedSlot) setSlotBone(draggedSlot, bone.id)
           }}
-          title="Drag onto another bone to re-parent it · Ctrl/⌘-click to multi-select"
+          title="Drop a bone here to re-parent it, or a part to attach it · Ctrl/⌘-click to multi-select"
         >
           <span className="ic">{bone.id === 'root' ? '✦' : '🦴'}</span>
           {editableLabel('bone', bone.id, bone.name)}
@@ -201,7 +204,12 @@ export function Hierarchy() {
               (slot.locked ? ' locked' : '')
             }
             style={{ paddingLeft: 8 + (depth + 1) * 14 }}
-            title="Ctrl/⌘-click to add to a multi-mesh selection"
+            title="Drag onto a bone to attach this part to it · Ctrl/⌘-click to add to a multi-mesh selection"
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.setData('slot', slot.id)
+              e.dataTransfer.effectAllowed = 'move'
+            }}
             onClick={(e) => {
               if (e.ctrlKey || e.metaKey) {
                 toggleSlotSelection(slot.id)

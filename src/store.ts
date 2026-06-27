@@ -319,6 +319,8 @@ interface EditorState {
   /** Remove an image asset from the library; detaches it from any slot/skin using it. */
   deleteImage: (id: string) => void
   addSlot: (boneId: string, imageId: string | null, name?: string) => string
+  /** Re-attach a part to a different bone, keeping its on-screen position. */
+  setSlotBone: (slotId: string, newBoneId: string) => void
   updateSlotOffset: (id: string, patch: Partial<Transform>) => void
   setSlotImage: (id: string, imageId: string | null) => void
   /** Key a slot's image (attachment swap) at the playhead in the active animation.
@@ -1051,6 +1053,20 @@ export const useStore = create<EditorState>((set, get) => ({
           ),
         },
       }
+    }),
+
+  // attach a part to a different bone, keeping its on-screen position (re-expresses the slot's
+  // current world transform in the new bone's local frame). Used by Hierarchy slot drag-drop.
+  setSlotBone: (slotId, newBoneId) =>
+    set((s) => {
+      const slot = s.doc.slots.find((sl) => sl.id === slotId)
+      if (!slot || slot.boneId === newBoneId || !s.doc.bones.some((b) => b.id === newBoneId)) return s
+      const world = computeWorldMatrices(s.doc.bones, resolveLocals(s.doc.bones, null, 0))
+      const oldBw = world.get(slot.boneId)
+      const newBw = world.get(newBoneId)
+      if (!oldBw || !newBw) return s
+      const offset = decompose(multiply(invert(newBw), multiply(oldBw, transformToMatrix(slot.offset))))
+      return { doc: { ...s.doc, slots: s.doc.slots.map((sl) => (sl.id === slotId ? { ...sl, boneId: newBoneId, offset } : sl)) } }
     }),
 
   addImage: (asset) =>
