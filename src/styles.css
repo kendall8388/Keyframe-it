@@ -1597,6 +1597,20 @@ button.ai-btn:hover:not(:disabled) {
   background: var(--accent);
   color: #0b1118;
 }
+/* right-click context menu in the Hierarchy (fixed at the cursor) */
+.hier-ctx {
+  position: fixed;
+  z-index: 1000;
+  min-width: 200px;
+  padding: 4px;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
 .menu-pop {
   position: absolute;
   top: calc(100% + 4px);

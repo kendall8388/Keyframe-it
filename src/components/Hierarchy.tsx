@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useStore, resolveImageId } from '../store'
 import type { Bone } from '../types'
 
@@ -6,6 +6,16 @@ export function Hierarchy() {
   const setBoneParent = useStore((s) => s.setBoneParent)
   const setSlotsBone = useStore((s) => s.setSlotsBone)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; boneId: string } | null>(null)
+  const ctxRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!ctxMenu) return
+    const onDown = (e: PointerEvent) => { if (ctxRef.current && !ctxRef.current.contains(e.target as Node)) setCtxMenu(null) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setCtxMenu(null) }
+    document.addEventListener('pointerdown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey) }
+  }, [ctxMenu])
   const doc = useStore((s) => s.doc)
   const bones = useStore((s) => s.doc.bones)
   const slots = useStore((s) => s.doc.slots)
@@ -139,6 +149,7 @@ export function Hierarchy() {
           }
           style={{ paddingLeft: 8 + depth * 14 }}
           onClick={(e) => (e.ctrlKey || e.metaKey ? toggleBoneSelection(bone.id) : selectBone(bone.id))}
+          onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY, boneId: bone.id }) }}
           draggable={bone.id !== 'root'}
           onDragStart={(e) => {
             e.dataTransfer.setData('bone', bone.id)
@@ -343,6 +354,23 @@ export function Hierarchy() {
       )}
 
       <div className="panel-body tree">{roots.map((r) => renderBone(r, 0))}</div>
+
+      {ctxMenu && (() => {
+        const parts = selectedSlotIds.length ? selectedSlotIds : selectedSlotId ? [selectedSlotId] : []
+        const boneName = bones.find((b) => b.id === ctxMenu.boneId)?.name ?? 'bone'
+        return (
+          <div ref={ctxRef} className="hier-ctx" style={{ left: ctxMenu.x, top: ctxMenu.y }}>
+            <button
+              className="menu-item"
+              disabled={!parts.length}
+              title={parts.length ? `Re-attach the selected part(s) to “${boneName}”, keeping their position` : 'Select one or more parts first (click / Ctrl-click in the list)'}
+              onClick={() => { if (parts.length) setSlotsBone(parts, ctxMenu.boneId); setCtxMenu(null) }}
+            >
+              🖼 Attach {parts.length || 'no'} selected part{parts.length === 1 ? '' : 's'} → “{boneName}”
+            </button>
+          </div>
+        )
+      })()}
     </div>
   )
 }
