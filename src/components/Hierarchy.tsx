@@ -5,8 +5,9 @@ import type { Bone } from '../types'
 export function Hierarchy() {
   const setBoneParent = useStore((s) => s.setBoneParent)
   const setSlotsBone = useStore((s) => s.setSlotsBone)
+  const addBoneForSlot = useStore((s) => s.addBoneForSlot)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
-  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; boneId: string } | null>(null)
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; kind: 'bone' | 'part'; id: string } | null>(null)
   const ctxRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!ctxMenu) return
@@ -149,7 +150,7 @@ export function Hierarchy() {
           }
           style={{ paddingLeft: 8 + depth * 14 }}
           onClick={(e) => (e.ctrlKey || e.metaKey ? toggleBoneSelection(bone.id) : selectBone(bone.id))}
-          onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY, boneId: bone.id }) }}
+          onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY, kind: 'bone', id: bone.id }) }}
           draggable={bone.id !== 'root'}
           onDragStart={(e) => {
             e.dataTransfer.setData('bone', bone.id)
@@ -225,6 +226,7 @@ export function Hierarchy() {
               e.dataTransfer.setData('slot', slot.id)
               e.dataTransfer.effectAllowed = 'move'
             }}
+            onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY, kind: 'part', id: slot.id }) }}
             onClick={(e) => {
               if (e.ctrlKey || e.metaKey) {
                 toggleSlotSelection(slot.id)
@@ -356,18 +358,33 @@ export function Hierarchy() {
       <div className="panel-body tree">{roots.map((r) => renderBone(r, 0))}</div>
 
       {ctxMenu && (() => {
-        const parts = selectedSlotIds.length ? selectedSlotIds : selectedSlotId ? [selectedSlotId] : []
-        const boneName = bones.find((b) => b.id === ctxMenu.boneId)?.name ?? 'bone'
+        // the parts this menu acts on: the multi-selection if the clicked item is in it, else just it
+        const inSel = ctxMenu.kind === 'part' && selectedSlotIds.includes(ctxMenu.id)
+        const parts = ctxMenu.kind === 'part'
+          ? (inSel && selectedSlotIds.length > 1 ? selectedSlotIds : [ctxMenu.id])
+          : (selectedSlotIds.length ? selectedSlotIds : selectedSlotId ? [selectedSlotId] : [])
+        const n = parts.length
+        const s = n === 1 ? '' : 's'
         return (
           <div ref={ctxRef} className="hier-ctx" style={{ left: ctxMenu.x, top: ctxMenu.y }}>
-            <button
-              className="menu-item"
-              disabled={!parts.length}
-              title={parts.length ? `Re-attach the selected part(s) to “${boneName}”, keeping their position` : 'Select one or more parts first (click / Ctrl-click in the list)'}
-              onClick={() => { if (parts.length) setSlotsBone(parts, ctxMenu.boneId); setCtxMenu(null) }}
-            >
-              🖼 Attach {parts.length || 'no'} selected part{parts.length === 1 ? '' : 's'} → “{boneName}”
-            </button>
+            {ctxMenu.kind === 'bone' ? (
+              <button
+                className="menu-item"
+                disabled={!n}
+                title={n ? `Re-attach the selected part${s} to “${bones.find((b) => b.id === ctxMenu.id)?.name}”, keeping position` : 'Select one or more parts first (click / Ctrl-click in the list)'}
+                onClick={() => { if (n) setSlotsBone(parts, ctxMenu.id); setCtxMenu(null) }}
+              >
+                🖼 Attach {n || 'no'} selected part{s} → “{bones.find((b) => b.id === ctxMenu.id)?.name}”
+              </button>
+            ) : (
+              <button
+                className="menu-item"
+                title={`Create a bone at ${n === 1 ? 'this part' : 'each part'} and attach ${n === 1 ? 'it' : 'them'}`}
+                onClick={() => { for (const id of parts) addBoneForSlot(id); setCtxMenu(null) }}
+              >
+                ✚ New bone here & attach {n > 1 ? `(${n} parts)` : ''}
+              </button>
+            )}
           </div>
         )
       })()}

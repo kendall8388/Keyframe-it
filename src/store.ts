@@ -323,6 +323,8 @@ interface EditorState {
   setSlotBone: (slotId: string, newBoneId: string) => void
   /** Re-attach several parts to a bone at once (batch drag), each keeping its position. */
   setSlotsBone: (slotIds: string[], newBoneId: string) => void
+  /** One-click rig: create a bone at the part's centre (child of its current bone) and attach it. */
+  addBoneForSlot: (slotId: string) => string
   updateSlotOffset: (id: string, patch: Partial<Transform>) => void
   setSlotImage: (id: string, imageId: string | null) => void
   /** Key a slot's image (attachment swap) at the playhead in the active animation.
@@ -1080,6 +1082,17 @@ export const useStore = create<EditorState>((set, get) => ({
       })
       return changed ? { doc: { ...s.doc, slots } } : s
     }),
+
+  // one-click rigging: create a bone at a part's centre (child of the part's current bone),
+  // name it after the part, and attach the part to it. Returns the new bone id.
+  addBoneForSlot: (slotId) => {
+    const slot = get().doc.slots.find((sl) => sl.id === slotId)
+    if (!slot) return ''
+    const newBoneId = get().addBone(slot.boneId, { x: slot.offset.x, y: slot.offset.y }, 0)
+    get().renameBone(newBoneId, slot.name)
+    get().setSlotBone(slotId, newBoneId) // re-attach, keeping the part's on-screen position
+    return newBoneId
+  },
 
   addImage: (asset) =>
     set((s) => ({ doc: { ...s.doc, images: [...s.doc.images, asset] } })),
