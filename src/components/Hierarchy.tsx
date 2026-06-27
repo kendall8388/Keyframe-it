@@ -4,7 +4,7 @@ import type { Bone } from '../types'
 
 export function Hierarchy() {
   const setBoneParent = useStore((s) => s.setBoneParent)
-  const setSlotBone = useStore((s) => s.setSlotBone)
+  const setSlotsBone = useStore((s) => s.setSlotsBone)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const doc = useStore((s) => s.doc)
   const bones = useStore((s) => s.doc.bones)
@@ -157,7 +157,11 @@ export function Hierarchy() {
             const draggedBone = e.dataTransfer.getData('bone')
             if (draggedBone && draggedBone !== bone.id) setBoneParent(draggedBone, bone.id)
             const draggedSlot = e.dataTransfer.getData('slot')
-            if (draggedSlot) setSlotBone(draggedSlot, bone.id)
+            // if the dragged part is part of a multi-selection, attach them all; else just it
+            if (draggedSlot) {
+              const batch = selectedSlotIds.includes(draggedSlot) && selectedSlotIds.length > 1
+              setSlotsBone(batch ? selectedSlotIds : [draggedSlot], bone.id)
+            }
           }}
           title="Drop a bone here to re-parent it, or a part to attach it · Ctrl/⌘-click to multi-select"
         >

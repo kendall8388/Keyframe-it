@@ -321,6 +321,8 @@ interface EditorState {
   addSlot: (boneId: string, imageId: string | null, name?: string) => string
   /** Re-attach a part to a different bone, keeping its on-screen position. */
   setSlotBone: (slotId: string, newBoneId: string) => void
+  /** Re-attach several parts to a bone at once (batch drag), each keeping its position. */
+  setSlotsBone: (slotIds: string[], newBoneId: string) => void
   updateSlotOffset: (id: string, patch: Partial<Transform>) => void
   setSlotImage: (id: string, imageId: string | null) => void
   /** Key a slot's image (attachment swap) at the playhead in the active animation.
@@ -1055,18 +1057,28 @@ export const useStore = create<EditorState>((set, get) => ({
       }
     }),
 
-  // attach a part to a different bone, keeping its on-screen position (re-expresses the slot's
-  // current world transform in the new bone's local frame). Used by Hierarchy slot drag-drop.
-  setSlotBone: (slotId, newBoneId) =>
+  // attach one or more parts to a different bone, keeping each part's on-screen position
+  // (re-expresses its current world transform in the new bone's local frame). Used by the
+  // Hierarchy slot drag-drop (single drag, or batch when several parts are multi-selected).
+  setSlotBone: (slotId, newBoneId) => get().setSlotsBone([slotId], newBoneId),
+  setSlotsBone: (slotIds, newBoneId) =>
     set((s) => {
-      const slot = s.doc.slots.find((sl) => sl.id === slotId)
-      if (!slot || slot.boneId === newBoneId || !s.doc.bones.some((b) => b.id === newBoneId)) return s
+      if (!s.doc.bones.some((b) => b.id === newBoneId)) return s
+      const ids = new Set(slotIds)
       const world = computeWorldMatrices(s.doc.bones, resolveLocals(s.doc.bones, null, 0))
-      const oldBw = world.get(slot.boneId)
       const newBw = world.get(newBoneId)
-      if (!oldBw || !newBw) return s
-      const offset = decompose(multiply(invert(newBw), multiply(oldBw, transformToMatrix(slot.offset))))
-      return { doc: { ...s.doc, slots: s.doc.slots.map((sl) => (sl.id === slotId ? { ...sl, boneId: newBoneId, offset } : sl)) } }
+      if (!newBw) return s
+      const newBwInv = invert(newBw)
+      let changed = false
+      const slots = s.doc.slots.map((sl) => {
+        if (!ids.has(sl.id) || sl.boneId === newBoneId) return sl
+        const oldBw = world.get(sl.boneId)
+        if (!oldBw) return sl
+        changed = true
+        const offset = decompose(multiply(newBwInv, multiply(oldBw, transformToMatrix(sl.offset))))
+        return { ...sl, boneId: newBoneId, offset }
+      })
+      return changed ? { doc: { ...s.doc, slots } } : s
     }),
 
   addImage: (asset) =>
