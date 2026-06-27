@@ -3475,17 +3475,24 @@ function addMonkeyAnimations(doc: SkeletonDoc) {
   let idle = doc.animations?.find((a) => /idle/i.test(a.name))
   if (idle) idle.tracks = { ...idle.tracks, ...tracks }
   else { idle = { id: 'idle', name: 'idle', duration: dur, tracks }; doc.animations = [...(doc.animations ?? []), idle] }
-  // blink: swap the OPEN eyes off and the CLOSED eyes on for ~120ms near the end of the loop.
-  const open = doc.slots.filter((s) => /eye/i.test(s.name) && !/closed|brow|filler|inside/i.test(s.name) && s.imageId)
-  const closed = doc.slots.filter((s) => /eye/i.test(s.name) && /closed/i.test(s.name) && s.imageId)
-  if (open.length && closed.length) {
+  // blink: REPLACE each open eye's image with the matching closed-eye art (and hide the big
+  // eye-socket "filler") for ~120ms, so the eyes read as closed instead of vanishing — toggling
+  // separate hidden slots fails because `hidden` hard-skips rendering even in animate mode.
+  const sideOf = (n: string) => (/right/i.test(n) ? 'R' : /left/i.test(n) ? 'L' : '?')
+  const openEyes = doc.slots.filter((s) => /eye/i.test(s.name) && !/closed|brow|filler|inside/i.test(s.name) && s.imageId)
+  const closedSlots = doc.slots.filter((s) => /eye/i.test(s.name) && /closed/i.test(s.name))
+  const filler = doc.slots.find((s) => /eye/i.test(s.name) && /filler|inside/i.test(s.name))
+  if (openEyes.length) {
     const b0 = Math.max(0.2, idle.duration - 0.8), b1 = b0 + 0.12
     const att: Record<string, AttachmentTrack> = { ...(idle.attachmentTracks ?? {}) }
-    for (const s of open) att[s.id] = { slotId: s.id, keys: [{ time: 0, imageId: s.imageId }, { time: b0, imageId: null }, { time: b1, imageId: s.imageId }] }
-    for (const s of closed) att[s.id] = { slotId: s.id, keys: [{ time: 0, imageId: null }, { time: b0, imageId: s.imageId }, { time: b1, imageId: null }] }
+    for (const o of openEyes) {
+      const closedImg = closedSlots.find((c) => sideOf(c.name) === sideOf(o.name))?.imageId ?? null
+      att[o.id] = { slotId: o.id, keys: [{ time: 0, imageId: o.imageId }, { time: b0, imageId: closedImg }, { time: b1, imageId: o.imageId }] }
+    }
+    if (filler?.imageId) att[filler.id] = { slotId: filler.id, keys: [{ time: 0, imageId: filler.imageId }, { time: b0, imageId: null }, { time: b1, imageId: filler.imageId }] }
     idle.attachmentTracks = att
-    for (const s of open) s.hidden = false
-    for (const s of closed) s.hidden = true
+    for (const o of openEyes) o.hidden = false
+    for (const c of closedSlots) c.hidden = true // image source only — never drawn directly
   }
 }
 
