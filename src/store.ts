@@ -3158,6 +3158,7 @@ export const useStore = create<EditorState>((set, get) => ({
     // the bundled Monkey character (public/monkey.json). Adds an idle bob + blink if it has none.
     void loadMonkeyDoc().then((doc) => {
       if (!doc) { set({ welcomeOpen: false }); return } // not bundled yet — leave current project
+      buildMonkeyRig(doc) // promote parts-on-root → a real articulated skeleton
       addMonkeyAnimations(doc)
       set({
         doc,
@@ -3391,37 +3392,98 @@ function writeDeformKeyMany(
   )
 }
 
-/** Give the Monkey example a gentle breathing idle + an eye blink, if it doesn't already
- *  ship with an idle. Name-based so it works whatever the imported slot ids are. Mutates in place. */
+/** Promote the parts-on-root Monkey into a real articulated skeleton: a spine/head chain, two
+ *  3-bone arms (the staff rides the right hand), a sprung 3-bone tail for autosway, and a legs
+ *  bone. Bone pivots are read from the actual part centres, so it survives small re-exports.
+ *  Mutates in place; no-ops if the doc already has a skeleton. */
+function buildMonkeyRig(doc: SkeletonDoc) {
+  if (doc.bones.length > 1) return // already rigged (e.g. re-exported with bones)
+  const byName = (name: string) => doc.slots.find((s) => s.name === name)
+  // for duplicate names (the two Tail_part2), pick the slot nearest a position
+  const near = (name: string, x: number, y: number) => {
+    const c = doc.slots.filter((s) => s.name === name)
+    return c.length <= 1 ? c[0] : c.sort((a, b) => Math.hypot(a.offset.x - x, a.offset.y - y) - Math.hypot(b.offset.x - x, b.offset.y - y))[0]
+  }
+  const at = (s: Slot | undefined, fb: { x: number; y: number }) => (s ? { x: s.offset.x, y: s.offset.y } : fb)
+  // bone pivots in world (root) space, taken from the relevant part's centre
+  const W: Record<string, { x: number; y: number }> = {
+    root: { x: 0, y: 0 },
+    torso: at(byName('Torso'), { x: 42, y: -16 }),
+    head: at(byName('head'), { x: 47, y: -216 }),
+    armRU: at(byName('Right_shoulder'), { x: -124, y: -3 }),
+    armRF: at(byName('right_wrist'), { x: -198, y: 93 }),
+    armRH: at(byName('right_hand'), { x: -321, y: 84 }),
+    armLU: at(byName('right_shoulder'), { x: 191, y: -15 }), // mislabeled in the PSD: this is screen-right = character's LEFT
+    armLF: at(byName('left_wrist'), { x: 219, y: 95 }),
+    armLH: at(byName('left_hand'), { x: 155, y: 198 }),
+    tail1: at(near('Tail_part2', 256, 285), { x: 256, y: 285 }),
+    tail2: at(near('Tail_part2', 309, 232), { x: 309, y: 232 }),
+    tailEnd: at(byName('Tail_end'), { x: 384, y: 92 }),
+    legs: at(byName('legs'), { x: 38, y: 333 }),
+  }
+  const spec: { id: string; name: string; parent: string; spring?: Bone['spring'] }[] = [
+    { id: 'torso', name: 'torso', parent: 'root' },
+    { id: 'head', name: 'head', parent: 'torso' },
+    { id: 'armRU', name: 'arm_R_upper', parent: 'torso' },
+    { id: 'armRF', name: 'arm_R_fore', parent: 'armRU' },
+    { id: 'armRH', name: 'arm_R_hand', parent: 'armRF' },
+    { id: 'armLU', name: 'arm_L_upper', parent: 'torso' },
+    { id: 'armLF', name: 'arm_L_fore', parent: 'armLU' },
+    { id: 'armLH', name: 'arm_L_hand', parent: 'armLF' },
+    { id: 'tail1', name: 'tail1', parent: 'torso', spring: { stiffness: 8, damping: 3.4, gravity: 0, wind: 1 } },
+    { id: 'tail2', name: 'tail2', parent: 'tail1', spring: { stiffness: 6.5, damping: 2.8, gravity: 0, wind: 1 } },
+    { id: 'tailEnd', name: 'tail_end', parent: 'tail2', spring: { stiffness: 5.5, damping: 2.4, gravity: 0, wind: 1 } },
+    { id: 'legs', name: 'legs', parent: 'root' },
+  ]
+  for (const b of spec) {
+    const p = W[b.parent]
+    const bone: Bone = { id: b.id, name: b.name, parentId: b.parent, length: 0, setup: { ...IDENTITY_TRANSFORM, x: W[b.id].x - p.x, y: W[b.id].y - p.y } }
+    if (b.spring) bone.spring = b.spring
+    doc.bones.push(bone)
+  }
+  // attach each part to its bone, keeping its on-screen position (offset becomes part - bone)
+  const assign = (s: Slot | undefined, boneId: string) => {
+    if (!s) return
+    const w = W[boneId]
+    s.boneId = boneId
+    s.offset = { ...s.offset, x: s.offset.x - w.x, y: s.offset.y - w.y }
+  }
+  assign(byName('Torso'), 'torso')
+  assign(byName('scarf'), 'torso')
+  for (const n of ['head', 'Hair', 'Hair copy', 'right_eye', 'left_eye', 'right_eye_closed', 'left_eye_closed', 'right_brow', 'left_brow', 'Inside_Eye_filler', 'smile']) assign(byName(n), 'head')
+  assign(byName('Right_shoulder'), 'armRU'); assign(byName('right_wrist'), 'armRF'); assign(byName('right_hand'), 'armRH'); assign(byName('staff'), 'armRH')
+  assign(byName('right_shoulder'), 'armLU'); assign(byName('left_wrist'), 'armLF'); assign(byName('left_hand'), 'armLH')
+  assign(near('Tail_part2', 256, 285), 'tail1'); assign(near('Tail_part2', 309, 232), 'tail2'); assign(byName('Tail_end'), 'tailEnd')
+  assign(byName('legs'), 'legs')
+  doc.wind = { strength: 6, speed: 0.5 } // drives the tail springs
+}
+
+/** Give the Monkey example a lively idle (breathing torso, head bob, gentle arm sway — the tail
+ *  auto-sways via its springs) + an eye blink. Falls back to a root bob if it isn't rigged.
+ *  Name/bone-based so it works whatever the imported ids are. Mutates in place. */
 function addMonkeyAnimations(doc: SkeletonDoc) {
   const T = (p: Partial<Transform> = {}): Transform => ({ ...IDENTITY_TRANSFORM, ...p })
   const K = (time: number, value: Transform, easing: Easing = 'easeInOut'): Keyframe => ({ time, value, easing })
+  const has = (id: string) => doc.bones.some((b) => b.id === id)
+  const dur = 3.4
+  const tracks: Record<string, BoneTrack> = {}
+  if (has('torso')) tracks.torso = { boneId: 'torso', keys: [K(0, T()), K(dur * 0.5, T({ y: -5, scaleX: 0.994, scaleY: 1.015 })), K(dur, T())] }
+  if (has('head')) tracks.head = { boneId: 'head', keys: [K(0, T()), K(dur * 0.5, T({ y: -3, rotation: 1.4 })), K(dur, T())] }
+  if (has('armRU')) tracks.armRU = { boneId: 'armRU', keys: [K(0, T()), K(dur * 0.5, T({ rotation: 2.5 })), K(dur, T())] }
+  if (has('armLU')) tracks.armLU = { boneId: 'armLU', keys: [K(0, T()), K(dur * 0.5, T({ rotation: -2.5 })), K(dur, T())] }
+  if (!Object.keys(tracks).length) tracks.root = { boneId: 'root', keys: [K(0, T()), K(dur * 0.5, T({ y: -6, scaleX: 0.992, scaleY: 1.016 })), K(dur, T())] }
   let idle = doc.animations?.find((a) => /idle/i.test(a.name))
-  if (!idle) {
-    // breathe: lift + a slight squash↔stretch on the whole rig (root), looping seamlessly
-    const dur = 3.2
-    idle = {
-      id: 'idle', name: 'idle', duration: dur,
-      tracks: {
-        root: { boneId: 'root', keys: [
-          K(0, T({ y: 0, scaleX: 1, scaleY: 1 })),
-          K(dur * 0.5, T({ y: -6, scaleX: 0.992, scaleY: 1.016 })),
-          K(dur, T({ y: 0, scaleX: 1, scaleY: 1 })),
-        ] },
-      },
-    }
-    doc.animations = [...(doc.animations ?? []), idle]
-  }
+  if (idle) idle.tracks = { ...idle.tracks, ...tracks }
+  else { idle = { id: 'idle', name: 'idle', duration: dur, tracks }; doc.animations = [...(doc.animations ?? []), idle] }
   // blink: swap the OPEN eyes off and the CLOSED eyes on for ~120ms near the end of the loop.
   const open = doc.slots.filter((s) => /eye/i.test(s.name) && !/closed|brow|filler|inside/i.test(s.name) && s.imageId)
   const closed = doc.slots.filter((s) => /eye/i.test(s.name) && /closed/i.test(s.name) && s.imageId)
   if (open.length && closed.length) {
     const b0 = Math.max(0.2, idle.duration - 0.8), b1 = b0 + 0.12
-    const at: Record<string, AttachmentTrack> = { ...(idle.attachmentTracks ?? {}) }
-    for (const s of open) at[s.id] = { slotId: s.id, keys: [{ time: 0, imageId: s.imageId }, { time: b0, imageId: null }, { time: b1, imageId: s.imageId }] }
-    for (const s of closed) at[s.id] = { slotId: s.id, keys: [{ time: 0, imageId: null }, { time: b0, imageId: s.imageId }, { time: b1, imageId: null }] }
-    idle.attachmentTracks = at
-    // resting face = open eyes; the closed eyes only flash during the blink
+    const att: Record<string, AttachmentTrack> = { ...(idle.attachmentTracks ?? {}) }
+    for (const s of open) att[s.id] = { slotId: s.id, keys: [{ time: 0, imageId: s.imageId }, { time: b0, imageId: null }, { time: b1, imageId: s.imageId }] }
+    for (const s of closed) att[s.id] = { slotId: s.id, keys: [{ time: 0, imageId: null }, { time: b0, imageId: s.imageId }, { time: b1, imageId: null }] }
+    idle.attachmentTracks = att
     for (const s of open) s.hidden = false
     for (const s of closed) s.hidden = true
   }
