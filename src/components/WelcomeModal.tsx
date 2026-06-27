@@ -55,7 +55,7 @@ export function WelcomeModal() {
               <span>🐱</span><div><b>Character Example</b><i>Rigged character with clips to explore</i></div>
             </button>
             <button className="wel-card" onClick={() => pick(() => s.loadMonkeyExample())}>
-              <span>🐵</span><div><b>Monkey Character</b><i>Idle bob + blink — a PSD-imported rig</i></div>
+              <span>🐵</span><div><b>Monkey Character</b><i>Hand-rigged skeleton with a breathing idle + blink</i></div>
             </button>
             <button className="wel-card" onClick={() => pick(() => { if (!isEmpty) s.newDoc() })}>
               <span>◆</span><div><b>Empty Project</b><i>Start from scratch (just a root bone)</i></div>

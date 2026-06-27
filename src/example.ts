@@ -31,8 +31,8 @@ let monkeyText: string | null = null
 export async function loadMonkeyDoc(): Promise<SkeletonDoc | null> {
   try {
     if (monkeyText == null) {
-      const res = await fetch(`${import.meta.env.BASE_URL}monkey.json`)
-      if (!res.ok) throw new Error(`monkey.json ${res.status}`)
+      const res = await fetch(`${import.meta.env.BASE_URL}MonkeyBones.json`)
+      if (!res.ok) throw new Error(`MonkeyBones.json ${res.status}`)
       monkeyText = await res.text()
     }
     return JSON.parse(monkeyText) as SkeletonDoc

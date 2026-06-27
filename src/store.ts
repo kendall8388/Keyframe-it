@@ -3196,11 +3196,10 @@ export const useStore = create<EditorState>((set, get) => ({
   },
 
   loadMonkeyExample: () => {
-    // the bundled Monkey character (public/monkey.json). Adds an idle bob + blink if it has none.
+    // the bundled Monkey character — a complete hand-rigged doc (public/MonkeyBones.json) with
+    // its own skeleton + idle, so it loads as-is (no auto-rig step).
     void loadMonkeyDoc().then((doc) => {
       if (!doc) { set({ welcomeOpen: false }); return } // not bundled yet — leave current project
-      buildMonkeyRig(doc) // promote parts-on-root → a real articulated skeleton
-      addMonkeyAnimations(doc)
       set({
         doc,
         selectedBoneId: 'root',
