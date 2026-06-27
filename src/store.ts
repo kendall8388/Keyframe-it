@@ -3393,8 +3393,9 @@ function writeDeformKeyMany(
 }
 
 /** Promote the parts-on-root Monkey into a real articulated skeleton: a spine/head chain, two
- *  3-bone arms (the staff rides the right hand), a sprung 3-bone tail for autosway, and a legs
- *  bone. Bone pivots are read from the actual part centres, so it survives small re-exports.
+ *  3-bone arms (the staff rides the right hand), a 6-bone sprung tail whose pieces are MESHED +
+ *  weighted to the chain so it waves fluidly, and a meshed legs piece over hip + left/right leg
+ *  bones. Bone pivots are read from the actual part centres, so it survives small re-exports.
  *  Mutates in place; no-ops if the doc already has a skeleton. */
 function buildMonkeyRig(doc: SkeletonDoc) {
   if (doc.bones.length > 1) return // already rigged (e.g. re-exported with bones)
@@ -3405,6 +3406,7 @@ function buildMonkeyRig(doc: SkeletonDoc) {
     return c.length <= 1 ? c[0] : c.sort((a, b) => Math.hypot(a.offset.x - x, a.offset.y - y) - Math.hypot(b.offset.x - x, b.offset.y - y))[0]
   }
   const at = (s: Slot | undefined, fb: { x: number; y: number }) => (s ? { x: s.offset.x, y: s.offset.y } : fb)
+  const legsC = at(byName('legs'), { x: 38, y: 333 })
   // bone pivots in world (root) space, taken from the relevant part's centre
   const W: Record<string, { x: number; y: number }> = {
     root: { x: 0, y: 0 },
@@ -3416,10 +3418,9 @@ function buildMonkeyRig(doc: SkeletonDoc) {
     armLU: at(byName('right_shoulder'), { x: 191, y: -15 }), // mislabeled in the PSD: this is screen-right = character's LEFT
     armLF: at(byName('left_wrist'), { x: 219, y: 95 }),
     armLH: at(byName('left_hand'), { x: 155, y: 198 }),
-    tail1: at(near('Tail_part2', 256, 285), { x: 256, y: 285 }),
-    tail2: at(near('Tail_part2', 309, 232), { x: 309, y: 232 }),
-    tailEnd: at(byName('Tail_end'), { x: 384, y: 92 }),
-    legs: at(byName('legs'), { x: 38, y: 333 }),
+    hips: { x: legsC.x, y: legsC.y - 150 }, // waist, above the legs centre
+    legL: { x: legsC.x - 78, y: legsC.y + 70 }, // lower-left leg (screen-left)
+    legR: { x: legsC.x + 78, y: legsC.y + 70 }, // lower-right leg
   }
   const spec: { id: string; name: string; parent: string; spring?: Bone['spring'] }[] = [
     { id: 'torso', name: 'torso', parent: 'root' },
@@ -3430,17 +3431,44 @@ function buildMonkeyRig(doc: SkeletonDoc) {
     { id: 'armLU', name: 'arm_L_upper', parent: 'torso' },
     { id: 'armLF', name: 'arm_L_fore', parent: 'armLU' },
     { id: 'armLH', name: 'arm_L_hand', parent: 'armLF' },
-    { id: 'tail1', name: 'tail1', parent: 'torso', spring: { stiffness: 8, damping: 3.4, gravity: 0, wind: 1 } },
-    { id: 'tail2', name: 'tail2', parent: 'tail1', spring: { stiffness: 6.5, damping: 2.8, gravity: 0, wind: 1 } },
-    { id: 'tailEnd', name: 'tail_end', parent: 'tail2', spring: { stiffness: 5.5, damping: 2.4, gravity: 0, wind: 1 } },
-    { id: 'legs', name: 'legs', parent: 'root' },
+    { id: 'hips', name: 'hips', parent: 'root' },
+    { id: 'legL', name: 'leg_L', parent: 'hips' },
+    { id: 'legR', name: 'leg_R', parent: 'hips' },
   ]
+  // --- tail: a 6-bone chain sampled along a Catmull-Rom curve through the 3 tail pieces ---
+  type P = { x: number; y: number }
+  const tBase = at(near('Tail_part2', 256, 285), { x: 256, y: 285 })
+  const tMid = at(near('Tail_part2', 309, 232), { x: 309, y: 232 })
+  const tTip = at(byName('Tail_end'), { x: 384, y: 92 })
+  const cr = (p0: P, p1: P, p2: P, p3: P, t: number): P => {
+    const t2 = t * t, t3 = t2 * t
+    const f = (a: number, b: number, c: number, d: number) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3)
+    return { x: f(p0.x, p1.x, p2.x, p3.x), y: f(p0.y, p1.y, p2.y, p3.y) }
+  }
+  const ph0: P = { x: 2 * tBase.x - tMid.x, y: 2 * tBase.y - tMid.y }
+  const ph3: P = { x: 2 * tTip.x - tMid.x, y: 2 * tTip.y - tMid.y }
+  const TAILN = 6
+  const tailPts: P[] = []
+  for (let i = 0; i < TAILN; i++) {
+    const u = i / (TAILN - 1)
+    tailPts.push(u <= 0.5 ? cr(ph0, tBase, tMid, tTip, u * 2) : cr(tBase, tMid, tTip, ph3, (u - 0.5) * 2))
+  }
+  const tailIds: string[] = []
+  for (let i = 0; i < TAILN; i++) {
+    const id = 'tail' + (i + 1)
+    tailIds.push(id)
+    W[id] = tailPts[i]
+    spec.push({ id, name: id, parent: i === 0 ? 'torso' : 'tail' + i, spring: { stiffness: Math.max(5, 10 - i), damping: Math.max(2.6, 4.2 - i * 0.3), gravity: 0, wind: 0.7 + i * 0.05 } })
+  }
+
+  // create bones — point bones (rotation 0, length 0); the auto-weighter uses nearest-bone distance
   for (const b of spec) {
     const p = W[b.parent]
     const bone: Bone = { id: b.id, name: b.name, parentId: b.parent, length: 0, setup: { ...IDENTITY_TRANSFORM, x: W[b.id].x - p.x, y: W[b.id].y - p.y } }
     if (b.spring) bone.spring = b.spring
     doc.bones.push(bone)
   }
+
   // attach each part to its bone, keeping its on-screen position (offset becomes part - bone)
   const assign = (s: Slot | undefined, boneId: string) => {
     if (!s) return
@@ -3453,9 +3481,29 @@ function buildMonkeyRig(doc: SkeletonDoc) {
   for (const n of ['head', 'Hair', 'Hair copy', 'right_eye', 'left_eye', 'right_eye_closed', 'left_eye_closed', 'right_brow', 'left_brow', 'Inside_Eye_filler', 'smile']) assign(byName(n), 'head')
   assign(byName('Right_shoulder'), 'armRU'); assign(byName('right_wrist'), 'armRF'); assign(byName('right_hand'), 'armRH'); assign(byName('staff'), 'armRH')
   assign(byName('right_shoulder'), 'armLU'); assign(byName('left_wrist'), 'armLF'); assign(byName('left_hand'), 'armLH')
-  assign(near('Tail_part2', 256, 285), 'tail1'); assign(near('Tail_part2', 309, 232), 'tail2'); assign(byName('Tail_end'), 'tailEnd')
-  assign(byName('legs'), 'legs')
-  doc.wind = { strength: 6, speed: 0.5 } // drives the tail springs
+
+  // legs: one solid piece → mesh it and weight to hips + the two leg bones so it can bend/pose
+  const legsSlot = byName('legs')
+  assign(legsSlot, 'hips')
+  const legsImg = legsSlot && doc.images.find((im) => im.id === legsSlot.imageId)
+  if (legsSlot && legsImg) {
+    legsSlot.mesh = makeGridMesh(legsImg, 4, 5)
+    legsSlot.mesh.weights = computeAutoWeights(doc, legsSlot, 2, ['hips', 'legL', 'legR'])
+  }
+
+  // tail pieces: mesh each and weight to the whole 6-bone chain so the tail bends in a smooth wave
+  for (const s of [near('Tail_part2', 256, 285), near('Tail_part2', 309, 232), byName('Tail_end')]) {
+    if (!s) continue
+    let bi = 0, bd = Infinity
+    tailPts.forEach((p, i) => { const d = Math.hypot(p.x - s.offset.x, p.y - s.offset.y); if (d < bd) { bd = d; bi = i } })
+    assign(s, tailIds[bi]) // bind to the nearest chain bone; weights spread it across the rest
+    const img = doc.images.find((im) => im.id === s.imageId)
+    if (img) {
+      s.mesh = makeGridMesh(img, 4, 4)
+      s.mesh.weights = computeAutoWeights(doc, s, 3, tailIds)
+    }
+  }
+  doc.wind = { strength: 7, speed: 0.5 } // drives the tail springs into a gentle travelling wave
 }
 
 /** Give the Monkey example a lively idle (breathing torso, head bob, gentle arm sway — the tail
