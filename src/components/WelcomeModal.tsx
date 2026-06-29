@@ -65,10 +65,10 @@ export function WelcomeModal() {
               <span>🐵</span><div><b>Monkey Character</b><i>Hand-rigged skeleton with a breathing idle + blink</i></div>
             </button>
             <div className="wel-sublabel">Slot symbols</div>
-            <div className="wel-grid">
+            <div className="wel-symbol-row">
               {SYMBOL_KINDS.map(({ kind, label }) => (
-                <button key={kind} className="wel-card sm" onClick={() => pick(() => s.loadSlotSymbol(kind))}>
-                  <span>{SYMBOL_ICON[kind] ?? '💎'}</span><b>{label}</b>
+                <button key={kind} className="wel-sym" title={`New ${label} symbol`} aria-label={label} onClick={() => pick(() => s.loadSlotSymbol(kind))}>
+                  <span>{SYMBOL_ICON[kind] ?? '💎'}</span>
                 </button>
               ))}
             </div>
