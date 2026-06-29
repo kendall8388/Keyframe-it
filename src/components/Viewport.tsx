@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore, resolveImageId } from '../store'
 import { getImage, onImageLoaded, fileToAsset } from '../engine/imageCache'
-import { computeWorldMatrices, constrainedLocals, meshGeometry, orderedSlots, poseWorld, resolveAttachmentLayers, resolveColor, resolveDeform, resolveDeformPosed, resolveLocals, WHITE } from '../engine/pose'
+import { computeWorldMatrices, constrainedLocals, deformTrackKey, meshGeometry, orderedSlots, poseWorld, resolveAttachmentLayers, resolveColor, resolveDeform, resolveDeformPosed, resolveLocals, WHITE } from '../engine/pose'
 import { blendOp, tintSource } from '../engine/tint'
 import { pathPolyline } from '../engine/path'
 import { solveFabrik, type Pt } from '../engine/ik'
@@ -402,7 +402,7 @@ export function Viewport() {
           ctx.save()
           ctx.globalAlpha = alpha * layer.alpha * color.a
           ctx.globalCompositeOperation = blendOp(slot.blend)
-          const geo = meshGeometry(s.doc, slot)
+          const geo = meshGeometry(s.doc, slot, layer.imageId)
           if (geo?.mesh.weights) {
             // skinned: vertices are computed in world space, drawn via the view matrix
             const verts = skinVertices(geo.mesh.weights, world)
@@ -410,7 +410,9 @@ export function Viewport() {
           } else if (geo) {
             const gbw = world.get(geo.slot.boneId)
             const gmx = gbw ? multiply(viewMat, multiply(gbw, transformToMatrix(geo.slot.offset))) : m
-            const verts = resolveDeformPosed(s.doc, anim, geo.slot.id, time, geo.mesh.vertices)
+            // per-attachment deform: key by this slot + the drawn image (linked meshes read the source)
+            const dKey = geo.slot === slot ? deformTrackKey(slot, layer.imageId) : geo.slot.id
+            const verts = resolveDeformPosed(s.doc, anim, dKey, time, geo.mesh.vertices)
             drawMesh(ctx, img, asset, { ...geo.mesh, vertices: verts }, gmx, dpr)
           } else {
             ctx.setTransform(

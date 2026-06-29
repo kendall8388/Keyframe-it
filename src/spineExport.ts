@@ -8,7 +8,7 @@
 import type { Animation, Mesh, SkeletonDoc, SlotColor, Transform } from './types'
 import { packImages, extrudeTile } from './engine/atlas'
 import { applyToPoint, transformToMatrix } from './math'
-import { constrainedLocals } from './engine/pose'
+import { constrainedLocals, meshForImage, deformTrackKey } from './engine/pose'
 import { springSequence } from './engine/physics'
 import { zipSync, dataUrlToBytes } from './zip'
 
@@ -98,7 +98,11 @@ export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.
   // key to, across all clips. They must ALL be attachments in the skin, otherwise Spine has nothing
   // to switch to and image swaps (blinks, look-around, lip-sync) silently do nothing.
   const slotImageIds = new Map<string, Set<string>>()
-  for (const sl of drawSlots) slotImageIds.set(sl.id, new Set(sl.imageId ? [sl.imageId] : []))
+  for (const sl of drawSlots) {
+    const set = new Set(sl.imageId ? [sl.imageId] : [])
+    for (const id of Object.keys(sl.meshes ?? {})) set.add(id) // per-attachment meshes are showable
+    slotImageIds.set(sl.id, set)
+  }
   for (const anim of doc.animations) {
     for (const [slotId, track] of Object.entries(anim.attachmentTracks ?? {})) {
       const set = slotImageIds.get(slotId)
@@ -107,12 +111,13 @@ export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.
     }
   }
 
-  // slots whose mesh is FFD-animated (a deform track somewhere) must export as a Spine mesh, not a
-  // flat region, so the deform timeline has geometry to push around.
-  const slotsWithDeform = new Set<string>()
-  for (const anim of doc.animations) for (const id of Object.keys(anim.deformTracks ?? {})) slotsWithDeform.add(id)
+  // deform-track keys present anywhere (composite: slotId, or `slotId@imageId` for a swap mesh) —
+  // an FFD-animated unweighted mesh must export as a Spine mesh so the deform timeline has geometry.
+  const deformKeys = new Set<string>()
+  for (const anim of doc.animations) for (const id of Object.keys(anim.deformTracks ?? {})) deformKeys.add(id)
 
-  // default skin — a region attachment per image each slot can show, placed by the slot's offset
+  // default skin — an attachment per image each slot can show: a Spine mesh when that image has a
+  // mesh (weighted, deformed, or a deliberate per-attachment mesh), else a region by the slot offset.
   const attachments: Record<string, Record<string, unknown>> = {}
   for (const sl of drawSlots) {
     const ids = slotImageIds.get(sl.id)
@@ -122,14 +127,20 @@ export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.
     for (const imgId of ids) {
       const asset = doc.images.find((i) => i.id === imgId)
       if (!asset) continue
-      // a weighted (skinned) mesh deforms across bones — export the setup image as a Spine mesh
-      if (sl.mesh?.weights && imgId === sl.imageId) {
-        region[asset.name] = weightedMeshAttachment(sl.mesh, asset, boneIndex)
+      const mesh = meshForImage(sl, imgId)
+      // weighted (skinned) mesh → Spine weighted mesh
+      if (mesh?.weights) {
+        region[asset.name] = weightedMeshAttachment(mesh, asset, boneIndex)
         continue
       }
-      // an FFD-animated unweighted mesh → Spine mesh so its deform timeline has geometry
-      if (sl.mesh && !sl.mesh.weights && slotsWithDeform.has(sl.id) && imgId === sl.imageId) {
-        region[asset.name] = unweightedMeshAttachment(sl.mesh, asset, sl.offset)
+      // unweighted mesh → export as a Spine mesh when it's FFD-animated, a non-setup (swap) image,
+      // or the slot has per-attachment meshes (a mesh-swap sequence — keep every frame a mesh so the
+      // custom shapes are preserved). A lone undeformed setup grid stays a region (smaller).
+      const isSetup = imgId === sl.imageId
+      const hasDeform = deformKeys.has(deformTrackKey(sl, imgId))
+      const slotHasSwapMeshes = !!(sl.meshes && Object.keys(sl.meshes).length)
+      if (mesh && (hasDeform || !isSetup || slotHasSwapMeshes)) {
+        region[asset.name] = unweightedMeshAttachment(mesh, asset, sl.offset)
         continue
       }
       const att: Record<string, unknown> = { width: asset.width, height: asset.height }
@@ -250,14 +261,21 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
   // FFD (free-form deform) timelines → Spine `deform`. Per key, store each vertex's offset from the
   // setup mesh, in the same bone-local/Y-flipped space the unweighted mesh attachment uses.
   const deformOut: Record<string, Record<string, unknown>> = {}
-  for (const [slotId, track] of Object.entries(anim.deformTracks ?? {})) {
+  for (const [key, track] of Object.entries(anim.deformTracks ?? {})) {
+    // key is `slotId` (setup mesh) or `slotId@imageId` (a swap-image mesh)
+    const at = key.indexOf('@')
+    const slotId = at >= 0 ? key.slice(0, at) : key
+    const imgId = (at >= 0 ? key.slice(at + 1) : null) ?? track.imageId ?? null
     const slot = doc.slots.find((s) => s.id === slotId)
-    if (!slot?.mesh || slot.mesh.weights || !track.keys.length) continue // FFD targets unweighted meshes
+    if (!slot || !track.keys.length) continue
+    const targetImg = imgId ?? slot.imageId
+    const mesh = meshForImage(slot, targetImg)
+    if (!mesh || mesh.weights) continue // FFD targets unweighted meshes
     const name = slotName.get(slotId)
-    const asset = slot.imageId ? doc.images.find((i) => i.id === slot.imageId) : null
+    const asset = targetImg ? doc.images.find((i) => i.id === targetImg) : null
     if (!name || !asset) continue
     const M = transformToMatrix(slot.offset)
-    const setup = slot.mesh.vertices
+    const setup = mesh.vertices
     const keys = track.keys.map((k) => {
       const verts: number[] = []
       for (let i = 0; i < setup.length; i++) {
@@ -270,7 +288,7 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
       if (k.easing === 'step') o.curve = 'stepped'
       return o
     })
-    deformOut[name] = { [asset.name]: keys }
+    deformOut[name] = { ...(deformOut[name] as object), [asset.name]: keys }
   }
 
   const result: Record<string, unknown> = {}

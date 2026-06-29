@@ -274,21 +274,40 @@ export function orderedSlots<T extends { id: string; order: number }>(
   })
 }
 
-/** Resolve the mesh a slot should DRAW with, and the slot that owns that geometry. For a normal
- * meshed slot that's itself; for a LINKED mesh (`mesh.source`) it's the source slot's geometry
- * (so deform/skin is read from the source) while the caller still draws with THIS slot's image.
- * Returns null when the slot has no usable mesh (incl. a dangling/circular link). */
+/** The mesh a slot uses to draw a given image: its setup image (`imageId`) uses `mesh`; other
+ * (swap) images use `meshes[imageId]`. Returns undefined when that image draws as a flat region. */
+export function meshForImage(
+  slot: { imageId: string | null; mesh?: import('../types').Mesh; meshes?: Record<string, import('../types').Mesh> },
+  imageId: string | null | undefined,
+): import('../types').Mesh | undefined {
+  if (imageId && slot.meshes && slot.meshes[imageId]) return slot.meshes[imageId]
+  if (imageId == null || imageId === slot.imageId) return slot.mesh
+  return undefined
+}
+
+/** Deform-track key for a slot's mesh: the setup mesh keys by slotId (back-compat); a swap-image
+ * mesh keys by `${slotId}@${imageId}` so each attachment has its own deform timeline. */
+export function deformTrackKey(slot: { id: string; imageId: string | null }, imageId: string | null | undefined): string {
+  return imageId && imageId !== slot.imageId ? `${slot.id}@${imageId}` : slot.id
+}
+
+/** Resolve the mesh a slot should DRAW with for `imageId`, and the slot that owns that geometry.
+ * For a normal meshed slot that's itself; for a LINKED mesh (`mesh.source`) it's the source slot's
+ * geometry (so deform/skin is read from the source) while the caller still draws with THIS slot's
+ * image. Returns null when the slot/image has no usable mesh (incl. a dangling/circular link). */
 export function meshGeometry(
   doc: SkeletonDoc,
-  slot: { id: string; mesh?: import('../types').Mesh },
+  slot: import('../types').Slot,
+  imageId?: string | null,
 ): { mesh: import('../types').Mesh; slot: import('../types').Slot } | null {
-  const src = slot.mesh?.source
+  const mesh = meshForImage(slot, imageId === undefined ? slot.imageId : imageId)
+  const src = mesh?.source
   if (src) {
     const ss = doc.slots.find((s) => s.id === src)
     if (!ss?.mesh || ss.mesh.source) return null // require a real (non-linked) source mesh
     return { mesh: ss.mesh, slot: ss }
   }
-  return slot.mesh ? { mesh: slot.mesh, slot: slot as import('../types').Slot } : null
+  return mesh ? { mesh, slot } : null
 }
 
 // ---- sliders (apply a frame of another animation as a constraint) ----

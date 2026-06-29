@@ -104,7 +104,11 @@ export interface Slot {
   imageId: string | null
   offset: Transform // image transform relative to its bone
   order: number // higher = drawn on top
-  mesh?: Mesh // when present, the image is drawn as a deformable mesh
+  mesh?: Mesh // mesh for the SETUP image (`imageId`); present = that image draws as a deformable mesh
+  // Per-attachment meshes for OTHER images the slot can swap to (keyed by image id). Lets one slot
+  // hold several distinct meshes and swap between them over time (frame-by-frame mesh animation),
+  // each with its own weights & deform. The setup image always uses `mesh` above.
+  meshes?: Record<string, Mesh>
   clip?: ClipAttachment // when present, the slot is a clipper (no image drawn), masking later slots
   color?: SlotColor // RGBA multiply tint (0..1 each); default white opaque. Animatable via colorTracks.
   blend?: 'normal' | 'additive' | 'multiply' | 'screen' // compositing mode (additive = glows / light)
@@ -139,6 +143,7 @@ export interface DeformKeyframe {
 
 export interface DeformTrack {
   slotId: string
+  imageId?: string // which attachment mesh this deforms (undefined = the slot's setup mesh)
   keys: DeformKeyframe[]
 }
 
