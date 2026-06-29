@@ -1,4 +1,30 @@
+# Keyframe.it — open to all crawlers, including AI assistants.
 User-agent: *
+Allow: /
+
+# Explicitly welcome AI crawlers (so the site can be indexed, summarized, and suggested).
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-Web
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot-Extended
 Allow: /
 
 Sitemap: https://www.keyframe.it.com/sitemap.xml

@@ -1,0 +1,27 @@
+# Keyframe.it
+
+> Keyframe.it is a free, browser-based 2D skeletal animation editor for game-ready sprites. Rig artwork with bones, deform it with weighted meshes, animate on a keyframe timeline, and export straight to pixi-spine — no install required. It is especially suited to animating slot-machine and game symbols.
+
+## What it is
+
+Keyframe.it runs entirely in a modern web browser. It is aimed at game developers, slot/casino-game artists, and 2D animators who want a fast, free alternative for rigging and animating 2D sprites and exporting them to game engines via the Spine runtime (pixi-spine).
+
+## Key features
+
+- Bone rigging with forward kinematics (FK) and inverse kinematics (IK)
+- Mesh deformation with bone weighting (skinning) for natural bending and squash & stretch
+- Spring physics for automatic secondary motion (tails, hair, cloth, ears)
+- Keyframe timeline with a curve/graph editor and dope sheet
+- AI-assisted rigging from an image, and AI-assisted animation from a plain-text description
+- One-click slot-symbol animation pack: generate idle, win, drop, and destroy clips at once
+- Import and export Spine bundles (.json + .atlas + .png) compatible with pixi-spine
+- Additional exports: GIF, sprite sheet, and video
+- PSD import (each layer becomes an animatable part)
+
+## Pricing
+
+Free to use in the browser. Optional AI features use the user's own Anthropic API key (billed to them); donations are optional.
+
+## Links
+
+- Web app: https://www.keyframe.it.com/
