@@ -204,14 +204,18 @@ export function Toolbar() {
         </MenuItem>
       </Menu>
 
-      <button
-        className="icon-btn help-btn"
-        onClick={() => useStore.getState().setHelpOpen(true)}
-        title="Help & documentation — how features work, usage tips, and answers to common questions"
-        aria-label="Help & documentation"
-      >
-        ?
-      </button>
+      <Menu label={<Icon name="ai" />} title="AI — rigging & animation">
+        <MenuItem onClick={() => useStore.getState().setAiRigOpen(true)} title="Let Claude rig a character (from an image, a part sheet, or the parts in the scene)">
+          ✨ AI Rig…
+        </MenuItem>
+        <MenuItem
+          onClick={() => useStore.getState().setAiOpen(true)}
+          disabled={!hasAnim && useStore.getState().doc.bones.length <= 1}
+          title="Describe a motion and let Claude generate keyframes"
+        >
+          ✨ AI Animate…
+        </MenuItem>
+      </Menu>
 
       <div className="group icon-group">
         <button
@@ -335,18 +339,14 @@ export function Toolbar() {
 
       <div className="spacer" />
 
-      <Menu label={<Icon name="ai" />} title="AI — rigging & animation" align="right">
-        <MenuItem onClick={() => useStore.getState().setAiRigOpen(true)} title="Let Claude rig a character (from an image, a part sheet, or the parts in the scene)">
-          ✨ AI Rig…
-        </MenuItem>
-        <MenuItem
-          onClick={() => useStore.getState().setAiOpen(true)}
-          disabled={!hasAnim && useStore.getState().doc.bones.length <= 1}
-          title="Describe a motion and let Claude generate keyframes"
-        >
-          ✨ AI Animate…
-        </MenuItem>
-      </Menu>
+      <button
+        className="icon-btn help-btn"
+        onClick={() => useStore.getState().setHelpOpen(true)}
+        title="Help & documentation — how features work, usage tips, and answers to common questions"
+        aria-label="Help & documentation"
+      >
+        ?
+      </button>
 
       <ProblemsMenu />
       <SupportMenu />
