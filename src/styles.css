@@ -1557,6 +1557,44 @@ button.ai-btn:hover:not(:disabled) {
   background: var(--panel);
   border-color: var(--accent);
 }
+.ai-key-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 2px 0 6px;
+}
+.ai-remember {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+}
+.ai-remember input {
+  margin: 0;
+}
+.ai-key-clear {
+  padding: 4px 9px;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.ai-key-clear:hover:not(:disabled) {
+  border-color: var(--danger, #e0556b);
+  color: var(--danger, #e0556b);
+}
+.ai-key-clear:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.ai-key-note b {
+  color: var(--text);
+}
 .ai-cost {
   padding: 7px 9px;
   background: var(--panel2);

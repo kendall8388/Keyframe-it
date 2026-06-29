@@ -10,8 +10,9 @@ import {
   SYMBOL_PACK,
 } from '../ai'
 import type { AnimSpec } from '../ai'
+import { loadApiKey, apiKeyRemembered, saveApiKey } from '../apiKey'
+import { ApiKeyField } from './ApiKeyField'
 
-const KEY_STORAGE = 'spine-studio:anthropic-key'
 const MODEL_STORAGE = 'spine-studio:ai-model'
 
 const fmt = (v: number) => (v < 0.01 ? '<$0.01' : '$' + v.toFixed(2))
@@ -24,7 +25,8 @@ export function AiModal() {
   const doc = useStore((s) => s.doc)
   const importAnimation = useStore((s) => s.importAnimation)
 
-  const [apiKey, setApiKey] = useState(() => localStorage.getItem(KEY_STORAGE) ?? '')
+  const [apiKey, setApiKey] = useState(loadApiKey)
+  const [remember, setRemember] = useState(apiKeyRemembered)
   const [mode, setMode] = useState<'single' | 'pack'>('single')
   const [desc, setDesc] = useState('')
   const [model, setModel] = useState(() => localStorage.getItem(MODEL_STORAGE) ?? AI_MODELS[0].id)
@@ -58,9 +60,10 @@ export function AiModal() {
   }
 
   const saveKey = () => {
-    localStorage.setItem(KEY_STORAGE, apiKey.trim())
+    saveApiKey(apiKey, remember)
     localStorage.setItem(MODEL_STORAGE, model)
   }
+  const changeRemember = (b: boolean) => { setRemember(b); saveApiKey(apiKey, b) }
 
   const run = async () => {
     if (!apiKey.trim() || !desc.trim()) return
@@ -144,19 +147,7 @@ export function AiModal() {
             </div>
           )}
 
-          <label className="field">
-            <span>API key</span>
-            <input
-              type="password"
-              placeholder="sk-ant-…"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-            />
-          </label>
-          <div className="hint">
-            Your Anthropic API key is stored only in this browser and used to call Claude directly.
-            Get one at <b>console.anthropic.com</b>.
-          </div>
+          <ApiKeyField value={apiKey} onChange={setApiKey} remember={remember} onRememberChange={changeRemember} />
 
           {mode === 'single' && (
             <>

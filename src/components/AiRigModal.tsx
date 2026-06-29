@@ -12,10 +12,11 @@ import {
   type SketchJoint,
 } from '../airig'
 import { SkeletonSketch } from './SkeletonSketch'
+import { ApiKeyField } from './ApiKeyField'
+import { loadApiKey, apiKeyRemembered, saveApiKey } from '../apiKey'
 
 type Kind = RigMode | 'scene'
 
-const KEY_STORAGE = 'spine-studio:anthropic-key'
 const MODEL_STORAGE = 'spine-studio:ai-model'
 const fmt = (v: number) => (v < 0.01 ? '<$0.01' : '$' + v.toFixed(2))
 
@@ -36,7 +37,9 @@ export function AiRigModal() {
   const loadDoc = useStore((s) => s.loadDoc)
   const sceneSlotCount = useStore((s) => s.doc.slots.length)
 
-  const [apiKey, setApiKey] = useState(() => localStorage.getItem(KEY_STORAGE) ?? '')
+  const [apiKey, setApiKey] = useState(loadApiKey)
+  const [remember, setRemember] = useState(apiKeyRemembered)
+  const changeRemember = (b: boolean) => { setRemember(b); saveApiKey(apiKey, b) }
   const [model, setModel] = useState(() => localStorage.getItem(MODEL_STORAGE) ?? AI_MODELS[0].id)
   const [thinking, setThinking] = useState(true)
   const [mode, setMode] = useState<Kind>('flat')
@@ -76,7 +79,7 @@ export function AiRigModal() {
   const usingSketch = sketchOn && sketchJoints.length >= 2
 
   const runScene = async () => {
-    localStorage.setItem(KEY_STORAGE, apiKey.trim())
+    saveApiKey(apiKey, remember)
     localStorage.setItem(MODEL_STORAGE, model)
     setBusy(true)
     setStatus('Building a skeleton for the scene parts…' + (useThink ? ' (10–40s)' : ''))
@@ -102,7 +105,7 @@ export function AiRigModal() {
       setStatus('Place at least 2 joints, or turn off “Sketch the skeleton myself”.')
       return
     }
-    localStorage.setItem(KEY_STORAGE, apiKey.trim())
+    saveApiKey(apiKey, remember)
     localStorage.setItem(MODEL_STORAGE, model)
     setBusy(true)
     setStatus(
@@ -207,10 +210,7 @@ export function AiRigModal() {
             </label>
           )}
 
-          <label className="field">
-            <span>API key</span>
-            <input type="password" placeholder="sk-ant-…" value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
-          </label>
+          <ApiKeyField value={apiKey} onChange={setApiKey} remember={remember} onRememberChange={changeRemember} />
           <label className="field">
             <span>model</span>
             <select value={model} onChange={(e) => setModel(e.target.value)}>
