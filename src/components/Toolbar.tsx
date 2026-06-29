@@ -7,6 +7,7 @@ import { undo, redo } from '../history'
 import { Menu, MenuItem, MenuDivider } from './Menu'
 import { Icon } from './Icon'
 import { ProblemsMenu } from './ProblemsMenu'
+import { SupportMenu } from './SupportMenu'
 
 export function Toolbar() {
   const mode = useStore((s) => s.mode)
@@ -348,6 +349,7 @@ export function Toolbar() {
       </Menu>
 
       <ProblemsMenu />
+      <SupportMenu />
 
       {/* hidden file inputs (kept mounted so menu clicks can trigger them). Clear the value on click
           so re-picking the SAME file still fires onChange (otherwise re-slicing/re-importing the
