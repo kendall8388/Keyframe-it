@@ -100,7 +100,9 @@ const SCHEMA = {
                 scaleX: { type: 'number' },
                 scaleY: { type: 'number' },
                 easing: { type: 'string', enum: ['linear', 'easeIn', 'easeOut', 'easeInOut', 'step', 'bezier'] },
-                bezier: { type: 'array', items: { type: 'number' }, minItems: 4, maxItems: 4 },
+                // structured-output schemas only allow minItems/maxItems of 0 or 1, so the exact
+                // count (4) is described rather than constrained; specToAnimation validates length.
+                bezier: { type: 'array', items: { type: 'number' }, description: 'Exactly 4 numbers: cubic-bezier control points [x1,y1,x2,y2].' },
               },
               required: ['time'],
             },
