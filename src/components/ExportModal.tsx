@@ -26,6 +26,7 @@ export function ExportModal() {
   const [bg, setBg] = useState('#1b2330')
   const [padding, setPadding] = useState(2)
   const [atlasScale, setAtlasScale] = useState(1)
+  const [spineVersion, setSpineVersion] = useState<'3.8' | '4.2'>('4.2')
   // HTML player options
   const [htmlW, setHtmlW] = useState(480)
   const [htmlH, setHtmlH] = useState(480)
@@ -61,9 +62,10 @@ export function ExportModal() {
         const sc = atlasScale !== 1 ? ` @${atlasScale}×` : ''
         setStatus(`Saved atlas${sc} — ${r.count} images, ${r.width}×${r.height}px, ${(r.bytes / 1024).toFixed(0)} KB${saved} (+ JSON).`)
       } else if (format === 'spine') {
-        const r = await exportSpineBundle(doc, atlasScale)
+        const r = await exportSpineBundle(doc, atlasScale, spineVersion)
         const sc = atlasScale !== 1 ? ` @${atlasScale}×` : ''
-        setStatus(`Saved Spine bundle${sc} (.json + .atlas + .png, zipped) — ${r.bones} bones, ${r.slots} slots, ${r.animations} clip${r.animations === 1 ? '' : 's'}, ${(r.bytes / 1024).toFixed(0)} KB. Drop into pixi-spine.`)
+        const runtime = spineVersion === '4.2' ? 'spine-pixi-v8 (Pixi v8)' : 'pixi-spine 3.x'
+        setStatus(`Saved Spine ${spineVersion} bundle${sc} (.json + .atlas + .png, zipped) — ${r.bones} bones, ${r.slots} slots, ${r.animations} clip${r.animations === 1 ? '' : 's'}, ${(r.bytes / 1024).toFixed(0)} KB. Drop into ${runtime}.`)
       } else if (format === 'psd') {
         const r = await exportLayeredPsd(doc, { skinId: useStore.getState().activeSkinId })
         setStatus(
@@ -134,7 +136,7 @@ export function ExportModal() {
 
           {format === 'spine' && (
             <div className="hint">
-              A zipped <b>Spine-runtime bundle</b> (<code>.json</code> + <code>.atlas</code> + <code>.png</code>) that loads straight into <b>pixi-spine</b>. Clips are baked to keyframes, so IK, springs &amp; constraints transfer. Meshed parts export as static regions (v1).
+              A zipped <b>Spine-runtime bundle</b> (<code>.json</code> + <code>.atlas</code> + <code>.png</code>) for <b>{spineVersion === '4.2' ? 'spine-pixi-v8 (Pixi v8)' : 'pixi-spine 3.x'}</b>. Clips are baked to keyframes, so IK, springs &amp; constraints transfer. Meshed parts export as static regions (v1). Includes a <code>test.html</code> preview.
               <div style={{ marginTop: 6, color: 'var(--text)' }}>
                 Exporting: <b>{doc.bones.length}</b> bones · <b>{doc.slots.length}</b> parts · <b>{doc.animations.length}</b> clip{doc.animations.length === 1 ? '' : 's'}
                 {doc.animations.length === 0 && <span style={{ color: 'var(--muted)' }}> (rig only — no animations yet)</span>}
@@ -248,6 +250,13 @@ export function ExportModal() {
 
           {format === 'spine' && (
             <>
+              <label className="field" title="Spine format / target runtime. 4.2 loads in @esotericsoftware/spine-pixi-v8 (Pixi v8); 3.8 loads in pixi-spine 3.x (Pixi v6/v7).">
+                <span>format</span>
+                <select value={spineVersion} onChange={(e) => setSpineVersion(e.target.value as '3.8' | '4.2')}>
+                  <option value="4.2">Spine 4.2 — pixi-spine-v8 (latest)</option>
+                  <option value="3.8">Spine 3.8 — pixi-spine 3.x</option>
+                </select>
+              </label>
               <label className="field" title="Each clip is baked to keyframes at this frame rate (smoother = more keys)">
                 <span>bake fps</span>
                 <input type="number" min={1} max={60} value={fps} onChange={(e) => setFps(+e.target.value || 1)} />

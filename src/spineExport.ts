@@ -49,8 +49,12 @@ function unweightedMeshAttachment(mesh: Mesh, asset: { width: number; height: nu
   return { type: 'mesh', uvs, triangles: [...mesh.triangles], vertices, hull: 0, width: asset.width, height: asset.height }
 }
 
+/** Target Spine runtime format. 3.8 → pixi-spine 3.x; 4.2 → @esotericsoftware/spine-pixi-v8. */
+export type SpineVersion = '3.8' | '4.2'
+
 /** Build the Spine skeleton JSON object (bones, slots, default skin, baked animations). */
-export function buildSpineSkeleton(doc: SkeletonDoc): Record<string, unknown> {
+export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.8'): Record<string, unknown> {
+  const v42 = version === '4.2'
   const byId = new Map(doc.bones.map((b) => [b.id, b]))
   const boneName = (id: string | null | undefined) => (id ? byId.get(id)?.name ?? 'root' : 'root')
   const boneIndex = new Map(doc.bones.map((b, i) => [b.id, i])) // for weighted-mesh bone refs
@@ -65,11 +69,12 @@ export function buildSpineSkeleton(doc: SkeletonDoc): Record<string, unknown> {
     if (s.rotation) o.rotation = r3(-s.rotation) // Spine rotation is counter-clockwise
     if (s.scaleX !== 1) o.scaleX = r3(s.scaleX)
     if (s.scaleY !== 1) o.scaleY = r3(s.scaleY)
-    // Spine encodes inheritance via the `transform` enum, not booleans.
+    // Inheritance is encoded via an enum: `transform` in 3.8, renamed to `inherit` in 4.2.
     const noRot = b.inheritRotation === false, noScl = b.inheritScale === false
-    if (noRot && noScl) o.transform = 'onlyTranslation'
-    else if (noRot) o.transform = 'noRotationOrReflection'
-    else if (noScl) o.transform = 'noScale'
+    const inheritKey = v42 ? 'inherit' : 'transform'
+    if (noRot && noScl) o[inheritKey] = 'onlyTranslation'
+    else if (noRot) o[inheritKey] = 'noRotationOrReflection'
+    else if (noScl) o[inheritKey] = 'noScale'
     return o
   })
 
@@ -153,7 +158,7 @@ export function buildSpineSkeleton(doc: SkeletonDoc): Record<string, unknown> {
   }
 
   const animations: Record<string, unknown> = {}
-  for (const anim of doc.animations) animations[anim.name || 'animation'] = bakeAnimation(doc, anim, byId)
+  for (const anim of doc.animations) animations[anim.name || 'animation'] = bakeAnimation(doc, anim, byId, version)
 
   // variant (mix-and-match) skins: each editor skin overrides specific slots' images. In Spine a
   // variant skin re-points the slot's DEFAULT attachment NAME to a different atlas region (via `path`),
@@ -182,7 +187,7 @@ export function buildSpineSkeleton(doc: SkeletonDoc): Record<string, unknown> {
   }
 
   return {
-    skeleton: { spine: '3.8.99', images: './', audio: '' },
+    skeleton: { spine: v42 ? '4.2.0' : '3.8.99', images: './', audio: '' },
     bones,
     slots,
     skins: [{ name: 'default', attachments }, ...extraSkins],
@@ -191,7 +196,8 @@ export function buildSpineSkeleton(doc: SkeletonDoc): Record<string, unknown> {
 }
 
 /** Bake one clip into Spine bone timelines (relative to setup) + slot color/attachment timelines. */
-function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { setup: Transform }>): Record<string, unknown> {
+function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { setup: Transform }>, version: SpineVersion = '3.8'): Record<string, unknown> {
+  const v42 = version === '4.2'
   const fps = doc.fps && doc.fps > 0 ? doc.fps : 30
   const frames = Math.max(2, Math.round(anim.duration * fps) + 1)
   const times = Array.from({ length: frames }, (_, i) => Math.min(anim.duration, i / fps))
@@ -212,7 +218,11 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
     const translate = seq.map((l, i) => ({ time: r3(times[i]), x: r3(l.x - setup.x), y: r3(-(l.y - setup.y)) }))
     const scale = seq.map((l, i) => ({ time: r3(times[i]), x: r3(setup.scaleX ? l.scaleX / setup.scaleX : l.scaleX), y: r3(setup.scaleY ? l.scaleY / setup.scaleY : l.scaleY) }))
     const out: Record<string, unknown> = {}
-    if (varies(rotate, (k) => k.angle)) out.rotate = trim(rotate)
+    // 4.2 renamed the rotate keyframe field from `angle` to `value`.
+    if (varies(rotate, (k) => k.angle)) {
+      const r = trim(rotate)
+      out.rotate = v42 ? r.map(({ angle, ...rest }) => ({ ...rest, value: angle })) : r
+    }
     if (varies(translate, (k) => k.x + k.y * 1.7)) out.translate = trim(translate)
     if (varies(scale, (k) => k.x + k.y * 1.7, 1e-4)) out.scale = trim(scale)
     if (Object.keys(out).length) bonesOut[b.name] = out
@@ -225,7 +235,8 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
     const name = slotName.get(slotId)
     if (!name || !track.keys.length) continue
     const keys = track.keys.map((k) => ({ time: r3(k.time), color: hex8(k), ...(k.easing === 'step' ? { curve: 'stepped' as const } : {}) }))
-    slotsOut[name] = { ...(slotsOut[name] as object), color: keys }
+    // 4.2 renamed the slot colour timeline from `color` to `rgba` (hex still in each key's `color`).
+    slotsOut[name] = { ...(slotsOut[name] as object), [v42 ? 'rgba' : 'color']: keys }
   }
   // attachment (image-swap) timelines
   for (const [slotId, track] of Object.entries(anim.attachmentTracks ?? {})) {
@@ -284,7 +295,8 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
       }
       return offsets.length ? { time: r3(k.time), offsets } : { time: r3(k.time) }
     })
-    if (draworder.length) result.draworder = draworder
+    // 4.2 uses camelCase `drawOrder`; 3.8 used lowercase `draworder`.
+    if (draworder.length) result[v42 ? 'drawOrder' : 'draworder'] = draworder
   }
 
   return result
@@ -351,13 +363,17 @@ export async function buildSpineAtlas(doc: SkeletonDoc, baseName: string, scale 
 /** A self-contained test page (Pixi + pixi-spine from a CDN, all data embedded inline) so the
  *  user can double-click and SEE the export render — no server, no fetch (browsers block
  *  file:// fetches). Has clip buttons + a fit-to-view camera + a visible error area. */
+type Mix = { default: number; pairs: { from: string; to: string; duration: number }[] }
+
 export function buildTestHtml(
   name: string,
   skel: Record<string, unknown>,
   atlas: string,
   pngDataUrl: string,
-  mix?: { default: number; pairs: { from: string; to: string; duration: number }[] },
+  mix?: Mix,
+  version: SpineVersion = '3.8',
 ): string {
+  if (version === '4.2') return buildTestHtmlV8(name, skel, atlas, pngDataUrl, mix)
   const safe = (s: string) => s.replace(/<\//g, '<\\/')
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${name} — Spine test</title>
 <style>
@@ -441,10 +457,95 @@ window.addEventListener('load', function(){
 </script></body></html>`
 }
 
-/** Export the document as a pixi-spine bundle (.json + .atlas + .png) inside a ZIP download. */
-export async function exportSpineBundle(doc: SkeletonDoc, scale = 1): Promise<{ bones: number; slots: number; animations: number; bytes: number }> {
+/** Self-contained preview for the 4.2 export: Pixi v8 + @esotericsoftware/spine-pixi-v8 (ESM from a
+ *  CDN via an import map), all data embedded inline. Builds the SkeletonData from the inline atlas +
+ *  texture (no fetch) — the same loader path verified against the runtime. */
+function buildTestHtmlV8(
+  name: string,
+  skel: Record<string, unknown>,
+  atlas: string,
+  pngDataUrl: string,
+  mix?: Mix,
+): string {
+  const safe = (s: string) => s.replace(/<\//g, '<\\/')
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${name} — Spine 4.2 (Pixi v8) test</title>
+<style>
+  body{margin:0;background:#15151f;color:#cdd6e0;font:14px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:12px;padding:18px}
+  h3{margin:0;font-weight:600}
+  #stage canvas{background:repeating-conic-gradient(#23232f 0 25%,#1b1b26 0 50%) 50%/24px 24px;border:1px solid #333a48;border-radius:10px}
+  #bar{display:flex;gap:7px;flex-wrap:wrap;justify-content:center;max-width:620px}
+  button{background:#222c3a;color:#cdd6e0;border:1px solid #344056;border-radius:6px;padding:6px 12px;cursor:pointer;font:inherit}
+  button:hover{background:#2c3950}
+  #err{color:#ff8a7a;font-size:13px;max-width:600px;text-align:center;white-space:pre-wrap}
+  .muted{color:#6a7585;font-size:12px}
+</style></head><body>
+<h3>${name} — Spine 4.2 · Pixi v8 test</h3>
+<div id="stage"></div>
+<div id="bar"></div>
+<div class="muted">Embedded preview · Pixi v8 + spine-pixi-v8 loaded from a CDN (needs internet).</div>
+<div id="err"></div>
+<script type="importmap">
+{ "imports": {
+  "pixi.js": "https://esm.sh/pixi.js@8",
+  "@esotericsoftware/spine-pixi-v8": "https://esm.sh/@esotericsoftware/spine-pixi-v8@4.2?external=pixi.js"
+}}
+</script>
+<script type="module">
+const SKEL = ${safe(JSON.stringify(skel))};
+const ATLAS = ${safe(JSON.stringify(atlas))};
+const PNG = ${JSON.stringify(pngDataUrl)};
+const MIX = ${safe(JSON.stringify(mix ?? { default: 0, pairs: [] }))};
+const fail = (m) => { document.getElementById('err').textContent = m; };
+try {
+  const { Application, Texture, Container } = await import('pixi.js');
+  const { Spine, SpineTexture, TextureAtlas, AtlasAttachmentLoader, SkeletonJson } = await import('@esotericsoftware/spine-pixi-v8');
+
+  const app = new Application();
+  await app.init({ width: 620, height: 560, backgroundAlpha: 0, antialias: true });
+  document.getElementById('stage').appendChild(app.canvas);
+
+  const img = new Image();
+  img.src = PNG;
+  await img.decode();
+  const tex = Texture.from(img);
+
+  const atlasObj = new TextureAtlas(ATLAS);
+  for (const page of atlasObj.pages) page.setTexture(SpineTexture.from(tex.source));
+  const data = new SkeletonJson(new AtlasAttachmentLoader(atlasObj)).readSkeletonData(SKEL);
+
+  const spine = new Spine(data);
+  // crossfade times live at runtime (AnimationStateData), not in the .json
+  try { if (MIX.default) spine.state.data.defaultMix = MIX.default;
+    (MIX.pairs||[]).forEach(p => { try { spine.state.data.setMix(p.from, p.to, p.duration); } catch(e){} }); } catch(e){}
+
+  const wrap = new Container();
+  wrap.addChild(spine);
+  app.stage.addChild(wrap);
+
+  const fit = () => {
+    const b = spine.getLocalBounds();
+    const w = b.width || 1, h = b.height || 1;
+    const sc = Math.min(460/w, 460/h);
+    wrap.scale.set(sc);
+    wrap.position.set(310 - (b.x + w/2)*sc, 285 - (b.y + h/2)*sc);
+  };
+
+  const bar = document.getElementById('bar');
+  const names = data.animations.map(a => a.name);
+  const play = (n) => { spine.state.setAnimation(0, n, true);
+    Array.prototype.forEach.call(bar.children, c => { const on = c.textContent===n; c.style.background = on?'#4f93f7':'#222c3a'; c.style.color = on?'#08111f':'#cdd6e0'; });
+    requestAnimationFrame(fit); };
+  names.forEach(n => { const btn=document.createElement('button'); btn.textContent=n; btn.onclick=()=>play(n); bar.appendChild(btn); });
+  if (names.length) play(names[0]); else { bar.innerHTML='<span class="muted">No animations (rig only).</span>'; requestAnimationFrame(fit); }
+} catch (e) { fail('Error: ' + (e && e.message || e)); }
+</script></body></html>`
+}
+
+/** Export the document as a pixi-spine bundle (.json + .atlas + .png) inside a ZIP download.
+ *  `version` picks the Spine format: '3.8' (pixi-spine 3.x) or '4.2' (@esotericsoftware/spine-pixi-v8). */
+export async function exportSpineBundle(doc: SkeletonDoc, scale = 1, version: SpineVersion = '3.8'): Promise<{ bones: number; slots: number; animations: number; bytes: number }> {
   const name = (doc.name || 'skeleton').replace(/[^a-z0-9_.-]+/gi, '_') || 'skeleton'
-  const skel = buildSpineSkeleton(doc)
+  const skel = buildSpineSkeleton(doc, version)
   const { pngBlob, pngDataUrl, atlas } = await buildSpineAtlas(doc, name, scale)
   const enc = new TextEncoder()
   const pngBytes = new Uint8Array(await pngBlob.arrayBuffer())
@@ -463,20 +564,32 @@ export async function exportSpineBundle(doc: SkeletonDoc, scale = 1): Promise<{ 
         '(test.html already applies these.)\n'
       : ''
 
-  const readme =
-    'Spine-runtime export for pixi-spine.\n\n' +
-    'QUICK CHECK: double-click test.html to preview it (self-contained — Pixi + pixi-spine from a CDN, all data embedded; needs internet for the CDN).\n\n' +
-    `IN YOUR GAME: serve this folder and load ${name}.json (it pulls in ${name}.atlas + ${name}.png):\n` +
-    `  const res = await PIXI.Assets.load("${name}.json");\n` +
-    '  const spine = new Spine(res.spineData);\n' +
-    '  spine.state.setAnimation(0, "<clipName>", true);\n' +
-    mixSnippet +
-    'Keep the .json, .atlas and .png together in the same folder.\n'
+  const readme = version === '4.2'
+    ? `Spine 4.2 export for @esotericsoftware/spine-pixi-v8 (Pixi v8).\n\n` +
+      'QUICK CHECK: double-click test.html to preview it (Pixi v8 + spine-pixi-v8 from a CDN; needs internet).\n\n' +
+      `IN YOUR GAME (Pixi v8):\n` +
+      `  import { Assets } from "pixi.js";\n` +
+      `  import { Spine } from "@esotericsoftware/spine-pixi-v8";\n` +
+      `  Assets.add({ alias: "skel", src: "${name}.json" });\n` +
+      `  Assets.add({ alias: "atlas", src: "${name}.atlas" });\n` +
+      `  await Assets.load(["skel", "atlas"]);\n` +
+      `  const spine = Spine.from({ skeleton: "skel", atlas: "atlas" });\n` +
+      '  spine.state.setAnimation(0, "<clipName>", true);\n' +
+      mixSnippet +
+      'Keep the .json, .atlas and .png together in the same folder.\n'
+    : 'Spine 3.8 export for pixi-spine 3.x (Pixi v6/v7).\n\n' +
+      'QUICK CHECK: double-click test.html to preview it (self-contained — Pixi + pixi-spine from a CDN, all data embedded; needs internet for the CDN).\n\n' +
+      `IN YOUR GAME: serve this folder and load ${name}.json (it pulls in ${name}.atlas + ${name}.png):\n` +
+      `  const res = await PIXI.Assets.load("${name}.json");\n` +
+      '  const spine = new Spine(res.spineData);\n' +
+      '  spine.state.setAnimation(0, "<clipName>", true);\n' +
+      mixSnippet +
+      'Keep the .json, .atlas and .png together in the same folder.\n'
   const zip = zipSync([
     { name: `${name}.json`, data: enc.encode(JSON.stringify(skel)) },
     { name: `${name}.atlas`, data: enc.encode(atlas) },
     { name: `${name}.png`, data: pngBytes },
-    { name: 'test.html', data: enc.encode(buildTestHtml(name, skel, atlas, pngDataUrl, mix)) },
+    { name: 'test.html', data: enc.encode(buildTestHtml(name, skel, atlas, pngDataUrl, mix, version)) },
     { name: 'README.txt', data: enc.encode(readme) },
   ])
   void dataUrlToBytes
