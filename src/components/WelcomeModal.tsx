@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useStore } from '../store'
+import { parseDoc } from '../io'
 import { SYMBOL_KINDS, SYMBOL_SIZES, MIN_SYMBOL_SIZE, MAX_SYMBOL_SIZE } from '../symbol'
 
 const SYMBOL_ICON: Record<string, string> = { gem: '💎', coin: '🪙', seven: '7️⃣', bell: '🔔', cherry: '🍒' }
@@ -13,10 +14,29 @@ export function WelcomeModal() {
   // subscribe to doc so "Skip" can tell whether anything is loaded yet
   const doc = useStore((s) => s.doc)
   const [custom, setCustom] = useState('')
+  const docInput = useRef<HTMLInputElement>(null)
+  const spineInput = useRef<HTMLInputElement>(null)
   if (!open) return null
 
   const s = useStore.getState()
   const pick = (fn: () => void) => { fn(); s.setWelcomeOpen(false) }
+
+  const openFile = async (files: FileList | null) => {
+    const f = files?.[0]
+    if (!f) return
+    try { s.loadDoc(parseDoc(await f.text())); s.setWelcomeOpen(false) }
+    catch (err) { alert('Could not open file: ' + (err as Error).message) }
+  }
+  const importSpine = async (files: FileList | null) => {
+    if (!files?.length) return
+    try {
+      const { importSpineFiles } = await import('../importSpine')
+      const { doc: imported, warnings } = await importSpineFiles(Array.from(files))
+      s.loadDoc(imported)
+      s.setWelcomeOpen(false)
+      if (warnings.length) alert(`Imported “${imported.name}”.\n\nNote (v1 limits):\n• ` + warnings.slice(0, 8).join('\n• '))
+    } catch (err) { alert('Could not import that Spine export: ' + (err as Error).message) }
+  }
   const customSize = Math.round(Number(custom))
   const customOk = Number.isFinite(customSize) && customSize >= MIN_SYMBOL_SIZE && customSize <= MAX_SYMBOL_SIZE
   const makeCustom = () => { if (customOk) pick(() => s.loadBlankSymbol(customSize)) }
@@ -77,13 +97,22 @@ export function WelcomeModal() {
           <section>
             <h3>Open</h3>
             <button className="wel-card" onClick={() => { s.setWelcomeOpen(false); s.setProjectsOpen(true) }}>
-              <span>📁</span><div><b>My Projects</b><i>Recent & saved projects</i></div>
+              <span>📁</span><div><b>My Projects</b><i>Recent &amp; saved projects</i></div>
             </button>
-            <div className="welcome-hint">Open a <code>.json</code> any time from the toolbar menus. Your work autosaves.</div>
+            <button className="wel-card" onClick={() => docInput.current?.click()}>
+              <span>📂</span><div><b>Open a file…</b><i>Load a <code>.json</code> project</i></div>
+            </button>
+            <button className="wel-card" onClick={() => spineInput.current?.click()}>
+              <span>🦴</span><div><b>Import Spine…</b><i>A Spine export — .json + .atlas + .png</i></div>
+            </button>
+            <div className="welcome-hint">Your work autosaves to this browser.</div>
           </section>
         </div>
 
         <button className="welcome-skip" onClick={dismiss}>Skip →</button>
+
+        <input ref={docInput} type="file" accept="application/json,.json" hidden onClick={(e) => ((e.target as HTMLInputElement).value = '')} onChange={(e) => openFile(e.target.files)} />
+        <input ref={spineInput} type="file" accept=".json,.atlas,.txt,.png,.jpg,.jpeg,.webp" multiple hidden onClick={(e) => ((e.target as HTMLInputElement).value = '')} onChange={(e) => importSpine(e.target.files)} />
       </div>
     </div>
   )
