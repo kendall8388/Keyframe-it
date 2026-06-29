@@ -212,6 +212,7 @@ function IkOpts() {
   const doc = useStore((s) => s.doc)
   const boneId = useStore((s) => s.selectedBoneId)
   const bendFlip = useStore((s) => s.bendFlip)
+  const mode = useStore((s) => s.mode)
   const st = useStore.getState
   const bone = doc.bones.find((b) => b.id === boneId)
   if (!bone || !bone.parentId)
@@ -231,6 +232,18 @@ function IkOpts() {
           <button className="mini on" onClick={() => st().toggleIkFlip(ik.id)} title="Flip the elbow/knee bend of this IK target">⛓ Target{ik.flip ? ' (flipped)' : ''}</button>
           <button className={'mini' + (ik.stretch ? ' on' : '')} onClick={() => st().toggleIkStretch(ik.id)} title="Stretchy IK — the limb elongates to reach a target beyond its length">↔ Stretch</button>
           <button className={'mini' + (ik.volumePreserve ? ' on' : '')} onClick={() => st().toggleIkVolume(ik.id)} title="Volume-preserving — the limb thins as it stretches (squash & stretch)">⬍ Volume</button>
+          <label className="to-mix" title="IK influence — blend between FK (0%) and full IK (100%). Animatable: turn on REC and drag to key it over the clip.">
+            mix
+            <input type="range" min={0} max={1} step={0.05} value={ik.mix ?? 1} onChange={(e) => st().setIkMix(ik.id, +e.target.value)} />
+            <span className="to-mix-val">{Math.round((ik.mix ?? 1) * 100)}%</span>
+          </label>
+          {mode === 'animate' && (
+            <button className="mini" onClick={() => st().keyIkMix(ik.id)} title="Key the current IK mix at the playhead">◆ key mix</button>
+          )}
+          <label className="to-soft" title="Soft reach — world units near full extension over which the chain eases in (prevents the snap-straight pop). 0 = off.">
+            soft
+            <input type="number" min={0} max={400} step={5} value={ik.softness ?? 0} onChange={(e) => st().setIkSoftness(ik.id, +e.target.value || 0)} />
+          </label>
           <button className="mini danger" onClick={() => st().deleteIkConstraint(ik.id)}>remove</button>
         </>
       ) : (

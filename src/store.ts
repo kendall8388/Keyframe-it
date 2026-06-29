@@ -223,6 +223,10 @@ interface EditorState {
   toggleIkFlip: (id: string) => void
   toggleIkStretch: (id: string) => void // stretchy IK: elongate the chain to reach a far target
   toggleIkVolume: (id: string) => void // volume-preserving scaleY while stretched (squash & stretch)
+  setIkMix: (id: string, mix: number) => void // IK influence 0..1 (setup, or keyed when recording)
+  setIkSoftness: (id: string, softness: number) => void // soft-reach world units near full extension
+  keyIkMix: (id: string) => void // key the constraint's current mix at the playhead
+  deleteIkMixKey: (id: string, time: number) => void
   deleteIkKey: (id: string, time: number) => void
   // sliders (apply a frame of another animation as a constraint)
   slidersOpen: boolean
@@ -2526,7 +2530,7 @@ export const useStore = create<EditorState>((set, get) => ({
       // turn IK OFF for THIS clip (it now plays as FK) but keep the rig's IK targets,
       // so other animations that rely on them are untouched
       const animations = s.doc.animations.map((a) =>
-        a.id === anim.id ? { ...a, tracks, ikTracks: undefined, ikEnabled: false } : a,
+        a.id === anim.id ? { ...a, tracks, ikTracks: undefined, ikMixTracks: undefined, ikEnabled: false } : a,
       )
       return { doc: { ...s.doc, animations } }
     }),
@@ -2660,6 +2664,57 @@ export const useStore = create<EditorState>((set, get) => ({
         ),
       },
     })),
+
+  setIkMix: (id, mix) =>
+    set((s) => {
+      const m = Math.max(0, Math.min(1, mix))
+      // in animate mode with recording on, key the mix at the playhead instead of editing setup
+      if (s.mode === 'animate' && s.recording && s.activeAnimationId) {
+        return mapActiveAnim(s, (anim) => {
+          const tracks = { ...(anim.ikMixTracks ?? {}) }
+          const track = tracks[id] ?? { ikId: id, keys: [] }
+          const t = Math.max(0, Math.min(anim.duration, s.playhead))
+          const keys = track.keys.filter((k) => Math.abs(k.time - t) > EPS)
+          keys.push({ time: t, mix: m, easing: 'easeInOut' as const })
+          keys.sort((a, b) => a.time - b.time)
+          tracks[id] = { ...track, keys }
+          return { ...anim, ikMixTracks: tracks }
+        })
+      }
+      return {
+        doc: { ...s.doc, ikConstraints: (s.doc.ikConstraints ?? []).map((c) => (c.id === id ? { ...c, mix: m } : c)) },
+      }
+    }),
+  setIkSoftness: (id, softness) =>
+    set((s) => ({
+      doc: { ...s.doc, ikConstraints: (s.doc.ikConstraints ?? []).map((c) => (c.id === id ? { ...c, softness: Math.max(0, softness) } : c)) },
+    })),
+  keyIkMix: (id) =>
+    set((s) => {
+      if (s.mode !== 'animate' || !s.activeAnimationId) return s
+      const con = (s.doc.ikConstraints ?? []).find((c) => c.id === id)
+      if (!con) return s
+      return mapActiveAnim(s, (anim) => {
+        const tracks = { ...(anim.ikMixTracks ?? {}) }
+        const track = tracks[id] ?? { ikId: id, keys: [] }
+        const t = Math.max(0, Math.min(anim.duration, s.playhead))
+        const keys = track.keys.filter((k) => Math.abs(k.time - t) > EPS)
+        keys.push({ time: t, mix: con.mix ?? 1, easing: 'easeInOut' as const })
+        keys.sort((a, b) => a.time - b.time)
+        tracks[id] = { ...track, keys }
+        return { ...anim, ikMixTracks: tracks }
+      })
+    }),
+  deleteIkMixKey: (id, time) =>
+    set((s) =>
+      mapActiveAnim(s, (anim) => {
+        const tracks = { ...(anim.ikMixTracks ?? {}) }
+        const track = tracks[id]
+        if (!track) return anim
+        tracks[id] = { ...track, keys: track.keys.filter((k) => Math.abs(k.time - time) > EPS) }
+        return { ...anim, ikMixTracks: tracks }
+      }),
+    ),
 
   loadDoc: (doc) => {
     clearSaveTarget() // a different document — forget the previous save file

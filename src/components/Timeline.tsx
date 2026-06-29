@@ -44,6 +44,7 @@ export function Timeline() {
   const deleteAttachmentKey = useStore((s) => s.deleteAttachmentKey)
   const deleteDrawOrderKey = useStore((s) => s.deleteDrawOrderKey)
   const deleteIkKey = useStore((s) => s.deleteIkKey)
+  const deleteIkMixKey = useStore((s) => s.deleteIkMixKey)
   const deleteSliderKey = useStore((s) => s.deleteSliderKey)
   const deleteTransformMixKey = useStore((s) => s.deleteTransformMixKey)
   const selectKey = useStore((s) => s.selectKey)
@@ -668,6 +669,32 @@ export function Timeline() {
                         e.stopPropagation()
                         deleteIkKey(con.id, k.time)
                       }}
+                    />
+                  ))}
+                </div>
+              </div>
+            )
+          })}
+
+          {/* IK mix rows (animatable IK influence 0..1) — only shown once keyed */}
+          {(doc.ikConstraints ?? []).map((con) => {
+            const mtrack = anim.ikMixTracks?.[con.id]
+            if (!mtrack?.keys.length) return null
+            return (
+              <div className="tl-row" key={'ikmix-' + con.id} style={{ display: 'contents' }}>
+                <div className="tl-label-col deform" title="IK mix (influence) track">
+                  ⛓% {con.name}
+                </div>
+                <div className="tl-track" onMouseDown={scrub}>
+                  <div className="playhead thin" style={{ left: `${pct(playhead)}%` }} />
+                  {mtrack.keys.map((k) => (
+                    <div
+                      key={k.time}
+                      className="key ik"
+                      style={{ left: `${pct(k.time)}%` }}
+                      title={`mix ${Math.round(k.mix * 100)}% @ ${k.time.toFixed(2)}s — double-click to delete`}
+                      onMouseDown={(e) => { e.stopPropagation(); setPlayhead(k.time) }}
+                      onDoubleClick={(e) => { e.stopPropagation(); deleteIkMixKey(con.id, k.time) }}
                     />
                   ))}
                 </div>

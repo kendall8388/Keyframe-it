@@ -580,7 +580,26 @@ export function resolveIkTarget(
   return { x: lerp(lo.x, hi.x, t), y: lerp(lo.y, hi.y, t) }
 }
 
+/** Resolve an IK constraint's mix (influence, 0..1) at `time` from its mix track, else the setup mix. */
+export function resolveIkMix(anim: Animation | null, ikId: string, time: number, setupMix: number): number {
+  const keys = anim?.ikMixTracks?.[ikId]?.keys
+  if (!keys || keys.length === 0) return setupMix
+  if (time <= keys[0].time) return keys[0].mix
+  const last = keys[keys.length - 1]
+  if (time >= last.time) return last.mix
+  let lo = keys[0]
+  let hi = last
+  for (let i = 0; i < keys.length - 1; i++) {
+    if (time >= keys[i].time && time <= keys[i + 1].time) { lo = keys[i]; hi = keys[i + 1]; break }
+  }
+  if (lo.easing === 'step') return lo.mix
+  const span = hi.time - lo.time
+  const raw = span <= 0 ? 0 : (time - lo.time) / span
+  return lerp(lo.mix, hi.mix, applyEasing(lo.easing, raw))
+}
+
 const RAD2DEG = 180 / Math.PI
+const DEG2RAD = Math.PI / 180
 
 /**
  * Full world-matrix solve for a frame: forward kinematics, then path
@@ -649,7 +668,9 @@ export function poseWorld(doc: SkeletonDoc, anim: Animation | null, time: number
     let changed = false
     for (const con of iks) {
       const target = resolveIkTarget(anim, con.id, time, con.x, con.y)
-      if (solveIkInto(byId, childCount, world, curLocals, newLocals, { ...con, ...target }))
+      const mix = resolveIkMix(anim, con.id, time, con.mix ?? 1)
+      if (mix <= 1e-3) continue // no IK influence at this time — leave the FK pose
+      if (solveIkInto(byId, childCount, world, curLocals, newLocals, { ...con, ...target, mix }))
         changed = true
     }
     if (changed) {
@@ -698,8 +719,9 @@ function solveIkInto(
   world: Map<string, Mat>,
   curLocals: Map<string, Transform>,
   newLocals: Map<string, Transform>,
-  con: { boneId: string; x: number; y: number; chain?: number; flip?: boolean; stretch?: boolean; volumePreserve?: boolean },
+  con: { boneId: string; x: number; y: number; chain?: number; flip?: boolean; stretch?: boolean; volumePreserve?: boolean; mix?: number; softness?: number },
 ): boolean {
+  const mix = con.mix ?? 1
   const eff = byId.get(con.boneId)
   if (!eff) return false
   const maxChain = con.chain && con.chain > 0 ? con.chain : 8
@@ -749,7 +771,23 @@ function solveIkInto(
     )
   }
 
-  const solved = solveFabrik(joints, lengths, con.x, con.y)
+  // softness: ease the reach over the last `softness` world units so the chain doesn't snap straight
+  // near full extension (an approximation of Spine's IK softness for an N-bone chain).
+  let tgx = con.x, tgy = con.y
+  const softness = con.softness ?? 0
+  if (softness > 0) {
+    const total = lengths.reduce((a, b) => a + b, 0)
+    const bx = joints[0].x, by = joints[0].y
+    const dx = con.x - bx, dy = con.y - by
+    const d = Math.hypot(dx, dy)
+    const soft = total - softness
+    if (d > soft && soft > 0 && d > 1e-6) {
+      const eased = Math.min(total, soft + softness * (1 - Math.exp(-(d - soft) / softness)))
+      tgx = bx + (dx / d) * eased
+      tgy = by + (dy / d) * eased
+    }
+  }
+  const solved = solveFabrik(joints, lengths, tgx, tgy)
 
   // bend-direction flip: reflect interior joints across the base→effector line
   if (segs >= 2) {
@@ -778,10 +816,13 @@ function solveIkInto(
   for (let i = 0; i < segs; i++) {
     const segAng = Math.atan2(solved[i + 1].y - solved[i].y, solved[i + 1].x - solved[i].x)
     const worldRot = segAng - phi[i]
-    const localRot = (worldRot - parentWorldRot) * RAD2DEG
+    const ikLocal = (worldRot - parentWorldRot) * RAD2DEG
     const c = curLocals.get(chain[i].id) ?? chain[i].setup
+    // blend the IK local rotation with the FK (pre-IK) rotation by `mix`; children build on the
+    // BLENDED parent world rotation so a partial mix stays kinematically consistent.
+    const localRot = mix >= 0.999 ? ikLocal : lerpAngle(c.rotation, ikLocal, mix)
     newLocals.set(chain[i].id, { ...c, rotation: localRot })
-    parentWorldRot = worldRot
+    parentWorldRot += localRot * DEG2RAD
   }
 
   // ---- stretch: when the target is beyond reach, elongate the chain to reach it. Scaling the
@@ -792,7 +833,8 @@ function solveIkInto(
     const L = lengths.reduce((a, b) => a + b, 0)
     const D = Math.hypot(con.x - base.x, con.y - base.y)
     if (D > L && L > 1e-3) {
-      const f = D / L
+      // fade the stretch factor toward 1 by `mix` so a partial IK blend stretches proportionally
+      const f = 1 + (D / L - 1) * mix
       const top = chain[0]
       const ik = newLocals.get(top.id) ?? curLocals.get(top.id) ?? top.setup // has the IK rotation
       const setupLike = curLocals.get(top.id) ?? top.setup // un-stretched scale to multiply from

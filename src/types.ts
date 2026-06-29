@@ -206,6 +206,7 @@ export interface Animation {
   drawOrderTrack?: DrawOrderTrack // keyed slot draw order over this clip
   constraintTracks?: Record<string, ConstraintTrack> // constraintId -> position track
   ikTracks?: Record<string, IkTrack> // ikConstraintId -> target-position track
+  ikMixTracks?: Record<string, IkMixTrack> // ikConstraintId -> IK influence (mix) track
   sliderTracks?: Record<string, SliderTrack> // sliderId -> frame track (keyed slider over this clip)
   transformTracks?: Record<string, TransformTrack> // transformConstraintId -> mix track
   ikEnabled?: boolean // whether this clip honors the rig's IK targets (default true)
@@ -271,6 +272,21 @@ export interface IkConstraint {
   flip?: boolean // flip the elbow/knee bend direction
   stretch?: boolean // when the target is beyond reach, elongate the chain (scaleX) to reach it
   volumePreserve?: boolean // while stretched, shrink scaleY opposite to scaleX (squash & stretch)
+  mix?: number // 0..1 IK influence blended onto the FK pose (default 1 = full IK). Animatable via ikMixTracks.
+  softness?: number // world units near full extension over which the reach eases in (default 0 = off)
+}
+
+/** A keyframe of an IK constraint's `mix` (influence) over a main animation's timeline. */
+export interface IkMixKeyframe {
+  time: number
+  mix: number
+  easing: Easing
+  bezier?: [number, number, number, number]
+}
+
+export interface IkMixTrack {
+  ikId: string
+  keys: IkMixKeyframe[]
 }
 
 export type SliderProperty = 'rotation' | 'x' | 'y' | 'scaleX' | 'scaleY'

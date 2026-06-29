@@ -126,6 +126,8 @@ const SECTIONS: DocSection[] = [
       { t: 'p', text: 'Inverse kinematics keeps a foot or hand at a world target while the body moves over it — essential for believable walks and any grounded, leaning, or pushing pose.' },
       { t: 'list', items: [
         'Animate the IK target; the limb bones follow automatically (don’t also hand-key them).',
+        'Mix blends IK influence from 0% (free FK) to 100% (full IK). Turn on REC and drag the mix slider to key it over a clip — fade IK in/out mid-animation (e.g. a foot that plants, then swings free).',
+        'Softness eases the reach near full extension so the limb doesn’t snap straight.',
         'Stretch lets a chain elongate to reach a far target; volume-preserve squashes the other axis (squash & stretch).',
         'For free limbs in the air (waves, kicks), leave IK off and rotate the limb bones directly.',
       ] },
