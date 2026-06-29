@@ -51,19 +51,20 @@ export function WelcomeModal() {
                 <button disabled={!customOk} onClick={makeCustom} title={`Blank ${customOk ? customSize : '?'}×${customOk ? customSize : '?'} symbol`}>Create</button>
               </div>
             </div>
-            <button className="wel-card" onClick={() => pick(() => s.loadExample())}>
-              <span>🐱</span><div><b>Character Example</b><i>Rigged character with clips to explore</i></div>
-            </button>
-            <button className="wel-card" onClick={() => pick(() => s.loadMonkeyExample())}>
-              <span>🐵</span><div><b>Monkey Character</b><i>Hand-rigged skeleton with a breathing idle + blink</i></div>
-            </button>
             <button className="wel-card" onClick={() => pick(() => { if (!isEmpty) s.newDoc() })}>
               <span>◆</span><div><b>Empty Project</b><i>Start from scratch (just a root bone)</i></div>
             </button>
           </section>
 
           <section>
-            <h3>Slot symbols</h3>
+            <h3>Examples</h3>
+            <button className="wel-card" onClick={() => pick(() => s.loadExample())}>
+              <span>🐱</span><div><b>Character Example</b><i>Rigged character with clips to explore</i></div>
+            </button>
+            <button className="wel-card" onClick={() => pick(() => s.loadMonkeyExample())}>
+              <span>🐵</span><div><b>Monkey Character</b><i>Hand-rigged skeleton with a breathing idle + blink</i></div>
+            </button>
+            <div className="wel-sublabel">Slot symbols</div>
             <div className="wel-grid">
               {SYMBOL_KINDS.map(({ kind, label }) => (
                 <button key={kind} className="wel-card sm" onClick={() => pick(() => s.loadSlotSymbol(kind))}>
