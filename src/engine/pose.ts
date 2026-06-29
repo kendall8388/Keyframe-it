@@ -771,20 +771,22 @@ function solveIkInto(
     )
   }
 
-  // softness: ease the reach over the last `softness` world units so the chain doesn't snap straight
-  // near full extension (an approximation of Spine's IK softness for an N-bone chain).
+  // softness: ease the reach so the chain approaches full extension smoothly instead of snapping
+  // straight. Uses Spine's IK-softness easing curve — the effective reach is smoothed across the
+  // band [total-softness, total+softness] — generalised to this N-bone chain via the total length.
   let tgx = con.x, tgy = con.y
   const softness = con.softness ?? 0
   if (softness > 0) {
     const total = lengths.reduce((a, b) => a + b, 0)
     const bx = joints[0].x, by = joints[0].y
     const dx = con.x - bx, dy = con.y - by
-    const d = Math.hypot(dx, dy)
-    const soft = total - softness
-    if (d > soft && soft > 0 && d > 1e-6) {
-      const eased = Math.min(total, soft + softness * (1 - Math.exp(-(d - soft) / softness)))
-      tgx = bx + (dx / d) * eased
-      tgy = by + (dy / d) * eased
+    const td = Math.hypot(dx, dy)
+    const sd = td - total + softness
+    if (sd > 0 && td > 1e-6) {
+      const p = Math.min(1, sd / (2 * softness)) - 1
+      const eff = Math.max(0, Math.min(total - softness * p * p, td))
+      tgx = bx + (dx / td) * eff
+      tgy = by + (dy / td) * eff
     }
   }
   const solved = solveFabrik(joints, lengths, tgx, tgy)
