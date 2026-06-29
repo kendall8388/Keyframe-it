@@ -197,7 +197,20 @@ export function Toolbar() {
         <MenuItem onClick={packageProject} title="Package Project — bundle the project + all its images into a .zip to share with teammates or clients">
           📦 Package Project (.zip)
         </MenuItem>
+        <MenuDivider />
+        <MenuItem onClick={() => useStore.getState().setHelpOpen(true)} title="Help & documentation — how features work, usage tips, and answers to common questions">
+          ❓ Help &amp; Docs…
+        </MenuItem>
       </Menu>
+
+      <button
+        className="icon-btn help-btn"
+        onClick={() => useStore.getState().setHelpOpen(true)}
+        title="Help & documentation — how features work, usage tips, and answers to common questions"
+        aria-label="Help & documentation"
+      >
+        ?
+      </button>
 
       <div className="group icon-group">
         <button

@@ -158,6 +158,9 @@ interface EditorState {
   // AI rig modal visibility
   aiRigOpen: boolean
   setAiRigOpen: (v: boolean) => void
+  // Help / documentation modal visibility
+  helpOpen: boolean
+  setHelpOpen: (v: boolean) => void
   // Poser modal visibility
   poserOpen: boolean
   setPoserOpen: (v: boolean) => void
@@ -670,6 +673,7 @@ export const useStore = create<EditorState>((set, get) => ({
   welcomeOpen: false,
   aiOpen: false,
   aiRigOpen: false,
+  helpOpen: false,
   poserOpen: false,
   activeSkinId: null,
   projectId: INITIAL_PROJECT_ID,
@@ -2759,6 +2763,7 @@ export const useStore = create<EditorState>((set, get) => ({
   setWelcomeOpen: (v) => set({ welcomeOpen: v }),
   setAiOpen: (v) => set({ aiOpen: v }),
   setAiRigOpen: (v) => set({ aiRigOpen: v }),
+  setHelpOpen: (v) => set({ helpOpen: v }),
   setPoserOpen: (v) => set({ poserOpen: v }),
 
   capturePose: (name) => {

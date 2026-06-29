@@ -1,0 +1,300 @@
+import { useMemo, useState } from 'react'
+import { useStore } from '../store'
+
+// ---- documentation content (grounded in the actual features) ----------------
+
+type Block =
+  | { t: 'p'; text: string }
+  | { t: 'sub'; text: string }
+  | { t: 'steps'; items: string[] }
+  | { t: 'list'; items: string[] }
+  | { t: 'tip'; text: string }
+
+interface DocSection {
+  id: string
+  icon: string
+  title: string
+  blocks: Block[]
+}
+
+const SECTIONS: DocSection[] = [
+  {
+    id: 'start', icon: '🚀', title: 'Getting started',
+    blocks: [
+      { t: 'p', text: 'Keyframe.it is a 2D skeletal animation editor for game-ready sprites — especially slot-machine / game symbols. You build a skeleton over your art, pose and animate it, then export to pixi-spine (or GIF, sprite sheet, video).' },
+      { t: 'sub', text: 'Start a project' },
+      { t: 'list', items: [
+        'New Slot Symbol — a blank square cell to drop art into. Bigger authors crisper; you can shrink later.',
+        'Character / Monkey example — a fully rigged character with clips to explore and learn from.',
+        'Slot symbols (gem, coin, seven…) — ready-made starters.',
+        'Empty project — just a root bone, build from scratch.',
+      ] },
+      { t: 'p', text: 'Reopen this start screen any time by clicking the ◆ Keyframe.it brand (top-left).' },
+      { t: 'tip', text: 'Your work autosaves to this browser. Find past work under the menu → 📁 Projects…' },
+    ],
+  },
+  {
+    id: 'images', icon: '🖼', title: 'Images & assets',
+    blocks: [
+      { t: 'p', text: 'Every visible part is an image asset placed on a slot. Bring art in several ways:' },
+      { t: 'list', items: [
+        'Import Images… — one or more PNGs; drag-drop also works.',
+        'Import PSD… — every layer becomes a part. Choose Parts only, a bone per layer, or auto-rig hierarchy in the menu.',
+        'Slice Sheet… — cut parts out of a sprite/part sheet.',
+        'Import Spine… — bring in an existing Spine export (see “Importing Spine”).',
+      ] },
+      { t: 'sub', text: 'Image editor' },
+      { t: 'p', text: 'Open Images / Edit… to clean up art: split an image into layers, flip a layer H/V, scale-up on import, set the canvas size, and Clean edges to defringe magic-wand halos. It has its own Undo/Redo.' },
+      { t: 'tip', text: 'Fuzzy edges on export? They come from atlas edge-bleed — Clean edges and the exporter’s edge extrusion handle most of it.' },
+    ],
+  },
+  {
+    id: 'rigging', icon: '🦴', title: 'Bones & rigging',
+    blocks: [
+      { t: 'p', text: 'A bone is a pivot. Parts attached to a bone move/rotate/scale with it, and child bones inherit their parent’s motion — so rotating a hip swings the whole leg (forward kinematics).' },
+      { t: 'sub', text: 'Build a skeleton' },
+      { t: 'steps', items: [
+        'Select a part in the Hierarchy or viewport.',
+        'Add a bone for it (it’s created at the part’s pivot, as a child of the part’s current bone).',
+        'Position each bone so its origin sits at the joint.',
+        'Attach parts to bones — drag a slot row onto a bone row in the Hierarchy, or right-click for “Attach selected parts → bone”. Multi-select to batch.',
+      ] },
+      { t: 'p', text: 'The setup pose is the rig’s rest position. Re-attaching a part to a different bone preserves its on-screen position.' },
+      { t: 'tip', text: 'Prefer fewer, well-placed bones. You can also let AI place a starting skeleton — see “AI rig”.' },
+    ],
+  },
+  {
+    id: 'posing', icon: '🎯', title: 'Posing & the gizmo',
+    blocks: [
+      { t: 'p', text: 'Select a bone or part and use the on-canvas gizmo to move, rotate, and scale it.' },
+      { t: 'list', items: [
+        'Drag the ring to rotate, the axis handles to scale on one axis, the gold circle for uniform (even) scale.',
+        'Flip H / Flip V (in the Inspector) mirror a part by negating its scale — the gizmo handles stay correct when flipped.',
+        'Lock a bone/part so it can’t be picked or moved by accident.',
+      ] },
+      { t: 'tip', text: 'For grounded characters, keep feet planted — animate with IK rather than scaling the body, so feet don’t float.' },
+    ],
+  },
+  {
+    id: 'draworder', icon: '🗂', title: 'Slots & draw order',
+    blocks: [
+      { t: 'p', text: 'Each part is a slot with a draw order (back-to-front). Reorder slots in the Hierarchy to control what’s in front.' },
+      { t: 'p', text: 'When parts cross depth during a motion (a hand passing the face, a head turn), key the draw order at that time so occlusion changes mid-animation. AI animations add these automatically when needed.' },
+    ],
+  },
+  {
+    id: 'animation', icon: '🎬', title: 'Animation & timeline',
+    blocks: [
+      { t: 'p', text: 'An animation (clip) is a set of keyframes over time. Pose the rig at a time, and a keyframe records each moved bone’s transform.' },
+      { t: 'sub', text: 'Workflow' },
+      { t: 'steps', items: [
+        'Create or pick a clip, set its duration.',
+        'Scrub the playhead, pose the rig, key the change.',
+        'Set each key’s easing — easeInOut (smooth), easeOut (impacts/lands), easeIn (wind-ups), linear, step (snap/hold).',
+        'Play to preview; loop for cyclic motion.',
+      ] },
+      { t: 'list', items: [
+        'Transport controls jump to start/end and to the next/previous keyframe.',
+        'The dope sheet supports box-select across rows; collapse sub-tracks to compact it.',
+        'Cyclic clips (idle, walk) must loop — the pose at the end should equal the pose at time 0.',
+      ] },
+      { t: 'tip', text: 'Uniform easeInOut everywhere is what makes animation look floaty. Vary easing deliberately for snap and weight.' },
+    ],
+  },
+  {
+    id: 'graph', icon: '📈', title: 'Graph editor',
+    blocks: [
+      { t: 'p', text: 'The Graph editor (a tab in the bottom dock) shows each channel as a curve. Drag keys and bezier handles to shape timing precisely — overshoot, anticipation, a sharp “whip”.' },
+      { t: 'p', text: 'Time zoom is shared with the timeline, so both stay in sync.' },
+    ],
+  },
+  {
+    id: 'mesh', icon: '🕸', title: 'Meshes & weights',
+    blocks: [
+      { t: 'p', text: 'A mesh lets a part bend and flex instead of moving rigidly. Weights bind each mesh vertex to one or more bones, so the art deforms as bones move (skinning).' },
+      { t: 'list', items: [
+        'Only mesh parts that actually need to bend/squash/wave — rigid pivoted parts pose more cleanly.',
+        'Single-bone weighting = rigid (no warp). Spreading weight across a far-swinging bone is what causes ugly warping.',
+        'Free-form deform (FFD) keys the mesh vertices directly for shapes a skeleton can’t make.',
+      ] },
+      { t: 'tip', text: 'If a meshed hand warps during a swing, re-bind it fully to its own hand bone so it stays rigid.' },
+    ],
+  },
+  {
+    id: 'ik', icon: '🦿', title: 'IK (planted limbs)',
+    blocks: [
+      { t: 'p', text: 'Inverse kinematics keeps a foot or hand at a world target while the body moves over it — essential for believable walks and any grounded, leaning, or pushing pose.' },
+      { t: 'list', items: [
+        'Animate the IK target; the limb bones follow automatically (don’t also hand-key them).',
+        'Stretch lets a chain elongate to reach a far target; volume-preserve squashes the other axis (squash & stretch).',
+        'For free limbs in the air (waves, kicks), leave IK off and rotate the limb bones directly.',
+      ] },
+    ],
+  },
+  {
+    id: 'springs', icon: '🌿', title: 'Springs / autosway',
+    blocks: [
+      { t: 'p', text: 'A spring on a bone makes its rotation lag toward the posed value — free, natural secondary motion for floppy parts (tails, ears, hair, cloth) that responds to the body’s movement and ambient wind.' },
+      { t: 'list', items: [
+        'Tune stiffness (higher = snappier), damping (higher = less bouncy), and wind response.',
+        'In a chain, make tips floppier (lower stiffness) than their base.',
+        'Spring only genuinely floppy parts — never limbs, hands, feet, head, or the core.',
+      ] },
+      { t: 'tip', text: 'When AI animates, it puts secondary parts on springs instead of hand-keying them — the body motion whips them naturally.' },
+    ],
+  },
+  {
+    id: 'constraints', icon: '🔗', title: 'Constraints & sliders',
+    blocks: [
+      { t: 'sub', text: 'Transform constraints' },
+      { t: 'p', text: 'Map one bone’s property onto another’s (cross-type) — e.g. translating a control bone rotates or scales a target — remapped through a range and blended by a mix amount.' },
+      { t: 'sub', text: 'Path constraints' },
+      { t: 'p', text: 'Constrain a bone to a position along a spline path, optionally oriented to the tangent.' },
+      { t: 'sub', text: 'Sliders' },
+      { t: 'p', text: 'A slider applies a chosen frame of another animation on top of the current pose, mixed in. Drive it manually, key it over a clip, or wire it to a control bone / on-canvas joystick — great for reusing motion or blending shapes.' },
+    ],
+  },
+  {
+    id: 'ai-animate', icon: '✨', title: 'AI animate',
+    blocks: [
+      { t: 'p', text: 'Describe a motion and Claude generates keyframes for your rig — applying real animation principles (anticipation, follow-through, arcs), plus springs, draw order, image swaps, color/tint, and IK where useful.' },
+      { t: 'sub', text: 'Symbol pack' },
+      { t: 'p', text: 'In AI animate, switch to 🎰 Symbol pack to generate the full slot-symbol set — idle, win, drop, destroy — in one click. Idle loops, win pops with overshoot, drop falls and squash-lands, destroy collapses and fades fully out. Each lands as its own refinable clip.' },
+      { t: 'sub', text: 'Setup' },
+      { t: 'list', items: [
+        'Paste an Anthropic API key (console.anthropic.com). It’s stored only in this browser and calls Claude directly; generations are billed to your key.',
+        'Pick a model (Opus = best, Sonnet = balanced, Haiku = fastest). “Higher quality (thinking)” improves motion at extra cost.',
+        'Build or load a rig first — AI animate needs bones to move.',
+      ] },
+      { t: 'tip', text: 'Generate, then refine: AI gives a strong first pass you tweak in the timeline rather than starting from a blank clip.' },
+    ],
+  },
+  {
+    id: 'ai-rig', icon: '🪄', title: 'AI rig',
+    blocks: [
+      { t: 'p', text: 'AI rig from image places a skeleton on a character and slices the parts onto it — a rough starting rig you refine and animate.' },
+      { t: 'list', items: [
+        'Best input: one character in a neutral A/T-pose, facing forward, limbs apart, plain/transparent background.',
+        'Sketch the skeleton yourself for the most reliable result — you place the joints, AI slices parts onto them.',
+        'Scene rig (⚡) rigs parts already in the scene (e.g. from a PSD import) without needing an image.',
+        'Auto mesh + weight is optional — off gives rigid parts that pose more cleanly.',
+      ] },
+    ],
+  },
+  {
+    id: 'import-spine', icon: '🦴', title: 'Importing Spine',
+    blocks: [
+      { t: 'p', text: 'Menu → 🦴 Import Spine… brings an existing Spine 3.8/4.x export into Keyframe.it. Select its .json, .atlas, and .png together.' },
+      { t: 'p', text: 'It rebuilds bones, slots, region art, and bone/color/attachment/draw-order animations.' },
+      { t: 'sub', text: 'v1 limitations (warned on import)' },
+      { t: 'list', items: [
+        'Mesh attachments import as flat regions (mesh deform/weights are dropped).',
+        'Clipping, IK, path, and transform constraints are skipped.',
+      ] },
+      { t: 'tip', text: 'Great for the “export placed art from Spine → rig & animate here” workflow, or to refine AI-generated Spine JSON.' },
+    ],
+  },
+  {
+    id: 'export', icon: '⬇', title: 'Exporting',
+    blocks: [
+      { t: 'p', text: 'Menu → ⬇ Export… offers several outputs:' },
+      { t: 'list', items: [
+        'Spine bundle (.json + .atlas + .png) — loads directly in pixi-spine and other Spine runtimes; every clip is baked so IK, springs, and constraints transfer faithfully. Includes a self-contained test.html you can double-click to preview.',
+        'A 2× resolution option supersamples the texture for crisp high-DPI output.',
+        'GIF, sprite sheet, and video need an animation; Atlas, HTML, and PSD work without one.',
+        'Package Project (.zip) bundles the project + all images to share with teammates.',
+      ] },
+      { t: 'tip', text: 'Keep the .json, .atlas, and .png together in the same folder when loading the bundle in your game.' },
+    ],
+  },
+  {
+    id: 'problems', icon: '⚠️', title: 'Problems panel',
+    blocks: [
+      { t: 'p', text: 'The Problems panel flags issues that would break an export or look wrong — empty parts (a slot with no image/clip), duplicate names, sliders pointing at a missing animation, and similar.' },
+      { t: 'tip', text: 'Aim for zero problems before exporting — each one names the part/clip involved so you can jump straight to it.' },
+    ],
+  },
+  {
+    id: 'tips', icon: '💡', title: 'Tips & workspace',
+    blocks: [
+      { t: 'list', items: [
+        'Ctrl+S saves (re-saves to the same file once you’ve saved before).',
+        'Work autosaves to this browser; reopen past projects from menu → 📁 Projects…',
+        'Panels are dockable into side/bottom zones and can be tabbed; save arrangements as named layout presets.',
+        'Refreshing reopens your last session from autosave — to get an updated bundled example, re-load it from the start screen.',
+      ] },
+    ],
+  },
+]
+
+// ---- rendering --------------------------------------------------------------
+
+function BlockView({ b }: { b: Block }) {
+  switch (b.t) {
+    case 'p': return <p>{b.text}</p>
+    case 'sub': return <h4 className="help-sub">{b.text}</h4>
+    case 'tip': return <div className="help-tip">💡 {b.text}</div>
+    case 'list': return <ul>{b.items.map((it, i) => <li key={i}>{it}</li>)}</ul>
+    case 'steps': return <ol>{b.items.map((it, i) => <li key={i}>{it}</li>)}</ol>
+  }
+}
+
+const blockText = (b: Block): string => ('text' in b ? b.text : b.items.join(' '))
+const sectionText = (s: DocSection) => (s.title + ' ' + s.blocks.map(blockText).join(' ')).toLowerCase()
+
+export function HelpModal() {
+  const open = useStore((s) => s.helpOpen)
+  const close = () => useStore.getState().setHelpOpen(false)
+  const [query, setQuery] = useState('')
+  const [activeId, setActiveId] = useState(SECTIONS[0].id)
+
+  const q = query.trim().toLowerCase()
+  const filtered = useMemo(() => (q ? SECTIONS.filter((s) => sectionText(s).includes(q)) : SECTIONS), [q])
+  // the section to show: keep the current one if it still matches, else the first match
+  const active = (filtered.find((s) => s.id === activeId) ?? filtered[0]) ?? null
+
+  if (!open) return null
+
+  return (
+    <div className="modal-overlay" onPointerDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="modal help-modal">
+        <div className="modal-head">
+          <span>❓ Help &amp; Documentation</span>
+          <button className="ob-x" onClick={close}>✕</button>
+        </div>
+        <div className="help-search">
+          <input
+            autoFocus
+            placeholder="Search the docs…  (springs, IK, export, symbol pack…)"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+        <div className="help-body">
+          <nav className="help-nav">
+            {filtered.length === 0 && <div className="help-empty">No matches.</div>}
+            {filtered.map((s) => (
+              <button
+                key={s.id}
+                className={active && s.id === active.id ? 'on' : ''}
+                onClick={() => setActiveId(s.id)}
+              >
+                <span className="help-nav-ic">{s.icon}</span> {s.title}
+              </button>
+            ))}
+          </nav>
+          <div className="help-content">
+            {active ? (
+              <>
+                <h3>{active.icon} {active.title}</h3>
+                {active.blocks.map((b, i) => <BlockView key={i} b={b} />)}
+              </>
+            ) : (
+              <div className="help-empty">Nothing matches “{query}”.</div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

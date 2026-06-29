@@ -19,6 +19,7 @@ import { WelcomeModal } from './components/WelcomeModal'
 import { ProjectsModal } from './components/ProjectsModal'
 import { AiModal } from './components/AiModal'
 import { AiRigModal } from './components/AiRigModal'
+import { HelpModal } from './components/HelpModal'
 import { SaveModal } from './components/SaveModal'
 import { PoserPanel } from './components/PoserModal'
 import { TransitionsPanel } from './components/TransitionsPanel'
@@ -294,6 +295,7 @@ export default function App() {
       <ProjectsModal />
       <AiModal />
       <AiRigModal />
+      <HelpModal />
       <SaveModal />
       <ImagesModal />
       <ImageEditor />
