@@ -161,6 +161,11 @@ interface EditorState {
   // Help / documentation modal visibility
   helpOpen: boolean
   setHelpOpen: (v: boolean) => void
+  // Feedback form: a one-shot request (consumed by the SupportMenu) to open the bug/suggestion form
+  feedbackOpen: boolean
+  feedbackKind: 'suggestion' | 'bug'
+  openFeedback: (kind?: 'suggestion' | 'bug') => void
+  setFeedbackOpen: (v: boolean) => void
   // Poser modal visibility
   poserOpen: boolean
   setPoserOpen: (v: boolean) => void
@@ -674,6 +679,8 @@ export const useStore = create<EditorState>((set, get) => ({
   aiOpen: false,
   aiRigOpen: false,
   helpOpen: false,
+  feedbackOpen: false,
+  feedbackKind: 'suggestion',
   poserOpen: false,
   activeSkinId: null,
   projectId: INITIAL_PROJECT_ID,
@@ -2764,6 +2771,8 @@ export const useStore = create<EditorState>((set, get) => ({
   setAiOpen: (v) => set({ aiOpen: v }),
   setAiRigOpen: (v) => set({ aiRigOpen: v }),
   setHelpOpen: (v) => set({ helpOpen: v }),
+  openFeedback: (kind = 'suggestion') => set({ feedbackOpen: true, feedbackKind: kind }),
+  setFeedbackOpen: (v) => set({ feedbackOpen: v }),
   setPoserOpen: (v) => set({ poserOpen: v }),
 
   capturePose: (name) => {

@@ -215,6 +215,19 @@ const SECTIONS: DocSection[] = [
     ],
   },
   {
+    id: 'support', icon: '☕', title: 'Support & feedback',
+    blocks: [
+      { t: 'p', text: 'The ☕ coffee button (top-right, next to the Problems button) is the home for supporting the project and sending us feedback.' },
+      { t: 'list', items: [
+        'Buy me a coffee — optional donations that fund development. Thank you!',
+        'Suggest a feature — tell us what you’d like to see.',
+        'Report a bug — describe what happened; include steps if you can.',
+      ] },
+      { t: 'p', text: 'Suggestions and bug reports go straight to the developers. Leave your email if you’d like a reply (it’s optional).' },
+      { t: 'tip', text: 'Use the buttons at the bottom of this Help window to jump straight to the feedback form.' },
+    ],
+  },
+  {
     id: 'tips', icon: '💡', title: 'Tips & workspace',
     blocks: [
       { t: 'list', items: [
@@ -293,6 +306,11 @@ export function HelpModal() {
               <div className="help-empty">Nothing matches “{query}”.</div>
             )}
           </div>
+        </div>
+        <div className="help-foot">
+          <span className="help-foot-q">Have an idea, or hit a bug?</span>
+          <button onClick={() => { close(); useStore.getState().openFeedback('suggestion') }}>💡 Suggest a feature</button>
+          <button onClick={() => { close(); useStore.getState().openFeedback('bug') }}>🐞 Report a bug</button>
         </div>
       </div>
     </div>

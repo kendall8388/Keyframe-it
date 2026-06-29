@@ -1532,6 +1532,31 @@ button.ai-btn:hover:not(:disabled) {
   padding: 12px;
   font-size: 13px;
 }
+.help-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+}
+.help-foot-q {
+  flex: 1;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.help-foot button {
+  padding: 7px 11px;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.help-foot button:hover {
+  background: var(--panel);
+  border-color: var(--accent);
+}
 .ai-cost {
   padding: 7px 9px;
   background: var(--panel2);

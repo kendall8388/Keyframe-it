@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useStore } from '../store'
 
 // Buy-me-a-coffee + feedback dropdown, sitting next to the Problems button.
 //
@@ -28,6 +29,18 @@ export function SupportMenu() {
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
   const ref = useRef<HTMLDivElement>(null)
+
+  // a one-shot request from elsewhere (e.g. the Help modal) opens the dropdown straight to the form
+  const feedbackOpen = useStore((s) => s.feedbackOpen)
+  const feedbackKind = useStore((s) => s.feedbackKind)
+  useEffect(() => {
+    if (!feedbackOpen) return
+    setKind(feedbackKind)
+    setView('form')
+    setStatus('')
+    setOpen(true)
+    useStore.getState().setFeedbackOpen(false) // consume the request
+  }, [feedbackOpen, feedbackKind])
 
   useEffect(() => {
     if (!open) return
