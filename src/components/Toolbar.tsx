@@ -64,6 +64,25 @@ export function Toolbar() {
   const docInput = useRef<HTMLInputElement>(null)
   const sheetInput = useRef<HTMLInputElement>(null)
   const psdInput = useRef<HTMLInputElement>(null)
+  const spineInput = useRef<HTMLInputElement>(null)
+
+  const onSpine = async (files: FileList | null) => {
+    if (!files?.length) return
+    try {
+      const { importSpineFiles } = await import('../importSpine')
+      const { doc, warnings } = await importSpineFiles(Array.from(files))
+      loadDoc(doc)
+      if (warnings.length) {
+        alert(
+          `Imported “${doc.name}” — ${doc.bones.length - 1} bones, ${doc.slots.length} parts, ${doc.animations.length} clips.\n\n` +
+            `Note (v1 limitations):\n• ` + warnings.slice(0, 8).join('\n• ') +
+            (warnings.length > 8 ? `\n…and ${warnings.length - 8} more.` : ''),
+        )
+      }
+    } catch (err) {
+      alert('Could not import that Spine export: ' + (err as Error).message)
+    }
+  }
 
   const onPsd = async (files: FileList | null) => {
     const f = files?.[0]
@@ -155,6 +174,9 @@ export function Toolbar() {
         </MenuItem>
         <MenuItem onClick={() => psdInput.current?.click()} title="Import a .psd — every layer becomes a part">
           🗂 Import PSD…
+        </MenuItem>
+        <MenuItem onClick={() => spineInput.current?.click()} title="Import a Spine export — select its .json, .atlas and .png together">
+          🦴 Import Spine…
         </MenuItem>
         <div className="menu-row" onClick={(e) => e.stopPropagation()}>
           <span>PSD import</span>
@@ -328,6 +350,7 @@ export function Toolbar() {
         onChange={(e) => onPsd(e.target.files)}
       />
       <input ref={docInput} type="file" accept="application/json,.json" hidden onClick={(e) => ((e.target as HTMLInputElement).value = '')} onChange={(e) => onOpenDoc(e.target.files)} />
+      <input ref={spineInput} type="file" accept=".json,.atlas,.txt,.png,.jpg,.jpeg,.webp" multiple hidden onClick={(e) => ((e.target as HTMLInputElement).value = '')} onChange={(e) => onSpine(e.target.files)} />
     </div>
   )
 }
