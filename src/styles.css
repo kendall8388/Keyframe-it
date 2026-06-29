@@ -1399,6 +1399,27 @@ button.ai-btn:hover:not(:disabled) {
   flex-wrap: wrap;
   gap: 5px;
 }
+.ai-mode-tabs {
+  display: flex;
+  gap: 4px;
+  background: var(--panel2);
+  padding: 3px;
+  border-radius: 7px;
+}
+.ai-mode-tabs button {
+  flex: 1;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.ai-mode-tabs button.on {
+  background: var(--accent);
+  color: #fff;
+}
 .ai-cost {
   padding: 7px 9px;
   background: var(--panel2);

@@ -401,6 +401,86 @@ export function specToAnimation(spec: AnimSpec, doc: SkeletonDoc): Animation {
   return anim
 }
 
+// ---- Slot-symbol animation pack -------------------------------------------
+// One-click set of the standard game-symbol clips. Each entry is just a tuned
+// description fed through the same generateAnimation path; `invisibleEnd` adds a
+// guaranteed full fade-out so a "destroy" clip always leaves nothing on screen.
+export interface PackClip { name: string; description: string; invisibleEnd?: boolean }
+
+export const SYMBOL_PACK: PackClip[] = [
+  {
+    name: 'idle',
+    description:
+      'A subtle, seamlessly LOOPING idle for a slot-machine symbol resting on the reel. Keep it gentle and constant-playing: a slow breathing scale (about 3-5%), a soft vertical bob and/or sway driven from the core/root bone, and let any floppy secondary parts (ears, hair, tail, whiskers, cloth) sway via autosway springs rather than hand-keying. It MUST loop perfectly — every moving bone\'s pose at time=duration equals its pose at time 0. Duration about 2-3s. Understated.',
+  },
+  {
+    name: 'win',
+    description:
+      'An exciting WIN celebration for a slot symbol that just paid out. Snappy and energetic, about 0.9-1.3s: a quick anticipation squash down, then a bouncy POP upward with a scale overshoot (stretch up to ~1.15-1.25x) and a happy wiggle/tilt, then settle back to the exact rest pose. Use easeOut on the pop and a slight overshoot bezier on the settle. Drive the bounce from the core/root so the WHOLE symbol moves; let secondary parts whip via springs. End back at the rest pose.',
+  },
+  {
+    name: 'drop',
+    description:
+      'The symbol DROPS in from above and lands on the reel. Start raised up (core/root y about -220 to -320, i.e. well above rest) and slightly stretched vertically, fall with acceleration (easeIn on the way down), then HIT with a squash on impact (scaleY down, scaleX up), overshoot back up, and settle to the exact rest pose. About 0.7-1.0s. Classic falling squash-and-stretch landing. End at the rest pose.',
+  },
+  {
+    name: 'destroy',
+    description:
+      'The symbol is DESTROYED / cleared from the reel and MUST end completely invisible. A tiny anticipation (small scale-up or shake, ~0.1s), then collapse: scale the whole symbol down toward zero from the core/root WHILE fading EVERY slot\'s color alpha from 1 to 0 so nothing remains by the end. Provide a "colors" track for every slot whose final key is alpha 0. About 0.5-0.8s, snappy. Nothing visible at the final frame.',
+    invisibleEnd: true,
+  },
+]
+
+/** Guarantee a clip ends fully transparent: every slot gets a color track whose
+ *  final key (at duration) is alpha 0, preserving any fade the model already authored. */
+export function enforceInvisibleEnd(spec: AnimSpec, doc: SkeletonDoc): AnimSpec {
+  const dur = Math.max(0.1, spec.duration || 1)
+  const fadeStart = dur * 0.55
+  const colors = (spec.colors ?? []).map((c) => ({ ...c, keys: [...c.keys] }))
+  const byName = new Map(colors.map((c) => [c.slot, c]))
+  for (const slot of doc.slots) {
+    const existing = byName.get(slot.name)
+    if (!existing) {
+      colors.push({ slot: slot.name, keys: [
+        { time: fadeStart, r: 1, g: 1, b: 1, a: 1 },
+        { time: dur, r: 1, g: 1, b: 1, a: 0 },
+      ] })
+    } else {
+      existing.keys.sort((a, b) => a.time - b.time)
+      const last = existing.keys[existing.keys.length - 1]
+      if (last && Math.abs(last.time - dur) < 1e-3) last.a = 0
+      else existing.keys.push({ time: dur, r: last?.r ?? 1, g: last?.g ?? 1, b: last?.b ?? 1, a: 0 })
+    }
+  }
+  return { ...spec, colors }
+}
+
+export interface PackItem { name: string; spec?: AnimSpec; error?: string }
+
+/** Generate the full slot-symbol pack (idle/win/drop/destroy) sequentially, reusing
+ *  generateAnimation per clip. Resilient: a failed clip is reported but doesn't abort the rest. */
+export async function generateAnimationPack(
+  apiKey: string,
+  doc: SkeletonDoc,
+  opts: GenOptions = { model: 'claude-opus-4-8', thinking: true },
+  onProgress?: (name: string, index: number, total: number) => void,
+): Promise<PackItem[]> {
+  const out: PackItem[] = []
+  for (let i = 0; i < SYMBOL_PACK.length; i++) {
+    const clip = SYMBOL_PACK[i]
+    onProgress?.(clip.name, i, SYMBOL_PACK.length)
+    try {
+      let spec = await generateAnimation(apiKey, doc, clip.description, opts)
+      spec.name = clip.name
+      if (clip.invisibleEnd) spec = enforceInvisibleEnd(spec, doc)
+      out.push({ name: clip.name, spec })
+    } catch (e) {
+      out.push({ name: clip.name, error: (e as Error).message || String(e) })
+    }
+  }
+  return out
+}
+
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
 /** Resolve the spec's `springs` into per-bone configs to apply to the doc (autosway).
@@ -429,7 +509,7 @@ export function springsFromSpec(spec: AnimSpec, doc: SkeletonDoc): { boneId: str
 
 // dev-only: expose the pure helpers for testing without a live API call
 if (import.meta.env.DEV) {
-  ;(globalThis as unknown as { __ai: unknown }).__ai = { specToAnimation, buildPrompt, springsFromSpec }
+  ;(globalThis as unknown as { __ai: unknown }).__ai = { specToAnimation, buildPrompt, springsFromSpec, enforceInvisibleEnd, SYMBOL_PACK }
 }
 
 /** Call Claude to generate an animation spec for the given description. */
