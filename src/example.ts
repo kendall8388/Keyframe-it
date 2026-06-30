@@ -490,26 +490,32 @@ export function buildIdleTemplateDoc(): SkeletonDoc {
 //      mesh animation, Spine "alien" style) — a green slime that morphs round → tall → splat. ----
 function drawBlob(kind: 'round' | 'tall' | 'splat'): ImageAsset {
   const { c, ctx } = makeCanvas(150, 150)
-  const cx = 75, cy = 75
-  ctx.beginPath()
-  if (kind === 'round') ctx.ellipse(cx, cy + 6, 50, 48, 0, 0, Math.PI * 2)
-  else if (kind === 'tall') ctx.ellipse(cx, cy, 38, 60, 0, 0, Math.PI * 2)
-  else ctx.ellipse(cx, cy + 22, 64, 30, 0, 0, Math.PI * 2)
-  const g = ctx.createLinearGradient(0, cy - 55, 0, cy + 55)
+  const cx = 75
+  // body geometry per frame (centre y + radii); the face is placed relative to this so it always
+  // sits ON the body — eyes + gleam stay put as the blob morphs
+  const body = kind === 'round' ? { y: 81, rx: 50, ry: 48 }
+    : kind === 'tall' ? { y: 75, rx: 38, ry: 60 }
+    : { y: 97, rx: 64, ry: 30 }
+  ctx.beginPath(); ctx.ellipse(cx, body.y, body.rx, body.ry, 0, 0, Math.PI * 2)
+  const g = ctx.createLinearGradient(0, body.y - body.ry, 0, body.y + body.ry)
   g.addColorStop(0, '#86f2ad'); g.addColorStop(1, '#2bbf73')
   ctx.fillStyle = g; ctx.fill()
   ctx.lineWidth = 4; ctx.strokeStyle = '#1c8a52'; ctx.stroke()
-  ctx.fillStyle = 'rgba(255,255,255,0.55)'
-  ctx.beginPath(); ctx.ellipse(cx - 17, cy - 16, 11, 7, -0.5, 0, Math.PI * 2); ctx.fill()
-  if (kind !== 'splat') {
-    ctx.fillStyle = '#13352a'
-    ctx.beginPath(); ctx.arc(cx - 14, cy - 4, 5, 0, Math.PI * 2); ctx.fill()
-    ctx.beginPath(); ctx.arc(cx + 14, cy - 4, 5, 0, Math.PI * 2); ctx.fill()
-  } else {
+  // splat droplets — extra flair, kept alongside the face
+  if (kind === 'splat') {
     ctx.fillStyle = '#2bbf73'
-    ctx.beginPath(); ctx.arc(cx - 70, cy + 16, 6, 0, Math.PI * 2); ctx.fill()
-    ctx.beginPath(); ctx.arc(cx + 70, cy + 18, 5, 0, Math.PI * 2); ctx.fill()
+    ctx.beginPath(); ctx.arc(cx - body.rx - 6, body.y + 2, 6, 0, Math.PI * 2); ctx.fill()
+    ctx.beginPath(); ctx.arc(cx + body.rx + 6, body.y + 4, 5, 0, Math.PI * 2); ctx.fill()
   }
+  // gleam (scaled to the body so it lands on the surface)
+  ctx.fillStyle = 'rgba(255,255,255,0.55)'
+  ctx.beginPath(); ctx.ellipse(cx - body.rx * 0.34, body.y - body.ry * 0.42, body.rx * 0.22, body.ry * 0.16, -0.5, 0, Math.PI * 2); ctx.fill()
+  // eyes — always present, on the upper-middle of the body
+  const eyeY = body.y - body.ry * 0.12
+  const eyeDx = Math.min(16, body.rx * 0.34)
+  ctx.fillStyle = '#13352a'
+  ctx.beginPath(); ctx.arc(cx - eyeDx, eyeY, 5, 0, Math.PI * 2); ctx.fill()
+  ctx.beginPath(); ctx.arc(cx + eyeDx, eyeY, 5, 0, Math.PI * 2); ctx.fill()
   return asset('blob-' + kind, 'Blob ' + kind, c)
 }
 
