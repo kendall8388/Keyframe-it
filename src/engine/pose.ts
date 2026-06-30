@@ -626,82 +626,81 @@ export function resolveIkMix(anim: Animation | null, ikId: string, time: number,
 const RAD2DEG = 180 / Math.PI
 const DEG2RAD = Math.PI / 180
 
+type Pass = { curLocals: Map<string, Transform>; world: Map<string, Mat> }
+
+/** Transform-constraint pass (maps one bone's properties onto another's). */
+function applyTransformPass(doc: SkeletonDoc, anim: Animation | null, time: number, curLocals: Map<string, Transform>, world: Map<string, Mat>): Pass {
+  const tc = applyTransformConstraints(doc, anim, time, curLocals, world)
+  if (tc !== curLocals) return { curLocals: tc, world: computeWorldMatrices(doc.bones, tc) }
+  return { curLocals, world }
+}
+
+/** Path-constraint pass (snaps each constrained bone onto its path). */
+function applyPathPass(doc: SkeletonDoc, anim: Animation | null, time: number, curLocals: Map<string, Transform>, world: Map<string, Mat>): Pass {
+  const cons = doc.pathConstraints
+  if (!cons || !cons.length) return { curLocals, world }
+  const byId = new Map(doc.bones.map((b) => [b.id, b]))
+  const newLocals = new Map(curLocals)
+  let changed = false
+  for (const con of cons) {
+    const path = doc.paths?.find((p) => p.id === con.pathId)
+    const bone = byId.get(con.boneId)
+    if (!path || !bone || path.points.length < 2) continue
+    const pathBoneWorld = world.get(path.boneId)
+    if (!pathBoneWorld) continue
+    const pos = resolveConstraintPosition(anim, con.id, time, con.position)
+    const s = samplePath(path.points, pos)
+    const [wx, wy] = applyToPoint(pathBoneWorld, s.x, s.y)
+    const local = curLocals.get(bone.id) ?? IDENTITY_TRANSFORM
+    const angleDeg = con.rotateToTangent
+      ? (s.angle + Math.atan2(pathBoneWorld[1], pathBoneWorld[0])) * RAD2DEG
+      : Math.atan2(world.get(bone.id)![1], world.get(bone.id)![0]) * RAD2DEG
+    const targetWorld = transformToMatrix({ x: wx, y: wy, rotation: angleDeg, scaleX: local.scaleX, scaleY: local.scaleY })
+    const parentWorld = bone.parentId ? world.get(bone.parentId)! : transformToMatrix(IDENTITY_TRANSFORM)
+    const newLocal = decompose(multiply(invert(parentWorld), targetWorld))
+    newLocals.set(bone.id, { ...local, ...newLocal })
+    changed = true
+  }
+  return changed ? { curLocals: newLocals, world: computeWorldMatrices(doc.bones, newLocals) } : { curLocals, world }
+}
+
+/** IK pass (skipped when this clip turns IK off). */
+function applyIkPass(doc: SkeletonDoc, anim: Animation | null, time: number, curLocals: Map<string, Transform>, world: Map<string, Mat>): Pass {
+  const iks = doc.ikConstraints
+  if (!iks || !iks.length || anim?.ikEnabled === false) return { curLocals, world }
+  const byId = new Map(doc.bones.map((b) => [b.id, b]))
+  const childCount = new Map<string, number>()
+  for (const b of doc.bones) if (b.parentId) childCount.set(b.parentId, (childCount.get(b.parentId) ?? 0) + 1)
+  const newLocals = new Map(curLocals)
+  let changed = false
+  for (const con of iks) {
+    const target = resolveIkTarget(anim, con.id, time, con.x, con.y)
+    const mix = resolveIkMix(anim, con.id, time, con.mix ?? 1)
+    if (mix <= 1e-3) continue // no IK influence at this time — leave the FK pose
+    if (solveIkInto(byId, childCount, world, curLocals, newLocals, { ...con, ...target, mix })) changed = true
+  }
+  return changed ? { curLocals: newLocals, world: computeWorldMatrices(doc.bones, newLocals) } : { curLocals, world }
+}
+
+const DEFAULT_CONSTRAINT_ORDER = ['transform', 'path', 'ik'] as const
+
 /**
- * Full world-matrix solve for a frame: forward kinematics, then path
- * constraints applied on top (a constrained bone is snapped onto its path).
+ * Full world-matrix solve for a frame: forward kinematics, then the constraint passes applied in
+ * the document's `constraintOrder` (default transform → path → IK), then spring overrides.
  */
 export function poseWorld(doc: SkeletonDoc, anim: Animation | null, time: number, springOverride?: Map<string, number> | null, layers?: PreviewLayer[]): Map<string, Mat> {
   let curLocals = resolveLocals(doc.bones, anim, time, layers)
-  // ---- sliders: blend in a frame of another animation, before path/IK constraints ----
+  // ---- sliders: blend in a frame of another animation, before the constraint passes ----
   curLocals = applySlidersToLocals(doc, anim, time, curLocals)
   let world = computeWorldMatrices(doc.bones, curLocals)
-  // ---- transform constraints: map one bone's properties onto another's (may read/write world) ----
-  const tc = applyTransformConstraints(doc, anim, time, curLocals, world)
-  if (tc !== curLocals) {
-    curLocals = tc
-    world = computeWorldMatrices(doc.bones, curLocals)
-  }
 
-  // ---- path constraints ----
-  const cons = doc.pathConstraints
-  if (cons && cons.length) {
-    const byId = new Map(doc.bones.map((b) => [b.id, b]))
-    const newLocals = new Map(curLocals)
-    let changed = false
-    for (const con of cons) {
-      const path = doc.paths?.find((p) => p.id === con.pathId)
-      const bone = byId.get(con.boneId)
-      if (!path || !bone || path.points.length < 2) continue
-      const pathBoneWorld = world.get(path.boneId)
-      if (!pathBoneWorld) continue
-      const pos = resolveConstraintPosition(anim, con.id, time, con.position)
-      const s = samplePath(path.points, pos)
-      const [wx, wy] = applyToPoint(pathBoneWorld, s.x, s.y)
-      const local = curLocals.get(bone.id) ?? IDENTITY_TRANSFORM
-      const angleDeg = con.rotateToTangent
-        ? (s.angle + Math.atan2(pathBoneWorld[1], pathBoneWorld[0])) * RAD2DEG
-        : Math.atan2(world.get(bone.id)![1], world.get(bone.id)![0]) * RAD2DEG
-      const targetWorld = transformToMatrix({
-        x: wx,
-        y: wy,
-        rotation: angleDeg,
-        scaleX: local.scaleX,
-        scaleY: local.scaleY,
-      })
-      const parentWorld = bone.parentId
-        ? world.get(bone.parentId)!
-        : transformToMatrix(IDENTITY_TRANSFORM)
-      const newLocal = decompose(multiply(invert(parentWorld), targetWorld))
-      newLocals.set(bone.id, { ...local, ...newLocal })
-      changed = true
-    }
-    if (changed) {
-      curLocals = newLocals
-      world = computeWorldMatrices(doc.bones, curLocals)
-    }
-  }
-
-  // ---- IK constraints (skipped if this animation has IK turned off) ----
-  const iks = doc.ikConstraints
-  if (iks && iks.length && anim?.ikEnabled !== false) {
-    const byId = new Map(doc.bones.map((b) => [b.id, b]))
-    const childCount = new Map<string, number>()
-    for (const b of doc.bones) {
-      if (b.parentId) childCount.set(b.parentId, (childCount.get(b.parentId) ?? 0) + 1)
-    }
-    const newLocals = new Map(curLocals)
-    let changed = false
-    for (const con of iks) {
-      const target = resolveIkTarget(anim, con.id, time, con.x, con.y)
-      const mix = resolveIkMix(anim, con.id, time, con.mix ?? 1)
-      if (mix <= 1e-3) continue // no IK influence at this time — leave the FK pose
-      if (solveIkInto(byId, childCount, world, curLocals, newLocals, { ...con, ...target, mix }))
-        changed = true
-    }
-    if (changed) {
-      curLocals = newLocals
-      world = computeWorldMatrices(doc.bones, curLocals)
-    }
+  const order = doc.constraintOrder ?? DEFAULT_CONSTRAINT_ORDER
+  for (const g of order) {
+    const pass = g === 'transform' ? applyTransformPass(doc, anim, time, curLocals, world)
+      : g === 'path' ? applyPathPass(doc, anim, time, curLocals, world)
+      : g === 'ik' ? applyIkPass(doc, anim, time, curLocals, world)
+      : null
+    if (pass) { curLocals = pass.curLocals; world = pass.world }
   }
 
   // autosway: apply spring-bone rotation overrides on TOP of the fully-constrained pose

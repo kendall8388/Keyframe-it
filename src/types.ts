@@ -386,6 +386,9 @@ export interface SkeletonDoc {
   ikConstraints?: IkConstraint[]
   sliders?: Slider[] // animation-applying constraints (manual / bone-driven / keyed)
   transformConstraints?: TransformConstraint[] // property→property bone mappings
+  // order the constraint passes are applied in (default ['transform','path','ik']). Lets a rig that
+  // needs e.g. IK before transform constraints reorder them, like Spine's constraint ordering.
+  constraintOrder?: ('transform' | 'path' | 'ik')[]
   poses?: Pose[]
   fps?: number // playback / export frame rate (default 30)
   wind?: { strength: number; speed: number } // global wind that drives spring bones (autosway)

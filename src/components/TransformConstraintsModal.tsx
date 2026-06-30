@@ -17,6 +17,12 @@ export function TransformPanel() {
   const updateMap = useStore((s) => s.updateTransformMapping)
   const delMap = useStore((s) => s.deleteTransformMapping)
   const keyMix = useStore((s) => s.keyTransformMix)
+  const order = useStore((s) => s.doc.constraintOrder ?? (['transform', 'path', 'ik'] as const))
+  const moveGroup = useStore((s) => s.moveConstraintGroup)
+  const ikCount = useStore((s) => s.doc.ikConstraints?.length ?? 0)
+  const pathCount = useStore((s) => s.doc.pathConstraints?.length ?? 0)
+  const typesPresent = [cons.length > 0, pathCount > 0, ikCount > 0].filter(Boolean).length
+  const groupLabel = (g: string) => (g === 'transform' ? '⇄ Transform' : g === 'path' ? '∿ Path' : '⛓ IK')
 
   return (
     <div className="panel tool-panel tc-panel">
@@ -29,6 +35,18 @@ export function TransformPanel() {
             (translate → rotate / scale). Each row remaps the source's [in] range onto the target's [out] range.
           </InfoDot>
         </div>
+        {typesPresent >= 2 && (
+          <div className="tc-order">
+            <div className="pmeta">Pass order (applied top-first) <InfoDot>The order constraint types are solved in. Matters when one type depends on another — e.g. put IK above Transform so a transform constraint reads the IK result.</InfoDot></div>
+            {order.map((g, i) => (
+              <div className="tc-order-row" key={g}>
+                <span>{i + 1}. {groupLabel(g)}</span>
+                <button className="mini" disabled={i === 0} onClick={() => moveGroup(g, -1)} title="Move up">↑</button>
+                <button className="mini" disabled={i === order.length - 1} onClick={() => moveGroup(g, 1)} title="Move down">↓</button>
+              </div>
+            ))}
+          </div>
+        )}
         {cons.length === 0 ? (
           <div className="im-empty">No transform constraints yet.</div>
         ) : (

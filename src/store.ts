@@ -383,6 +383,8 @@ interface EditorState {
   removePreviewLayer: (animId: string) => void
   setPreviewLayerAlpha: (animId: string, alpha: number) => void
   clearPreviewLayers: () => void
+  // reorder the constraint passes (transform / path / IK)
+  moveConstraintGroup: (group: 'transform' | 'path' | 'ik', dir: -1 | 1) => void
   /** Make a slot a linked mesh sharing another slot's geometry/weights (keeps its own image). */
   linkMesh: (slotId: string, sourceSlotId: string) => void
   unlinkMesh: (slotId: string) => void
@@ -1469,6 +1471,15 @@ export const useStore = create<EditorState>((set, get) => ({
   setPreviewLayerAlpha: (animId, alpha) =>
     set((s) => ({ previewLayers: s.previewLayers.map((l) => (l.animId === animId ? { ...l, alpha: Math.max(0, Math.min(1, alpha)) } : l)) })),
   clearPreviewLayers: () => set({ previewLayers: [] }),
+  moveConstraintGroup: (group, dir) =>
+    set((s) => {
+      const order: ('transform' | 'path' | 'ik')[] = [...(s.doc.constraintOrder ?? ['transform', 'path', 'ik'])]
+      const i = order.indexOf(group)
+      const j = i + dir
+      if (i < 0 || j < 0 || j >= order.length) return s
+      ;[order[i], order[j]] = [order[j], order[i]]
+      return { doc: { ...s.doc, constraintOrder: order } }
+    }),
 
   // make slotId a LINKED mesh sharing sourceSlotId's geometry (the linked slot keeps its own image)
   linkMesh: (slotId, sourceSlotId) =>

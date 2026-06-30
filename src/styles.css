@@ -2000,6 +2000,22 @@ button.ai-btn:hover:not(:disabled) {
 .layer-row .layer-alpha {
   width: 70px;
 }
+.tc-order {
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  background: var(--panel2);
+  border-radius: 6px;
+}
+.tc-order-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  padding: 2px 0;
+}
+.tc-order-row span {
+  flex: 1;
+}
 .clip-name {
   flex: 1;
   text-align: left;
