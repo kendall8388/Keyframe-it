@@ -174,19 +174,28 @@ export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.
   for (const anim of doc.animations) animations[anim.name || 'animation'] = bakeAnimation(doc, anim, byId, version)
 
   // variant (mix-and-match) skins: each editor skin overrides specific slots' images. In Spine a
-  // variant skin re-points the slot's DEFAULT attachment NAME to a different atlas region (via `path`),
-  // so switching skins swaps the art without touching the animations. (Mesh-slot swaps would need
-  // linked meshes — skipped in v1.)
+  // variant skin re-points the slot's DEFAULT attachment NAME to a different texture. For a plain
+  // (region) slot that's a `path` override; for a MESHED slot we emit a LINKED MESH that shares the
+  // default mesh's geometry, weights & deform and only swaps the texture (recolor-skin pattern).
   const extraSkins: { name: string; attachments: Record<string, Record<string, unknown>> }[] = []
   for (const sk of doc.skins ?? []) {
     const skAtt: Record<string, Record<string, unknown>> = {}
     for (const [slotId, imgId] of Object.entries(sk.attachments ?? {})) {
       if (!imgId) continue
       const slot = doc.slots.find((s) => s.id === slotId)
-      if (!slot || slot.clip || slot.hidden || slot.mesh) continue
+      if (!slot || slot.clip || slot.hidden) continue
       const defImg = slot.imageId ? doc.images.find((i) => i.id === slot.imageId) : null
       const ovImg = doc.images.find((i) => i.id === imgId)
       if (!defImg || !ovImg) continue // need a base attachment name to override
+      // did the slot's setup image export as a MESH in the default skin? (mirrors the attachment loop)
+      const setupIsMesh = !!slot.mesh && (!!slot.mesh.weights || deformKeys.has(deformTrackKey(slot, slot.imageId)) || !!(slot.meshes && Object.keys(slot.meshes).length))
+      if (setupIsMesh) {
+        skAtt[slot.name] = { [defImg.name]: {
+          type: 'linkedmesh', skin: 'default', parent: defImg.name,
+          path: ovImg.name, width: ovImg.width, height: ovImg.height, deform: false,
+        } }
+        continue
+      }
       const off = slot.offset
       const att: Record<string, unknown> = { path: ovImg.name, width: ovImg.width, height: ovImg.height }
       if (off.x) att.x = r3(off.x)
