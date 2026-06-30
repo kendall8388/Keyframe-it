@@ -195,9 +195,11 @@ function MeshOpts() {
           )}
           <label className="to-field"><span>brush</span><input type="range" min={8} max={140} step={2} value={paintRadius} onChange={(e) => st().setPaintRadius(+e.target.value)} /></label>
           <span className="to-hint">
-            {paintMode === 'smooth' ? 'drag over the mesh to blur weights'
-              : paintBoneId ? `drag over the mesh to paint ${doc.bones.find((b) => b.id === paintBoneId)?.name ?? ''}’s influence (red = full)`
-                : 'pick a bone, then drag over the mesh'}
+            {doc.bones.filter((b) => b.id !== 'root').length < 2
+              ? '⚠ Only 1 bone — weight painting moves influence BETWEEN bones. Add a 2nd bone to paint/erase between them.'
+              : paintMode === 'smooth' ? 'drag over the mesh to blur weights'
+                : paintBoneId ? `drag over the mesh to paint ${doc.bones.find((b) => b.id === paintBoneId)?.name ?? ''}’s influence (red = full)`
+                  : 'pick a bone, then drag over the mesh'}
           </span>
           {jiggleBtn}
           <button className="mini" onClick={() => st().clearMeshWeights(slot.id)} title="Remove skin weights (back to free-form vertex deform)">unbind</button>
