@@ -655,6 +655,22 @@ export function Inspector() {
               )
             })()}
 
+            {/* direct entry: create a per-attachment mesh for ANY other project image (no swap setup
+                needed). Adds it as a swappable attachment + selects it for editing in one step. */}
+            {(() => {
+              const eligible = doc.images.filter((im) => im.id !== slot.imageId && !(slot.meshes && slot.meshes[im.id]))
+              if (!eligible.length) return null
+              return (
+                <label className="field" title="Create a separate mesh for another image so this slot can swap to it (frame-by-frame mesh animation). Adds it as a swappable attachment and selects it for editing.">
+                  <span>＋ mesh for</span>
+                  <select value="" onChange={(e) => { if (e.target.value) addAttachmentMesh(slot.id, e.target.value) }}>
+                    <option value="">another image…</option>
+                    {eligible.map((im) => <option key={im.id} value={im.id}>{im.name}</option>)}
+                  </select>
+                </label>
+              )
+            })()}
+
             {/* linked mesh: shares another slot's geometry; show link status / picker instead of mesh tools */}
             {slot.mesh?.source ? (
               <div className="attach-key">

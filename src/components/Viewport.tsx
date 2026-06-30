@@ -389,7 +389,11 @@ export function Viewport() {
         }
         if (slot.hidden) { clips.endAfter(slot); continue } // editor-only: hidden parts aren't drawn
         const fallback = resolveImageId(s.doc, s.activeSkinId, slot)
-        const layers = resolveAttachmentLayers(anim, slot.id, time, fallback)
+        // while mesh-editing a non-setup attachment, preview THAT image+mesh so editing is WYSIWYG
+        const editingAtt = s.tool === 'mesh' && slot.id === s.selectedSlotId && s.editAttachmentId && s.editAttachmentId !== slot.imageId
+        const layers = editingAtt
+          ? [{ imageId: s.editAttachmentId!, alpha: 1 }]
+          : resolveAttachmentLayers(anim, slot.id, time, fallback)
         if (!layers.length || !bw) { clips.endAfter(slot); continue }
         const m = multiply(viewMat, multiply(bw, transformToMatrix(slot.offset)))
         const color = resolveColor(anim, slot.id, time, slot.color ?? WHITE)
