@@ -232,6 +232,15 @@ export function ExportModal() {
                 <span>size</span>
                 <input type="number" min={32} max={1024} step={16} value={size} onChange={(e) => setSize(+e.target.value || 32)} />
               </label>
+              {(format === 'gif' || format === 'webm') && (
+                <div className="hint" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span>Sticker:</span>
+                  <button className="mini" onClick={() => { setSize(512); setFps(30) }} title="512×512 @ 30fps. Telegram video stickers: WebM, ≤3s, ≤256KB. Discord: GIF/APNG. (Telegram accepts WebM directly — no .tgs/Lottie needed.)">
+                    🟦 512² · 30fps
+                  </button>
+                  {anim && anim.duration > 3 && <span style={{ color: 'var(--danger)' }}>clip is {anim.duration}s — stickers must be ≤3s</span>}
+                </div>
+              )}
               <label className="onion-toggle">
                 <input type="checkbox" checked={transparent} onChange={(e) => setTransparent(e.target.checked)} />
                 Transparent background
