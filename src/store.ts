@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type {
   Animation,
+  AnimEvent,
   AttachmentTrack,
   Bone,
   BoneTrack,
@@ -474,6 +475,7 @@ interface EditorState {
   deleteEvent: (id: string) => void
   setEventName: (id: string, name: string) => void
   setEventTime: (id: string, time: number) => void
+  setEventPayload: (id: string, payload: Partial<Pick<AnimEvent, 'intValue' | 'floatValue' | 'stringValue' | 'audioName' | 'volume' | 'balance'>>) => void
   setActiveAnimation: (id: string | null) => void
   setAnimationDuration: (d: number) => void
   renameAnimation: (id: string, name: string) => void
@@ -2143,6 +2145,14 @@ export const useStore = create<EditorState>((set, get) => ({
         events.sort((a, b) => a.time - b.time)
         return { ...anim, events }
       }),
+    ),
+
+  setEventPayload: (id, payload) =>
+    set((s) =>
+      mapActiveAnim(s, (anim) => ({
+        ...anim,
+        events: (anim.events ?? []).map((e) => (e.id === id ? { ...e, ...payload } : e)),
+      })),
     ),
 
   setActiveAnimation: (id) => set({ activeAnimationId: id, playhead: 0 }),

@@ -6,7 +6,7 @@
 // counter-clockwise rotation). Meshed slots export as plain regions (their FFD deform is a known
 // v1 limitation). Bundled as a ZIP via the dependency-free zip writer.
 import type { Animation, Mesh, SkeletonDoc, SlotColor, Transform } from './types'
-import { packImages, extrudeTile } from './engine/atlas'
+import { packImagesMultiPage, extrudeTile } from './engine/atlas'
 import { applyToPoint, transformToMatrix } from './math'
 import { constrainedLocals, meshForImage, deformTrackKey, sampleTrack } from './engine/pose'
 import { springSequence } from './engine/physics'
@@ -210,10 +210,30 @@ export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.
     if (Object.keys(skAtt).length) extraSkins.push({ name: sk.name, attachments: skAtt })
   }
 
+  // event TYPE registry: one entry per distinct event name, holding its default payload (the
+  // first occurrence's values) — required by the Spine format alongside each timeline instance.
+  const events: Record<string, Record<string, unknown>> = {}
+  for (const a of doc.animations) {
+    for (const ev of a.events ?? []) {
+      if (events[ev.name]) continue
+      const d: Record<string, unknown> = {}
+      if (ev.intValue) d.int = ev.intValue
+      if (ev.floatValue) d.float = ev.floatValue
+      if (ev.stringValue) d.string = ev.stringValue
+      if (ev.audioName) {
+        d.audio = ev.audioName
+        if (ev.volume !== undefined && ev.volume !== 1) d.volume = r3(ev.volume)
+        if (ev.balance) d.balance = r3(ev.balance)
+      }
+      events[ev.name] = d
+    }
+  }
+
   return {
     skeleton: { spine: v42 ? '4.2.0' : '3.8.99', images: './', audio: '' },
     bones,
     slots,
+    ...(Object.keys(events).length ? { events } : {}),
     skins: [{ name: 'default', attachments }, ...extraSkins],
     animations,
   }
@@ -360,6 +380,24 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
     if (draworder.length) result[v42 ? 'drawOrder' : 'draworder'] = draworder
   }
 
+  // named events → Spine `events` timeline. Each instance carries its own payload values (rather
+  // than relying on the skeleton-level event default + per-instance diff) so any runtime reads the
+  // right int/float/string/audio straight off the timeline entry.
+  if (anim.events?.length) {
+    result.events = anim.events.map((ev) => {
+      const e: Record<string, unknown> = { time: r3(ev.time), name: ev.name }
+      if (ev.intValue) e.int = ev.intValue
+      if (ev.floatValue) e.float = ev.floatValue
+      if (ev.stringValue) e.string = ev.stringValue
+      if (ev.audioName) {
+        e.audio = ev.audioName
+        if (ev.volume !== undefined && ev.volume !== 1) e.volume = r3(ev.volume)
+        if (ev.balance) e.balance = r3(ev.balance)
+      }
+      return e
+    })
+  }
+
   return result
 }
 
@@ -387,38 +425,63 @@ function trim<T extends { time: number }>(keys: T[]): T[] {
   return out
 }
 
+export interface AtlasPage {
+  name: string
+  pngBlob: Blob
+  pngDataUrl: string
+}
+
 /**
- * Build the packed atlas: a PNG (blob + data URL) + the Spine `.atlas` text.
- * `scale` supersamples the texture (the PNG and the `.atlas` region coords grow ×scale)
- * while the skeleton .json keeps logical attachment sizes — so the runtime samples a
- * higher-res texture and draws it at logical size: a high-DPI / retina texture.
+ * Build the packed atlas: one or more PNG pages (blob + data URL each, capped at
+ * `maxPageSize` so a single texture never exceeds the safe GPU baseline) + the Spine
+ * `.atlas` text describing every page. `scale` supersamples the texture (the PNG and the
+ * `.atlas` region coords grow ×scale) while the skeleton .json keeps logical attachment
+ * sizes — so the runtime samples a higher-res texture and draws it at logical size: a
+ * high-DPI / retina texture.
  */
-export async function buildSpineAtlas(doc: SkeletonDoc, baseName: string, scale = 1): Promise<{ pngBlob: Blob; pngDataUrl: string; atlas: string }> {
+export async function buildSpineAtlas(
+  doc: SkeletonDoc,
+  baseName: string,
+  scale = 1,
+  maxPageSize = 2048,
+): Promise<{ pages: AtlasPage[]; atlas: string }> {
   const pad = 2
   const S = Math.max(1, Math.round(scale))
-  const layout = packImages(doc.images, pad)
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, layout.width * S)
-  canvas.height = Math.max(1, layout.height * S)
-  const ctx = canvas.getContext('2d')!
-  ctx.imageSmoothingEnabled = true
-  ctx.imageSmoothingQuality = 'high'
+  const layouts = packImagesMultiPage(doc.images, pad, maxPageSize, maxPageSize)
   const loadImg = (src: string) =>
     new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src })
-  let atlas = `${baseName}.png\nsize: ${layout.width * S},${layout.height * S}\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\n`
-  for (const p of layout.placements) {
-    const asset = doc.images.find((i) => i.id === p.id)
-    if (!asset) continue
-    const img = await loadImg(asset.src)
-    // bleed each part's edge colour into its padding ring so linear filtering in the
-    // runtime doesn't sample transparent black at the seams (the "fuzzy edge" halo).
-    const tile = extrudeTile(img, asset.width, asset.height, pad)
-    ctx.drawImage(tile, p.x * S, p.y * S, tile.width * S, tile.height * S)
-    atlas += `${asset.name}\n  rotate: false\n  xy: ${(p.x + pad) * S}, ${(p.y + pad) * S}\n  size: ${asset.width * S}, ${asset.height * S}\n  orig: ${asset.width * S}, ${asset.height * S}\n  offset: 0, 0\n  index: -1\n`
+
+  let atlas = ''
+  const pages: AtlasPage[] = []
+  for (let pi = 0; pi < layouts.length; pi++) {
+    const layout = layouts[pi]
+    const pageName = pi === 0 ? `${baseName}.png` : `${baseName}_${pi + 1}.png`
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, layout.width * S)
+    canvas.height = Math.max(1, layout.height * S)
+    const ctx = canvas.getContext('2d')!
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    // a blank line is what the official Spine atlas reader uses to detect a new page — it
+    // does NOT sniff the ".png" suffix the way our own lenient importer does, so without
+    // this separator every page after the first gets mis-parsed as more regions of page 1.
+    if (pi > 0) atlas += '\n'
+    atlas += `${pageName}\nsize: ${layout.width * S},${layout.height * S}\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\n`
+    for (const p of layout.placements) {
+      const asset = doc.images.find((i) => i.id === p.id)
+      if (!asset) continue
+      const img = await loadImg(asset.src)
+      // bleed each part's edge colour into its padding ring so linear filtering in the
+      // runtime doesn't sample transparent black at the seams (the "fuzzy edge" halo).
+      const tile = extrudeTile(img, asset.width, asset.height, pad)
+      ctx.drawImage(tile, p.x * S, p.y * S, tile.width * S, tile.height * S)
+      atlas += `${asset.name}\n  rotate: false\n  xy: ${(p.x + pad) * S}, ${(p.y + pad) * S}\n  size: ${asset.width * S}, ${asset.height * S}\n  orig: ${asset.width * S}, ${asset.height * S}\n  offset: 0, 0\n  index: -1\n`
+    }
+    const pngBlob = await new Promise<Blob>((res) => canvas.toBlob((b) => res(b!), 'image/png'))
+    const pngDataUrl = canvas.toDataURL('image/png')
+    pages.push({ name: pageName, pngBlob, pngDataUrl })
   }
-  const pngBlob = await new Promise<Blob>((res) => canvas.toBlob((b) => res(b!), 'image/png'))
-  const pngDataUrl = canvas.toDataURL('image/png')
-  return { pngBlob, pngDataUrl, atlas }
+  return { pages, atlas }
 }
 
 /** A self-contained test page (Pixi + pixi-spine from a CDN, all data embedded inline) so the
@@ -430,11 +493,11 @@ export function buildTestHtml(
   name: string,
   skel: Record<string, unknown>,
   atlas: string,
-  pngDataUrl: string,
+  pages: { name: string; pngDataUrl: string }[],
   mix?: Mix,
   version: SpineVersion = '3.8',
 ): string {
-  if (version === '4.2') return buildTestHtmlV8(name, skel, atlas, pngDataUrl, mix)
+  if (version === '4.2') return buildTestHtmlV8(name, skel, atlas, pages, mix)
   const safe = (s: string) => s.replace(/<\//g, '<\\/')
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${name} — Spine test</title>
 <style>
@@ -459,7 +522,7 @@ export function buildTestHtml(
 <script>
 const SKEL = ${safe(JSON.stringify(skel))};
 const ATLAS = ${safe(JSON.stringify(atlas))};
-const PNG = ${JSON.stringify(pngDataUrl)};
+const PAGES = ${safe(JSON.stringify(pages))};
 const MIX = ${safe(JSON.stringify(mix ?? { default: 0, pairs: [] }))};
 function fail(m){ document.getElementById('err').textContent = m; }
 function applyMix(spine){
@@ -483,37 +546,28 @@ function show(spine, data, app){
   names.forEach(function(n){ var btn=document.createElement('button'); btn.textContent=n; btn.onclick=function(){play(n);}; bar.appendChild(btn); });
   if(names.length) play(names[0]); else bar.innerHTML='<span class="muted">No animations (rig only — setup pose).</span>';
 }
+function loadImg(src){ return new Promise(function(res, rej){ var im = new Image(); im.onload = function(){ res(im); }; im.onerror = rej; im.src = src; }); }
 window.addEventListener('load', function(){
+  (async function(){
   try{
     if(!window.PIXI){ return fail('Pixi failed to load from the CDN (are you online?).'); }
     if(!PIXI.spine || !PIXI.spine.Spine){ return fail('pixi-spine failed to load from the CDN (are you online?).'); }
     var app = new PIXI.Application({width:620,height:560,backgroundAlpha:0,antialias:true});
     document.getElementById('stage').appendChild(app.view);
-    var img = new Image();
-    img.onload = function(){
-      try{
-        var tex = PIXI.Texture.from(img);
-        var skelUrl = URL.createObjectURL(new Blob([JSON.stringify(SKEL)], { type: 'application/json' }));
-        var loader = new PIXI.Loader();
-        // load as JSON (triggers the spine middleware) + supply atlas text & page texture inline
-        loader.add('skel', skelUrl, {
-          loadType: PIXI.LoaderResource.LOAD_TYPE.XHR,
-          xhrType: PIXI.LoaderResource.XHR_RESPONSE_TYPE.JSON,
-          metadata: { atlasRawData: ATLAS, image: tex }
-        });
-        loader.onError.add(function(e){ fail('Loader error: ' + ((e && e.message) || e)); });
-        loader.load(function(_l, resources){
-          try{
-            var res = resources.skel;
-            if(!res || !res.spineData){ return fail('Parsed, but no spineData' + (res && res.error ? ': ' + res.error : '') + '. PIXI.spine keys: ' + Object.keys(PIXI.spine).join(', ')); }
-            show(new PIXI.spine.Spine(res.spineData), res.spineData, app);
-          }catch(e){ fail('Build error: ' + e.message); }
-        });
-      }catch(e){ fail('Spine load error: ' + e.message); }
-    };
-    img.onerror = function(){ fail('Could not decode the embedded texture.'); };
-    img.src = PNG;
-  }catch(e){ fail('Error: ' + e.message); }
+    // load every atlas page's texture, then hand the runtime its own low-level
+    // TextureAtlas(text, textureLoader) loader so N pages resolve uniformly
+    var pageTex = {};
+    for (var i = 0; i < PAGES.length; i++) {
+      var p = PAGES[i];
+      var im = await loadImg(p.pngDataUrl);
+      pageTex[p.name] = PIXI.Texture.from(im).baseTexture;
+    }
+    var spineAtlas = new PIXI.spine.TextureAtlas(ATLAS, function(line, cb){ cb(pageTex[line]); });
+    var parser = new PIXI.spine.SpineParser().createJsonParser();
+    var spineData = parser.readSkeletonData(spineAtlas, SKEL);
+    show(new PIXI.spine.Spine(spineData), spineData, app);
+  }catch(e){ fail('Error: ' + (e && e.message || e)); }
+  })();
 });
 </script></body></html>`
 }
@@ -525,7 +579,7 @@ function buildTestHtmlV8(
   name: string,
   skel: Record<string, unknown>,
   atlas: string,
-  pngDataUrl: string,
+  pages: { name: string; pngDataUrl: string }[],
   mix?: Mix,
 ): string {
   const safe = (s: string) => s.replace(/<\//g, '<\\/')
@@ -554,7 +608,7 @@ function buildTestHtmlV8(
 <script type="module">
 const SKEL = ${safe(JSON.stringify(skel))};
 const ATLAS = ${safe(JSON.stringify(atlas))};
-const PNG = ${JSON.stringify(pngDataUrl)};
+const PAGES = ${safe(JSON.stringify(pages))};
 const MIX = ${safe(JSON.stringify(mix ?? { default: 0, pairs: [] }))};
 const fail = (m) => { document.getElementById('err').textContent = m; };
 try {
@@ -565,13 +619,17 @@ try {
   await app.init({ width: 620, height: 560, backgroundAlpha: 0, antialias: true });
   document.getElementById('stage').appendChild(app.canvas);
 
-  const img = new Image();
-  img.src = PNG;
-  await img.decode();
-  const tex = Texture.from(img);
-
+  // load every atlas page's texture, then map it onto its matching parsed page by name —
+  // supports any number of pages, not just one
+  const pageTex = {};
+  for (const p of PAGES) {
+    const img = new Image();
+    img.src = p.pngDataUrl;
+    await img.decode();
+    pageTex[p.name] = SpineTexture.from(Texture.from(img).source);
+  }
   const atlasObj = new TextureAtlas(ATLAS);
-  for (const page of atlasObj.pages) page.setTexture(SpineTexture.from(tex.source));
+  for (const page of atlasObj.pages) { const t = pageTex[page.name]; if (t) page.setTexture(t); }
   const data = new SkeletonJson(new AtlasAttachmentLoader(atlasObj)).readSkeletonData(SKEL);
 
   const spine = new Spine(data);
@@ -604,12 +662,14 @@ try {
 
 /** Export the document as a pixi-spine bundle (.json + .atlas + .png) inside a ZIP download.
  *  `version` picks the Spine format: '3.8' (pixi-spine 3.x) or '4.2' (@esotericsoftware/spine-pixi-v8). */
-export async function exportSpineBundle(doc: SkeletonDoc, scale = 1, version: SpineVersion = '3.8'): Promise<{ bones: number; slots: number; animations: number; bytes: number }> {
+export async function exportSpineBundle(doc: SkeletonDoc, scale = 1, version: SpineVersion = '3.8'): Promise<{ bones: number; slots: number; animations: number; bytes: number; pages: number }> {
   const name = (doc.name || 'skeleton').replace(/[^a-z0-9_.-]+/gi, '_') || 'skeleton'
   const skel = buildSpineSkeleton(doc, version)
-  const { pngBlob, pngDataUrl, atlas } = await buildSpineAtlas(doc, name, scale)
+  const { pages, atlas } = await buildSpineAtlas(doc, name, scale)
   const enc = new TextEncoder()
-  const pngBytes = new Uint8Array(await pngBlob.arrayBuffer())
+  const pageFiles = await Promise.all(
+    pages.map(async (p) => ({ name: p.name, data: new Uint8Array(await p.pngBlob.arrayBuffer()) })),
+  )
 
   // crossfade (mix) config, resolved from animation ids to NAMES for the Spine runtime
   const animName = (id: string) => doc.animations.find((a) => a.id === id)?.name
@@ -625,8 +685,13 @@ export async function exportSpineBundle(doc: SkeletonDoc, scale = 1, version: Sp
         '(test.html already applies these.)\n'
       : ''
 
+  const pageNote = pages.length > 1
+    ? `This export uses ${pages.length} texture pages (${pages.map((p) => p.name).join(', ')}) — keep them all together with the .atlas and .json.\n\n`
+    : ''
+
   const readme = version === '4.2'
     ? `Spine 4.2 export for @esotericsoftware/spine-pixi-v8 (Pixi v8).\n\n` +
+      pageNote +
       'QUICK CHECK: double-click test.html to preview it (Pixi v8 + spine-pixi-v8 from a CDN; needs internet).\n\n' +
       `IN YOUR GAME (Pixi v8):\n` +
       `  import { Assets } from "pixi.js";\n` +
@@ -637,20 +702,21 @@ export async function exportSpineBundle(doc: SkeletonDoc, scale = 1, version: Sp
       `  const spine = Spine.from({ skeleton: "skel", atlas: "atlas" });\n` +
       '  spine.state.setAnimation(0, "<clipName>", true);\n' +
       mixSnippet +
-      'Keep the .json, .atlas and .png together in the same folder.\n'
+      'Keep the .json, .atlas and .png(s) together in the same folder.\n'
     : 'Spine 3.8 export for pixi-spine 3.x (Pixi v6/v7).\n\n' +
+      pageNote +
       'QUICK CHECK: double-click test.html to preview it (self-contained — Pixi + pixi-spine from a CDN, all data embedded; needs internet for the CDN).\n\n' +
-      `IN YOUR GAME: serve this folder and load ${name}.json (it pulls in ${name}.atlas + ${name}.png):\n` +
+      `IN YOUR GAME: serve this folder and load ${name}.json (it pulls in ${name}.atlas + the page PNG(s)):\n` +
       `  const res = await PIXI.Assets.load("${name}.json");\n` +
       '  const spine = new Spine(res.spineData);\n' +
       '  spine.state.setAnimation(0, "<clipName>", true);\n' +
       mixSnippet +
-      'Keep the .json, .atlas and .png together in the same folder.\n'
+      'Keep the .json, .atlas and .png(s) together in the same folder.\n'
   const zip = zipSync([
     { name: `${name}.json`, data: enc.encode(JSON.stringify(skel)) },
     { name: `${name}.atlas`, data: enc.encode(atlas) },
-    { name: `${name}.png`, data: pngBytes },
-    { name: 'test.html', data: enc.encode(buildTestHtml(name, skel, atlas, pngDataUrl, mix, version)) },
+    ...pageFiles,
+    { name: 'test.html', data: enc.encode(buildTestHtml(name, skel, atlas, pages.map((p) => ({ name: p.name, pngDataUrl: p.pngDataUrl })), mix, version)) },
     { name: 'README.txt', data: enc.encode(readme) },
   ])
   void dataUrlToBytes
@@ -663,5 +729,5 @@ export async function exportSpineBundle(doc: SkeletonDoc, scale = 1, version: Sp
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
-  return { bones: doc.bones.length, slots: doc.slots.length, animations: doc.animations.length, bytes: zip.length }
+  return { bones: doc.bones.length, slots: doc.slots.length, animations: doc.animations.length, bytes: zip.length, pages: pages.length }
 }

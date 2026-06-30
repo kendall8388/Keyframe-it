@@ -13,7 +13,7 @@
 // limitation, mirroring the exporter), and IK/path/transform constraints are not reconstructed.
 
 import type {
-  Animation, BoneTrack, ColorTrack, AttachmentTrack, DrawOrderTrack,
+  Animation, AnimEvent, BoneTrack, ColorTrack, AttachmentTrack, DrawOrderTrack,
   Easing, ImageAsset, Keyframe, SkeletonDoc, Slot, Transform,
 } from './types'
 import { IDENTITY_TRANSFORM } from './types'
@@ -349,6 +349,10 @@ export function spineToDoc(
     }
   })
 
+  // event TYPE registry (skeleton-level defaults) — a real Spine file may omit per-instance
+  // fields that match the registered default, so timeline instances fall back to this.
+  const eventDefs = (skel.events as Record<string, { int?: number; float?: number; string?: string; audio?: string; volume?: number; balance?: number }>) ?? {}
+
   // ---- animations ----
   const setupSlotIds = slots.map((s) => s.id)
   const setupIndexByName = new Map(rawSlots.map((s, i) => [s.name as string, i]))
@@ -400,6 +404,34 @@ export function spineToDoc(
 
     if (body.deform) warnings.push(`Animation "${animName}" has mesh deform timelines — not imported (v1).`)
 
+    let events: AnimEvent[] | undefined
+    const rawEvents = body.events as
+      | { time?: number; name: string; int?: number; float?: number; string?: string; audio?: string; volume?: number; balance?: number }[]
+      | undefined
+    if (rawEvents?.length) {
+      events = rawEvents.map((e) => {
+        noteTime(e.time ?? 0)
+        const def = eventDefs[e.name]
+        const intValue = e.int ?? def?.int
+        const floatValue = e.float ?? def?.float
+        const stringValue = e.string ?? def?.string
+        const audioName = e.audio ?? def?.audio
+        const volume = e.volume ?? def?.volume
+        const balance = e.balance ?? def?.balance
+        return {
+          id: uid(),
+          time: e.time ?? 0,
+          name: e.name,
+          ...(intValue !== undefined ? { intValue } : {}),
+          ...(floatValue !== undefined ? { floatValue } : {}),
+          ...(stringValue !== undefined ? { stringValue } : {}),
+          ...(audioName !== undefined ? { audioName } : {}),
+          ...(volume !== undefined ? { volume } : {}),
+          ...(balance !== undefined ? { balance } : {}),
+        }
+      })
+    }
+
     animations.push({
       id: uid(),
       name: animName,
@@ -409,6 +441,7 @@ export function spineToDoc(
       ...(Object.keys(darkColorTracks).length ? { darkColorTracks } : {}),
       ...(Object.keys(attachmentTracks).length ? { attachmentTracks } : {}),
       ...(drawOrderTrack ? { drawOrderTrack } : {}),
+      ...(events ? { events } : {}),
     })
   }
 

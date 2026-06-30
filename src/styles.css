@@ -1191,6 +1191,12 @@ input[type='number'] {
 .tl-event.sel .tl-event-lbl {
   color: #fff;
 }
+.event-payload {
+  width: 64px;
+}
+.event-payload.num {
+  width: 44px;
+}
 .key.deform:hover {
   background: var(--accent2);
 }

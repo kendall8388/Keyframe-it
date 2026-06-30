@@ -102,6 +102,7 @@ const SECTIONS: DocSection[] = [
         'The dope sheet supports box-select across rows; collapse sub-tracks to compact it.',
         'Cyclic clips (idle, walk) must loop — the pose at the end should equal the pose at time 0.',
         'Layers (🎚 in the timeline header) preview one clip on top of another — e.g. an “aim” clip over a “run” clip, where the overlay only affects the bones it keyframes. It’s a preview aid; export still writes separate clips your runtime plays on multiple tracks.',
+        '⚑ Event marks a moment your game engine should react to (footstep, hit, sfx). Select it to set int/float/string payloads, or an audio cue name + volume/pan — Keyframe.it doesn’t play the sound, it just exports the cue so your engine can.',
       ] },
       { t: 'tip', text: 'Uniform easeInOut everywhere is what makes animation look floaty. Vary easing deliberately for snap and weight.' },
     ],
@@ -208,6 +209,7 @@ const SECTIONS: DocSection[] = [
       { t: 'p', text: 'Menu → ⬇ Export… offers several outputs:' },
       { t: 'list', items: [
         'Spine bundle (.json + .atlas + .png) — loads directly in pixi-spine and other Spine runtimes; every clip is baked so IK, springs, and constraints transfer faithfully. Includes a self-contained test.html you can double-click to preview.',
+        'Large projects automatically split across multiple texture pages (.png, _2.png, _3.png…) so no single atlas texture exceeds the safe 2048×2048 GPU limit — all pages are referenced in the one .atlas file.',
         'A 2× resolution option supersamples the texture for crisp high-DPI output.',
         'GIF, sprite sheet, and video need an animation; Atlas, HTML, and PSD work without one.',
         'Package Project (.zip) bundles the project + all images to share with teammates.',

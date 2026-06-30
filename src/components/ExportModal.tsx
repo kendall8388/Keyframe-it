@@ -65,7 +65,8 @@ export function ExportModal() {
         const r = await exportSpineBundle(doc, atlasScale, spineVersion)
         const sc = atlasScale !== 1 ? ` @${atlasScale}×` : ''
         const runtime = spineVersion === '4.2' ? 'spine-pixi-v8 (Pixi v8)' : 'pixi-spine 3.x'
-        setStatus(`Saved Spine ${spineVersion} bundle${sc} (.json + .atlas + .png, zipped) — ${r.bones} bones, ${r.slots} slots, ${r.animations} clip${r.animations === 1 ? '' : 's'}, ${(r.bytes / 1024).toFixed(0)} KB. Drop into ${runtime}.`)
+        const pageNote = r.pages > 1 ? ` across ${r.pages} texture pages` : ''
+        setStatus(`Saved Spine ${spineVersion} bundle${sc} (.json + .atlas + .png${r.pages > 1 ? 's' : ''}, zipped) — ${r.bones} bones, ${r.slots} slots, ${r.animations} clip${r.animations === 1 ? '' : 's'}${pageNote}, ${(r.bytes / 1024).toFixed(0)} KB. Drop into ${runtime}.`)
       } else if (format === 'psd') {
         const r = await exportLayeredPsd(doc, { skinId: useStore.getState().activeSkinId })
         setStatus(

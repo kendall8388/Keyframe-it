@@ -25,6 +25,7 @@ export function Timeline() {
   const addEvent = useStore((s) => s.addEvent)
   const deleteEvent = useStore((s) => s.deleteEvent)
   const setEventName = useStore((s) => s.setEventName)
+  const setEventPayload = useStore((s) => s.setEventPayload)
   const setActiveAnimation = useStore((s) => s.setActiveAnimation)
   const previewLayers = useStore((s) => s.previewLayers)
   const addPreviewLayer = useStore((s) => s.addPreviewLayer)
@@ -337,17 +338,80 @@ export function Timeline() {
               ⚑ Event
             </button>
             {selEvent && (
-              <label className="field inline" title="Event name (rename)">
-                <span>⚑</span>
-                <input
-                  className="anim-name"
-                  value={selEvent.name}
-                  onChange={(e) => setEventName(selEvent.id, e.target.value)}
-                />
-                <button className="mini danger" onClick={() => { deleteEvent(selEvent.id); setSelectedEventId(null) }}>
-                  ✕
-                </button>
-              </label>
+              <>
+                <label className="field inline" title="Event name (rename)">
+                  <span>⚑</span>
+                  <input
+                    className="anim-name"
+                    value={selEvent.name}
+                    onChange={(e) => setEventName(selEvent.id, e.target.value)}
+                  />
+                  <button className="mini danger" onClick={() => { deleteEvent(selEvent.id); setSelectedEventId(null) }}>
+                    ✕
+                  </button>
+                </label>
+                <label className="field inline" title="String payload — passed straight to your game's event handler (Spine 'string' field)">
+                  <span>str</span>
+                  <input
+                    className="anim-name event-payload"
+                    placeholder="—"
+                    value={selEvent.stringValue ?? ''}
+                    onChange={(e) => setEventPayload(selEvent.id, { stringValue: e.target.value || undefined })}
+                  />
+                </label>
+                <label className="field inline" title="Integer payload (Spine 'int' field)">
+                  <span>int</span>
+                  <input
+                    type="number"
+                    className="event-payload num"
+                    placeholder="—"
+                    value={selEvent.intValue ?? ''}
+                    onChange={(e) => setEventPayload(selEvent.id, { intValue: e.target.value === '' ? undefined : Number(e.target.value) })}
+                  />
+                </label>
+                <label className="field inline" title="Float payload (Spine 'float' field)">
+                  <span>flt</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    className="event-payload num"
+                    placeholder="—"
+                    value={selEvent.floatValue ?? ''}
+                    onChange={(e) => setEventPayload(selEvent.id, { floatValue: e.target.value === '' ? undefined : Number(e.target.value) })}
+                  />
+                </label>
+                <label className="field inline" title="Audio cue name — your game engine resolves the actual sound file from this name; Keyframe.it doesn't play audio itself">
+                  <span>♪</span>
+                  <input
+                    className="anim-name event-payload"
+                    placeholder="audio name"
+                    value={selEvent.audioName ?? ''}
+                    onChange={(e) => setEventPayload(selEvent.id, { audioName: e.target.value || undefined })}
+                  />
+                </label>
+                {selEvent.audioName && (
+                  <>
+                    <label className="field inline" title="Audio volume 0..1 (Spine 'volume' field)">
+                      <span>vol</span>
+                      <input
+                        type="number" min={0} max={1} step="0.05"
+                        className="event-payload num"
+                        value={selEvent.volume ?? 1}
+                        onChange={(e) => setEventPayload(selEvent.id, { volume: Number(e.target.value) })}
+                      />
+                    </label>
+                    <label className="field inline" title="Audio pan -1..1 (Spine 'balance' field)">
+                      <span>pan</span>
+                      <input
+                        type="number" min={-1} max={1} step="0.05"
+                        className="event-payload num"
+                        value={selEvent.balance ?? 0}
+                        onChange={(e) => setEventPayload(selEvent.id, { balance: Number(e.target.value) })}
+                      />
+                    </label>
+                  </>
+                )}
+              </>
             )}
 
             <span className="tl-sep" />

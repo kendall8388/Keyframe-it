@@ -223,11 +223,19 @@ export interface Animation {
   events?: AnimEvent[] // named markers at points in time (footstep, sfx, …) for runtimes
 }
 
-/** A named marker at a time in an animation — exported in the JSON for game runtimes. */
+/** A named marker at a time in an animation — exported in the JSON for game runtimes.
+ *  The payload fields mirror Spine's event data (int/float/string/audio) so an exported
+ *  event can drive a sound cue or pass data straight to game logic. */
 export interface AnimEvent {
   id: string
   time: number
   name: string
+  intValue?: number
+  floatValue?: number
+  stringValue?: string
+  audioName?: string // referenced audio asset/cue name (the engine resolves it, not this tool)
+  volume?: number // 0..1, default 1
+  balance?: number // -1..1 (pan), default 0
 }
 
 /** Animated IK target position over time. */
