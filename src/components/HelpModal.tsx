@@ -72,6 +72,9 @@ const SECTIONS: DocSection[] = [
         'Flip H / Flip V (in the Inspector) mirror a part by negating its scale — the gizmo handles stay correct when flipped.',
         'Lock a bone/part so it can’t be picked or moved by accident.',
       ] },
+      { t: 'list', items: [
+        'shearX / shearY (in the bone Inspector) skew a bone — great for isometric/2.5D perspective (e.g. scale ~0.86 + ~20° shear). Keyframeable like rotation/scale, and exported to Spine.',
+      ] },
       { t: 'tip', text: 'For grounded characters, keep feet planted — animate with IK rather than scaling the body, so feet don’t float.' },
     ],
   },

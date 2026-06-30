@@ -8,7 +8,7 @@
 import type { Animation, Mesh, SkeletonDoc, SlotColor, Transform } from './types'
 import { packImages, extrudeTile } from './engine/atlas'
 import { applyToPoint, transformToMatrix } from './math'
-import { constrainedLocals, meshForImage, deformTrackKey } from './engine/pose'
+import { constrainedLocals, meshForImage, deformTrackKey, sampleTrack } from './engine/pose'
 import { springSequence } from './engine/physics'
 import { zipSync, dataUrlToBytes } from './zip'
 
@@ -69,6 +69,8 @@ export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.
     if (s.rotation) o.rotation = r3(-s.rotation) // Spine rotation is counter-clockwise
     if (s.scaleX !== 1) o.scaleX = r3(s.scaleX)
     if (s.scaleY !== 1) o.scaleY = r3(s.scaleY)
+    if (s.shearX) o.shearX = r3(-s.shearX) // Spine shear is CCW, like rotation
+    if (s.shearY) o.shearY = r3(-s.shearY)
     // Inheritance is encoded via an enum: `transform` in 3.8, renamed to `inherit` in 4.2.
     const noRot = b.inheritRotation === false, noScl = b.inheritScale === false
     const inheritKey = v42 ? 'inherit' : 'transform'
@@ -228,6 +230,10 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
     const rotate = seq.map((l, i) => ({ time: r3(times[i]), angle: r3(normDeg(-(l.rotation - setup.rotation))) }))
     const translate = seq.map((l, i) => ({ time: r3(times[i]), x: r3(l.x - setup.x), y: r3(-(l.y - setup.y)) }))
     const scale = seq.map((l, i) => ({ time: r3(times[i]), x: r3(setup.scaleX ? l.scaleX / setup.scaleX : l.scaleX), y: r3(setup.scaleY ? l.scaleY / setup.scaleY : l.scaleY) }))
+    // shear comes from the RAW keyframe values (constrainedLocals decomposes the world matrix,
+    // which can't recover shear); Spine shear is a CCW delta from setup, like rotate.
+    const shearSeq = times.map((t) => (anim.tracks[b.id] ? sampleTrack(anim, b.id, t, setup) : setup))
+    const shear = shearSeq.map((l, i) => ({ time: r3(times[i]), x: r3(-((l.shearX ?? 0) - (setup.shearX ?? 0))), y: r3(-((l.shearY ?? 0) - (setup.shearY ?? 0))) }))
     const out: Record<string, unknown> = {}
     // 4.2 renamed the rotate keyframe field from `angle` to `value`.
     if (varies(rotate, (k) => k.angle)) {
@@ -236,6 +242,7 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
     }
     if (varies(translate, (k) => k.x + k.y * 1.7)) out.translate = trim(translate)
     if (varies(scale, (k) => k.x + k.y * 1.7, 1e-4)) out.scale = trim(scale)
+    if (varies(shear, (k) => k.x + k.y * 1.7)) out.shear = trim(shear)
     if (Object.keys(out).length) bonesOut[b.name] = out
   }
 

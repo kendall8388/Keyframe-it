@@ -146,19 +146,24 @@ function sampleChannel(keys: { time: number; v: number }[], t: number, dflt: num
 }
 
 interface SpineBoneTimeline {
-  rotate?: { time?: number; angle?: number; curve?: SpineCurve }[]
+  rotate?: { time?: number; angle?: number; value?: number; curve?: SpineCurve }[]
   translate?: { time?: number; x?: number; y?: number; curve?: SpineCurve }[]
   scale?: { time?: number; x?: number; y?: number; curve?: SpineCurve }[]
+  shear?: { time?: number; x?: number; y?: number; curve?: SpineCurve }[]
 }
 
-/** Rebuild one bone's absolute-transform track from Spine's relative rotate/translate/scale lists. */
+/** Rebuild one bone's absolute-transform track from Spine's relative rotate/translate/scale/shear lists. */
 function boneTrackFromSpine(boneId: string, setup: Transform, tl: SpineBoneTimeline): BoneTrack | null {
-  const rot = (tl.rotate ?? []).map((k) => ({ time: k.time ?? 0, v: k.angle ?? 0, curve: k.curve }))
+  // 3.8 rotate keys use `angle`, 4.2 uses `value` — accept either
+  const rot = (tl.rotate ?? []).map((k) => ({ time: k.time ?? 0, v: k.angle ?? k.value ?? 0, curve: k.curve }))
   const tx = (tl.translate ?? []).map((k) => ({ time: k.time ?? 0, v: k.x ?? 0, curve: k.curve }))
   const ty = (tl.translate ?? []).map((k) => ({ time: k.time ?? 0, v: k.y ?? 0 }))
   const sx = (tl.scale ?? []).map((k) => ({ time: k.time ?? 0, v: k.x ?? 1, curve: k.curve }))
   const sy = (tl.scale ?? []).map((k) => ({ time: k.time ?? 0, v: k.y ?? 1 }))
-  if (!rot.length && !tx.length && !sx.length) return null
+  const shx = (tl.shear ?? []).map((k) => ({ time: k.time ?? 0, v: k.x ?? 0, curve: k.curve }))
+  const shy = (tl.shear ?? []).map((k) => ({ time: k.time ?? 0, v: k.y ?? 0 }))
+  if (!rot.length && !tx.length && !sx.length && !shx.length) return null
+  const hasShear = shx.length > 0 || !!setup.shearX || !!setup.shearY
 
   // union of all key times across channels, with the easing/curve seen at that exact time
   const times = new Map<number, Easing>()
@@ -166,17 +171,22 @@ function boneTrackFromSpine(boneId: string, setup: Transform, tl: SpineBoneTimel
   for (const k of rot) note(k.time, k.curve)
   for (const k of tx) note(k.time, k.curve)
   for (const k of sx) note(k.time, k.curve)
+  for (const k of shx) note(k.time, k.curve)
 
   const keys: Keyframe[] = [...times.keys()].sort((a, b) => a - b).map((t) => ({
     time: t,
     easing: times.get(t)!,
     value: {
-      // Spine: doc delta = -angle (CCW→CW); x same; y flipped; scale is a ratio
+      // Spine: doc delta = -angle (CCW→CW); x same; y flipped; scale is a ratio; shear CCW like rotation
       x: setup.x + sampleChannel(tx, t, 0),
       y: setup.y - sampleChannel(ty, t, 0),
       rotation: setup.rotation - sampleChannel(rot, t, 0),
       scaleX: setup.scaleX * sampleChannel(sx, t, 1),
       scaleY: setup.scaleY * sampleChannel(sy, t, 1),
+      ...(hasShear ? {
+        shearX: (setup.shearX ?? 0) - sampleChannel(shx, t, 0),
+        shearY: (setup.shearY ?? 0) - sampleChannel(shy, t, 0),
+      } : {}),
     },
   }))
   return keys.length ? { boneId, keys } : null
@@ -255,6 +265,8 @@ export function spineToDoc(
       rotation: -((b.rotation as number) ?? 0),
       scaleX: (b.scaleX as number) ?? 1,
       scaleY: (b.scaleY as number) ?? 1,
+      ...(b.shearX ? { shearX: -(b.shearX as number) } : {}),
+      ...(b.shearY ? { shearY: -(b.shearY as number) } : {}),
     })
     boneSetup.set(id, setup)
     const transform = b.transform as string | undefined

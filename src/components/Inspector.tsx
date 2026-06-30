@@ -264,6 +264,18 @@ export function Inspector() {
                   vars={bvars}
                   onChange={(v) => edit({ scaleY: v })}
                 />
+                <Num
+                  label="shearX"
+                  value={cur.shearX ?? 0}
+                  vars={bvars}
+                  onChange={(v) => edit({ shearX: v })}
+                />
+                <Num
+                  label="shearY"
+                  value={cur.shearY ?? 0}
+                  vars={bvars}
+                  onChange={(v) => edit({ shearY: v })}
+                />
               </div>
               {(cur.scaleX === 0 || cur.scaleY === 0) && <Warn>Zero scale hides this bone's artwork.</Warn>}
               {bone.id !== 'root' && bone.length === 0 && <Warn>Zero length — the IK tool & bone gizmo have no tip to grab.</Warn>}

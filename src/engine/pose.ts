@@ -89,12 +89,17 @@ export function sampleTrack(
   const raw = span <= 0 ? 0 : (time - lo.time) / span
   // the OUTGOING keyframe's easing shapes the segment after it
   const t = applyEasing(lo.easing, raw, lo.bezier)
+  const hasShear = lo.value.shearX !== undefined || lo.value.shearY !== undefined || hi.value.shearX !== undefined || hi.value.shearY !== undefined
   return {
     x: lerp(lo.value.x, hi.value.x, t),
     y: lerp(lo.value.y, hi.value.y, t),
     rotation: lerpAngle(lo.value.rotation, hi.value.rotation, t),
     scaleX: lerp(lo.value.scaleX, hi.value.scaleX, t),
     scaleY: lerp(lo.value.scaleY, hi.value.scaleY, t),
+    ...(hasShear ? {
+      shearX: lerp(lo.value.shearX ?? 0, hi.value.shearX ?? 0, t),
+      shearY: lerp(lo.value.shearY ?? 0, hi.value.shearY ?? 0, t),
+    } : {}),
   }
 }
 
