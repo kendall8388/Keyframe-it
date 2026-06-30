@@ -18,6 +18,7 @@ const r3 = (n: number) => Math.round(n * 1000) / 1000
 const normDeg = (d: number) => { d = ((d % 360) + 360) % 360; return d > 180 ? d - 360 : d }
 const hex2 = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255))).toString(16).padStart(2, '0')
 const hex8 = (c: SlotColor) => hex2(c.r) + hex2(c.g) + hex2(c.b) + hex2(c.a)
+const hex6 = (c: { r: number; g: number; b: number }) => hex2(c.r) + hex2(c.g) + hex2(c.b)
 
 /** A weighted (bone-skinned) mesh → Spine `mesh` attachment. The studio stores each vertex's bind
  *  position in bone-local space (bindX/bindY) — which is exactly Spine's weighted format, per bone:
@@ -92,6 +93,7 @@ export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.
     // animation's attachment timeline can switch it on) — matches the editor's per-slot hide.
     if (imgName && !sl.hidden) o.attachment = imgName
     if (sl.color) o.color = hex8(sl.color)
+    if (sl.darkColor) o.dark = hex6(sl.darkColor) // tint-black second colour
     if (sl.blend && sl.blend !== 'normal') o.blend = sl.blend
     return o
   })
@@ -257,13 +259,38 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
 
   const slotsOut: Record<string, unknown> = {}
   const slotName = new Map(doc.slots.map((s) => [s.id, s.name]))
-  // colour timelines
-  for (const [slotId, track] of Object.entries(anim.colorTracks ?? {})) {
+  // colour timelines. A slot with a dark (tint-black) colour exports a TWO-COLOUR timeline
+  // (`rgba2` in 4.2 / `twoColor` in 3.8) carrying both light + dark per key; otherwise single colour.
+  const WHITE_C = { r: 1, g: 1, b: 1, a: 1 }, BLACK_C = { r: 0, g: 0, b: 0, a: 1 }
+  type ColKey = { time: number; r: number; g: number; b: number; a: number; easing?: string }
+  const sampleCol = (keys: ColKey[], t: number, base: { r: number; g: number; b: number; a: number }) => {
+    if (!keys.length) return base
+    if (t <= keys[0].time) return keys[0]
+    if (t >= keys[keys.length - 1].time) return keys[keys.length - 1]
+    let i = 0; while (i < keys.length - 1 && keys[i + 1].time <= t) i++
+    const a = keys[i], b = keys[i + 1], u = (t - a.time) / ((b.time - a.time) || 1)
+    return { r: a.r + (b.r - a.r) * u, g: a.g + (b.g - a.g) * u, b: a.b + (b.b - a.b) * u, a: a.a + (b.a - a.a) * u }
+  }
+  const colorSlotIds = new Set([...Object.keys(anim.colorTracks ?? {}), ...Object.keys(anim.darkColorTracks ?? {})])
+  for (const slotId of colorSlotIds) {
     const name = slotName.get(slotId)
-    if (!name || !track.keys.length) continue
-    const keys = track.keys.map((k) => ({ time: r3(k.time), color: hex8(k), ...(k.easing === 'step' ? { curve: 'stepped' as const } : {}) }))
-    // 4.2 renamed the slot colour timeline from `color` to `rgba` (hex still in each key's `color`).
-    slotsOut[name] = { ...(slotsOut[name] as object), [v42 ? 'rgba' : 'color']: keys }
+    const slot = doc.slots.find((s) => s.id === slotId)
+    if (!name || !slot) continue
+    const lightKeys = (anim.colorTracks?.[slotId]?.keys ?? []) as ColKey[]
+    const darkKeys = (anim.darkColorTracks?.[slotId]?.keys ?? []) as ColKey[]
+    if (slot.darkColor || darkKeys.length) {
+      const times = [...new Set([...lightKeys.map((k) => k.time), ...darkKeys.map((k) => k.time)])].sort((a, b) => a - b)
+      if (!times.length) continue
+      const setupLight = slot.color ?? WHITE_C, setupDark = slot.darkColor ?? BLACK_C
+      const keys = times.map((t) => {
+        const lk = lightKeys.find((k) => Math.abs(k.time - t) < 1e-4)
+        return { time: r3(t), light: hex8(sampleCol(lightKeys, t, setupLight)), dark: hex6(sampleCol(darkKeys, t, setupDark)), ...(lk?.easing === 'step' ? { curve: 'stepped' as const } : {}) }
+      })
+      slotsOut[name] = { ...(slotsOut[name] as object), [v42 ? 'rgba2' : 'twoColor']: keys }
+    } else if (lightKeys.length) {
+      const keys = lightKeys.map((k) => ({ time: r3(k.time), color: hex8(k), ...(k.easing === 'step' ? { curve: 'stepped' as const } : {}) }))
+      slotsOut[name] = { ...(slotsOut[name] as object), [v42 ? 'rgba' : 'color']: keys }
+    }
   }
   // attachment (image-swap) timelines
   for (const [slotId, track] of Object.entries(anim.attachmentTracks ?? {})) {

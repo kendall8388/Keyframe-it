@@ -349,6 +349,10 @@ interface EditorState {
   /** Key a slot's RGBA tint at the playhead in the active animation. */
   keyColor: (slotId: string, color: import('./types').SlotColor) => void
   deleteColorKey: (slotId: string, time: number) => void
+  /** Set/clear a slot's dark "tint black" colour (cleared when black). */
+  setSlotDarkColor: (slotId: string, color: import('./types').SlotColor | null) => void
+  keyDarkColor: (slotId: string, color: import('./types').SlotColor) => void
+  deleteDarkColorKey: (slotId: string, time: number) => void
   /** Set a slot's blend mode (additive = glows / light effects). */
   setSlotBlend: (slotId: string, blend: 'normal' | 'additive' | 'multiply' | 'screen') => void
   reorderSlot: (id: string, dir: -1 | 1) => void // animate: keys draw order at playhead; setup: swaps slot.order
@@ -1271,6 +1275,52 @@ export const useStore = create<EditorState>((set, get) => ({
         if (keys.length) tracks[slotId] = { slotId, keys }
         else delete tracks[slotId]
         return { ...a, colorTracks: tracks }
+      }),
+    ),
+
+  setSlotDarkColor: (slotId, color) =>
+    set((s) => ({
+      doc: {
+        ...s.doc,
+        slots: s.doc.slots.map((sl) => {
+          if (sl.id !== slotId) return sl
+          // black dark = no tint-black effect → drop it
+          if (!color || (color.r < 0.004 && color.g < 0.004 && color.b < 0.004)) {
+            const { darkColor: _d, ...rest } = sl
+            void _d
+            return rest
+          }
+          return { ...sl, darkColor: color }
+        }),
+      },
+    })),
+
+  keyDarkColor: (slotId, color) =>
+    set((s) => {
+      if (s.mode !== 'animate' || !s.activeAnimationId) return s
+      return mapActiveAnim(s, (a) => {
+        const t = Math.max(0, Math.min(a.duration, s.playhead))
+        const tracks = { ...(a.darkColorTracks ?? {}) }
+        const track = tracks[slotId] ?? { slotId, keys: [] }
+        const idx = track.keys.findIndex((k) => Math.abs(k.time - t) <= EPS)
+        const entry = { time: t, ...color, easing: 'easeInOut' as const }
+        const keys = idx >= 0 ? track.keys.map((k, i) => (i === idx ? { ...k, ...color } : k)) : [...track.keys, entry]
+        keys.sort((p, q) => p.time - q.time)
+        tracks[slotId] = { slotId, keys }
+        return { ...a, darkColorTracks: tracks }
+      })
+    }),
+
+  deleteDarkColorKey: (slotId, time) =>
+    set((s) =>
+      mapActiveAnim(s, (a) => {
+        const tracks = { ...(a.darkColorTracks ?? {}) }
+        const track = tracks[slotId]
+        if (!track) return a
+        const keys = track.keys.filter((k) => Math.abs(k.time - time) > EPS)
+        if (keys.length) tracks[slotId] = { slotId, keys }
+        else delete tracks[slotId]
+        return { ...a, darkColorTracks: tracks }
       }),
     ),
 

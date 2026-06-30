@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { useStore, resolveImageId } from '../store'
-import { meshForImage, resolveAttachment, resolveColor, resolveLocals, WHITE } from '../engine/pose'
+import { meshForImage, resolveAttachment, resolveColor, resolveDarkColor, resolveLocals, WHITE } from '../engine/pose'
 import type { SlotColor } from '../types'
 import { DEFAULT_SPRING, DEFAULT_WIND } from '../engine/physics'
 import { fileToAsset } from '../engine/imageCache'
@@ -120,6 +120,8 @@ export function Inspector() {
   const deleteAttachmentKey = useStore((s) => s.deleteAttachmentKey)
   const setSlotColor = useStore((s) => s.setSlotColor)
   const keyColor = useStore((s) => s.keyColor)
+  const setSlotDarkColor = useStore((s) => s.setSlotDarkColor)
+  const keyDarkColor = useStore((s) => s.keyDarkColor)
   const setSlotBlend = useStore((s) => s.setSlotBlend)
   const activeSkinId = useStore((s) => s.activeSkinId)
   const openImageEditor = useStore((s) => s.openImageEditor)
@@ -548,6 +550,21 @@ export function Inspector() {
                       {(slot.color || keyed) && <button className="mini danger" onClick={() => setSlotColor(slot.id, null)} title="Clear the static tint">reset tint</button>}
                     </div>
                   )}
+                  {(() => {
+                    const dc = (animActive ? resolveDarkColor(animActive, slot.id, playhead, slot.darkColor) : slot.darkColor) ?? null
+                    const dcHex = dc ? '#' + [dc.r, dc.g, dc.b].map((x) => Math.round(clamp01(x) * 255).toString(16).padStart(2, '0')).join('') : '#000000'
+                    const fromHexRgb = (h: string): SlotColor => ({ r: parseInt(h.slice(1, 3), 16) / 255, g: parseInt(h.slice(3, 5), 16) / 255, b: parseInt(h.slice(5, 7), 16) / 255, a: 1 })
+                    const applyDark = (col: SlotColor) => (animActive ? keyDarkColor(slot.id, col) : setSlotDarkColor(slot.id, col))
+                    const darkKeyed = !!animActive?.darkColorTracks?.[slot.id]
+                    return (
+                      <label className="field" title="Tint black — a second colour for the DARK parts of the art, so light & dark tint separately (metallic / shine looks). Editor preview is approximate; exports to Spine exactly.">
+                        <span>dark ◑</span>
+                        <input type="color" value={dcHex} onChange={(e) => applyDark(fromHexRgb(e.target.value))} />
+                        {animActive && (dc || darkKeyed) && <button className="mini" onClick={() => keyDarkColor(slot.id, dc ?? { r: 0, g: 0, b: 0, a: 1 })} title="Key the dark colour at the playhead">◆</button>}
+                        {(slot.darkColor || darkKeyed) && <button className="mini danger" onClick={() => setSlotDarkColor(slot.id, null)} title="Clear tint black">✕</button>}
+                      </label>
+                    )
+                  })()}
                 </>
               )
             })()}

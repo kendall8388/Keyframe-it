@@ -333,6 +333,7 @@ export function spineToDoc(
     const attName = setupAtt ?? (skinAtts ? Object.keys(skinAtts)[0] : undefined)
     const resolved = attName ? resolveAttachment(s.name as string, attName) : { imageId: null, offset: T({}) }
     const color = typeof s.color === 'string' ? parseColor(s.color as string) : undefined
+    const darkColor = typeof s.dark === 'string' ? parseColor(s.dark as string) : undefined // tint-black (6-digit)
     const blend = s.blend as Slot['blend']
     return {
       id,
@@ -342,6 +343,7 @@ export function spineToDoc(
       offset: resolved.offset,
       order: i,
       ...(color ? { color } : {}),
+      ...(darkColor ? { darkColor } : {}),
       ...(blend && blend !== 'normal' ? { blend } : {}),
       ...(setupAtt ? {} : { hidden: true }),
     }
@@ -365,13 +367,22 @@ export function spineToDoc(
     }
 
     const colorTracks: Record<string, ColorTrack> = {}
+    const darkColorTracks: Record<string, ColorTrack> = {}
     const attachmentTracks: Record<string, AttachmentTrack> = {}
     for (const [sName, tl] of Object.entries((body.slots as Record<string, Record<string, unknown>>) ?? {})) {
       const sid = slotIdByName.get(sName)
       if (!sid) continue
-      const colorKeys = (tl.color as { time?: number; color: string; curve?: SpineCurve }[]) ?? []
-      if (colorKeys.length) {
-        colorTracks[sid] = { slotId: sid, keys: colorKeys.map((k) => { noteTime(k.time ?? 0); return { time: k.time ?? 0, ...parseColor(k.color), easing: easingOf(k.curve) } }) }
+      // two-colour (tint-black) timeline: 4.2 `rgba2` / 3.8 `twoColor` carry both light + dark
+      const twoColorKeys = (tl.rgba2 ?? tl.twoColor) as { time?: number; light: string; dark: string; curve?: SpineCurve }[] | undefined
+      if (twoColorKeys?.length) {
+        colorTracks[sid] = { slotId: sid, keys: twoColorKeys.map((k) => { noteTime(k.time ?? 0); return { time: k.time ?? 0, ...parseColor(k.light), easing: easingOf(k.curve) } }) }
+        darkColorTracks[sid] = { slotId: sid, keys: twoColorKeys.map((k) => ({ time: k.time ?? 0, ...parseColor(k.dark), easing: easingOf(k.curve) })) }
+      } else {
+        // single colour: 4.2 `rgba` / 3.8 `color` (hex is in each key's `color`)
+        const colorKeys = ((tl.rgba ?? tl.color) as { time?: number; color: string; curve?: SpineCurve }[]) ?? []
+        if (colorKeys.length) {
+          colorTracks[sid] = { slotId: sid, keys: colorKeys.map((k) => { noteTime(k.time ?? 0); return { time: k.time ?? 0, ...parseColor(k.color), easing: easingOf(k.curve) } }) }
+        }
       }
       const attKeys = (tl.attachment as { time?: number; name: string | null }[]) ?? []
       if (attKeys.length) {
@@ -395,6 +406,7 @@ export function spineToDoc(
       duration: Math.max(0.1, duration),
       tracks,
       ...(Object.keys(colorTracks).length ? { colorTracks } : {}),
+      ...(Object.keys(darkColorTracks).length ? { darkColorTracks } : {}),
       ...(Object.keys(attachmentTracks).length ? { attachmentTracks } : {}),
       ...(drawOrderTrack ? { drawOrderTrack } : {}),
     })

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore, resolveImageId } from '../store'
 import { getImage, onImageLoaded, fileToAsset } from '../engine/imageCache'
-import { computeWorldMatrices, constrainedLocals, deformTrackKey, meshForImage, meshGeometry, orderedSlots, poseWorld, resolveAttachmentLayers, resolveColor, resolveDeform, resolveDeformPosed, resolveLocals, WHITE } from '../engine/pose'
+import { computeWorldMatrices, constrainedLocals, deformTrackKey, meshForImage, meshGeometry, orderedSlots, poseWorld, resolveAttachmentLayers, resolveColor, resolveDarkColor, resolveDeform, resolveDeformPosed, resolveLocals, WHITE } from '../engine/pose'
 import { blendOp, tintSource } from '../engine/tint'
 import { pathPolyline } from '../engine/path'
 import { solveFabrik, type Pt } from '../engine/ik'
@@ -397,12 +397,13 @@ export function Viewport() {
         if (!layers.length || !bw) { clips.endAfter(slot); continue }
         const m = multiply(viewMat, multiply(bw, transformToMatrix(slot.offset)))
         const color = resolveColor(anim, slot.id, time, slot.color ?? WHITE)
+        const darkColor = resolveDarkColor(anim, slot.id, time, slot.darkColor)
         for (const layer of layers) {
           const asset = s.doc.images.find((i) => i.id === layer.imageId)
           if (!asset) continue
           const rawImg = getImage(asset)
           if (!rawImg) continue
-          const img = tintSource(rawImg, asset.width, asset.height, asset.id, color)
+          const img = tintSource(rawImg, asset.width, asset.height, asset.id, color, darkColor)
           ctx.save()
           ctx.globalAlpha = alpha * layer.alpha * color.a
           ctx.globalCompositeOperation = blendOp(slot.blend)

@@ -222,6 +222,21 @@ export function resolveColor(anim: Animation | null, slotId: string, time: numbe
   return { r: lerp(a.r, b.r, t), g: lerp(a.g, b.g, t), b: lerp(a.b, b.b, t), a: lerp(a.a, b.a, t) }
 }
 
+/** The slot's "tint black" (dark) colour at `time` from its darkColorTrack, else `base`
+ *  (the slot's static darkColor, or undefined when the slot has no dark tint at all). */
+export function resolveDarkColor(anim: Animation | null, slotId: string, time: number, base: SlotColor | undefined): SlotColor | undefined {
+  const keys = anim?.darkColorTracks?.[slotId]?.keys
+  if (!keys || !keys.length) return base
+  if (time <= keys[0].time) return keys[0]
+  if (time >= keys[keys.length - 1].time) return keys[keys.length - 1]
+  let i = 0
+  while (i < keys.length - 1 && keys[i + 1].time <= time) i++
+  const a = keys[i], b = keys[i + 1]
+  const span = b.time - a.time || 1
+  const t = applyEasing(a.easing, (time - a.time) / span, a.bezier)
+  return { r: lerp(a.r, b.r, t), g: lerp(a.g, b.g, t), b: lerp(a.b, b.b, t), a: lerp(a.a, b.a, t) }
+}
+
 /** Like {@link resolveAttachment} but returns the image(s) to draw with alpha — usually one
  * layer, or two during a key's `fade` window (a crossfade from the previous image). */
 export function resolveAttachmentLayers(

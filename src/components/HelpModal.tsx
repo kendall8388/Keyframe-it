@@ -83,6 +83,7 @@ const SECTIONS: DocSection[] = [
     blocks: [
       { t: 'p', text: 'Each part is a slot with a draw order (back-to-front). Reorder slots in the Hierarchy to control what’s in front.' },
       { t: 'p', text: 'When parts cross depth during a motion (a hand passing the face, a head turn), key the draw order at that time so occlusion changes mid-animation. AI animations add these automatically when needed.' },
+      { t: 'tip', text: 'Each part has a tint (light) colour and an optional dark ◑ colour (“tint black”) so light and dark areas tint separately — great for metallic/shine looks. Both keyframe and export to Spine; the in-editor dark preview is approximate.' },
     ],
   },
   {

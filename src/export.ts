@@ -1,5 +1,5 @@
 import type { Animation, SkeletonDoc } from './types'
-import { meshGeometry, orderedSlots, poseWorld, resolveAttachment, resolveAttachmentLayers, resolveColor, resolveDeformPosed, WHITE } from './engine/pose'
+import { meshGeometry, orderedSlots, poseWorld, resolveAttachment, resolveAttachmentLayers, resolveColor, resolveDarkColor, resolveDeformPosed, WHITE } from './engine/pose'
 import { springSequence, stepSprings, type SpringState } from './engine/physics'
 import { constrainedLocals } from './engine/pose'
 import { blendOp, tintSource } from './engine/tint'
@@ -124,12 +124,13 @@ function drawPose(
     if (!slot.hidden && bw) {
       const m = multiply(base, multiply(bw, transformToMatrix(slot.offset)))
       const color = resolveColor(anim, slot.id, time, slot.color ?? WHITE)
+      const darkColor = resolveDarkColor(anim, slot.id, time, slot.darkColor)
       for (const layer of resolveAttachmentLayers(anim, slot.id, time, resolveImageId(doc, skinId, slot))) {
         const asset = doc.images.find((i) => i.id === layer.imageId)
         if (!asset) continue
         const rawImg = getImage(asset)
         if (!rawImg) continue
-        const img = tintSource(rawImg, asset.width, asset.height, asset.id, color)
+        const img = tintSource(rawImg, asset.width, asset.height, asset.id, color, darkColor)
         ctx.globalAlpha = layer.alpha * color.a
         ctx.globalCompositeOperation = blendOp(slot.blend)
         const geo = meshGeometry(doc, slot)

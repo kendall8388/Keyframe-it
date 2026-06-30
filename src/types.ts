@@ -111,6 +111,9 @@ export interface Slot {
   meshes?: Record<string, Mesh>
   clip?: ClipAttachment // when present, the slot is a clipper (no image drawn), masking later slots
   color?: SlotColor // RGBA multiply tint (0..1 each); default white opaque. Animatable via colorTracks.
+  // "Tint black" — a second (dark) tint so dark and light parts of the art tint separately:
+  // out.rgb = tex.rgb*color.rgb + (1-tex.rgb)*darkColor.rgb. RGB only (alpha unused). Animatable.
+  darkColor?: SlotColor
   blend?: 'normal' | 'additive' | 'multiply' | 'screen' // compositing mode (additive = glows / light)
   hidden?: boolean // not drawn anywhere — editor, exports, and the runtime (like Spine slot visibility)
   locked?: boolean // editor: can't be picked/moved/mesh-edited in the viewport
@@ -208,6 +211,7 @@ export interface Animation {
   deformTracks?: Record<string, DeformTrack> // slotId -> mesh-vertex track
   attachmentTracks?: Record<string, AttachmentTrack> // slotId -> keyed image-swap track
   colorTracks?: Record<string, ColorTrack> // slotId -> keyed RGBA tint track
+  darkColorTracks?: Record<string, ColorTrack> // slotId -> keyed dark (tint-black) colour track (RGB; alpha unused)
   drawOrderTrack?: DrawOrderTrack // keyed slot draw order over this clip
   constraintTracks?: Record<string, ConstraintTrack> // constraintId -> position track
   ikTracks?: Record<string, IkTrack> // ikConstraintId -> target-position track
