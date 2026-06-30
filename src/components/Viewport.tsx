@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore, resolveImageId } from '../store'
 import { getImage, onImageLoaded, fileToAsset } from '../engine/imageCache'
-import { computeWorldMatrices, constrainedLocals, deformTrackKey, meshGeometry, orderedSlots, poseWorld, resolveAttachmentLayers, resolveColor, resolveDeform, resolveDeformPosed, resolveLocals, WHITE } from '../engine/pose'
+import { computeWorldMatrices, constrainedLocals, deformTrackKey, meshForImage, meshGeometry, orderedSlots, poseWorld, resolveAttachmentLayers, resolveColor, resolveDeform, resolveDeformPosed, resolveLocals, WHITE } from '../engine/pose'
 import { blendOp, tintSource } from '../engine/tint'
 import { pathPolyline } from '../engine/path'
 import { solveFabrik, type Pt } from '../engine/ik'
@@ -19,7 +19,7 @@ import {
   transformToMatrix,
   type Mat,
 } from '../math'
-import type { Transform } from '../types'
+import type { Mesh, Transform } from '../types'
 import { ToolOptions } from './ToolOptions'
 
 type DragKind =
@@ -1051,24 +1051,25 @@ export function Viewport() {
     // mesh editing overlay
     if (s.tool === 'mesh' && !s.meshTrace) {
       const slot = s.doc.slots.find((sl) => sl.id === s.selectedSlotId)
-      if (slot?.mesh) {
+      const mesh = slot ? editMeshOf(slot) : undefined
+      if (slot && mesh) {
         const bw = world.get(slot.boneId)
         if (bw) {
-          const skinned = !!slot.mesh.weights
+          const skinned = !!mesh.weights
           const m = skinned
             ? viewMat
             : multiply(viewMat, multiply(bw, transformToMatrix(slot.offset)))
           const verts = skinned
-            ? skinVertices(slot.mesh.weights!, world)
-            : resolveDeform(anim, slot.id, s.playhead, slot.mesh.vertices)
+            ? skinVertices(mesh.weights!, world)
+            : resolveDeform(anim, deformTrackKey(slot, editImgOf(slot)), s.playhead, mesh.vertices)
           const pts = verts.map((v) => applyToPoint(m, v.x, v.y))
           const painting = skinned && s.paintBoneId
-          const wtOf = (i: number) => (slot.mesh!.weights![i] ?? []).find((x) => x.boneId === s.paintBoneId)?.weight ?? 0
+          const wtOf = (i: number) => (mesh.weights![i] ?? []).find((x) => x.boneId === s.paintBoneId)?.weight ?? 0
           const heatRGB = (w: number) => `${Math.round(40 + w * 215)},80,${Math.round(230 - w * 200)}`
           // filled weight heatmap across the faces — shows the paint bone's influence at a glance
           if (painting) {
-            for (let t = 0; t < slot.mesh.triangles.length; t += 3) {
-              const a = slot.mesh.triangles[t], b = slot.mesh.triangles[t + 1], c = slot.mesh.triangles[t + 2]
+            for (let t = 0; t < mesh.triangles.length; t += 3) {
+              const a = mesh.triangles[t], b = mesh.triangles[t + 1], c = mesh.triangles[t + 2]
               const avg = (wtOf(a) + wtOf(b) + wtOf(c)) / 3
               if (avg < 0.01) continue
               ctx.fillStyle = `rgba(${heatRGB(avg)},${(0.12 + avg * 0.4).toFixed(3)})`
@@ -1081,11 +1082,11 @@ export function Viewport() {
           ctx.strokeStyle = 'rgba(90,169,230,0.7)'
           ctx.lineWidth = 1
           ctx.beginPath()
-          for (let t = 0; t < slot.mesh.triangles.length; t += 3) {
+          for (let t = 0; t < mesh.triangles.length; t += 3) {
             const [a, b, c] = [
-              slot.mesh.triangles[t],
-              slot.mesh.triangles[t + 1],
-              slot.mesh.triangles[t + 2],
+              mesh.triangles[t],
+              mesh.triangles[t + 1],
+              mesh.triangles[t + 2],
             ]
             ctx.moveTo(pts[a][0], pts[a][1])
             ctx.lineTo(pts[b][0], pts[b][1])
@@ -1183,29 +1184,39 @@ export function Viewport() {
     return null
   }
 
-  /** A slot's mesh vertices for the current frame (animated deform or setup). */
+  /** The image whose mesh the editor targets for a slot (null = the setup mesh). */
+  function editImgOf(slot: { imageId: string | null }): string | null {
+    const e = getState().editAttachmentId
+    return !e || e === slot.imageId ? null : e
+  }
+  const editMeshOf = (slot: { imageId: string | null; mesh?: Mesh; meshes?: Record<string, Mesh> }) =>
+    meshForImage(slot, editImgOf(slot))
+
+  /** A slot's (active-attachment) mesh vertices for the current frame (animated deform or setup). */
   function currentMeshVertices(slotId: string): { x: number; y: number }[] | null {
     const s = getState()
     const slot = s.doc.slots.find((sl) => sl.id === slotId)
-    if (!slot?.mesh) return null
+    const mesh = slot && editMeshOf(slot)
+    if (!slot || !mesh) return null
     const anim =
       s.mode === 'animate'
         ? s.doc.animations.find((a) => a.id === s.activeAnimationId) ?? null
         : null
-    return resolveDeform(anim, slotId, s.playhead, slot.mesh.vertices)
+    return resolveDeform(anim, deformTrackKey(slot, editImgOf(slot)), s.playhead, mesh.vertices)
   }
 
   /** Hit-test mesh vertices of the selected slot in screen space. */
   function meshVertexHit(sx: number, sy: number): { slotId: string; index: number } | null {
     const s = getState()
     const slot = s.doc.slots.find((sl) => sl.id === s.selectedSlotId)
-    if (!slot?.mesh || slot.mesh.weights) return null // skinned meshes are bone-driven
+    const mesh = slot && editMeshOf(slot)
+    if (!slot || !mesh || mesh.weights) return null // skinned meshes are bone-driven
     const m = slotImageMatrix(slot.id)
     if (!m) return null
     const view = s.view
     let bestIndex = -1
     let bestDist = 10
-    const verts = currentMeshVertices(slot.id) ?? slot.mesh.vertices
+    const verts = currentMeshVertices(slot.id) ?? mesh.vertices
     verts.forEach((v, i) => {
       const [wx, wy] = applyToPoint(m, v.x, v.y)
       const px = wx * view.zoom + view.panX
@@ -1236,8 +1247,9 @@ export function Viewport() {
   function paintVerticesInRadius(sx: number, sy: number, radius: number) {
     const s = getState()
     const slot = s.doc.slots.find((sl) => sl.id === s.selectedSlotId)
-    if (!slot?.mesh?.weights) return []
-    const verts = skinVertices(slot.mesh.weights, worldMatrices())
+    const mesh = slot && editMeshOf(slot)
+    if (!mesh?.weights) return []
+    const verts = skinVertices(mesh.weights, worldMatrices())
     const view = s.view
     const out: { index: number; falloff: number }[] = []
     verts.forEach((v, i) => {
@@ -2348,9 +2360,10 @@ export function Viewport() {
       const s = getState()
       const slotId = s.selectedSlotId
       const slot = slotId ? s.doc.slots.find((sl) => sl.id === slotId) : null
-      if (b && slot?.mesh) {
+      const boxMesh = slot ? editMeshOf(slot) : undefined
+      if (b && slot && boxMesh) {
         const m = slotImageMatrix(slot.id)!
-        const verts = currentMeshVertices(slot.id) ?? slot.mesh.vertices
+        const verts = currentMeshVertices(slot.id) ?? boxMesh.vertices
         const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1)
         const y0 = Math.min(b.y0, b.y1), y1 = Math.max(b.y0, b.y1)
         const inside: number[] = []

@@ -1,4 +1,4 @@
-import type { SkeletonDoc, Slot, VertexWeight } from '../types'
+import type { Mesh, SkeletonDoc, Slot, VertexWeight } from '../types'
 import { computeWorldMatrices, resolveLocals } from './pose'
 import { applyToPoint, invert, multiply, transformToMatrix, type Mat } from '../math'
 
@@ -22,8 +22,9 @@ export function computeAutoWeights(
   slot: Slot,
   maxInfluences = 2,
   candidateIds?: string[],
+  mesh: Mesh | undefined = slot.mesh,
 ): VertexWeight[][] {
-  if (!slot.mesh) return []
+  if (!mesh) return []
   const setupLocals = resolveLocals(doc.bones, null, 0)
   const boneWorld = computeWorldMatrices(doc.bones, setupLocals)
   const slotBind: Mat = multiply(boneWorld.get(slot.boneId)!, transformToMatrix(slot.offset))
@@ -34,7 +35,7 @@ export function computeAutoWeights(
     : doc.bones.filter((b) => b.parentId !== null)
   if (candidates.length === 0) candidates.push(...doc.bones)
 
-  return slot.mesh.vertices.map((v) => {
+  return mesh.vertices.map((v) => {
     const [wx, wy] = applyToPoint(slotBind, v.x, v.y)
     const ranked = candidates
       .map((b) => {

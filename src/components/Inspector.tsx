@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { useStore, resolveImageId } from '../store'
-import { resolveAttachment, resolveColor, resolveLocals, WHITE } from '../engine/pose'
+import { meshForImage, resolveAttachment, resolveColor, resolveLocals, WHITE } from '../engine/pose'
 import type { SlotColor } from '../types'
 import { DEFAULT_SPRING, DEFAULT_WIND } from '../engine/physics'
 import { fileToAsset } from '../engine/imageCache'
@@ -136,6 +136,10 @@ export function Inspector() {
   const unlinkMesh = useStore((s) => s.unlinkMesh)
   const bindMeshWeights = useStore((s) => s.bindMeshWeights)
   const clearMeshWeights = useStore((s) => s.clearMeshWeights)
+  const editAttachmentId = useStore((s) => s.editAttachmentId)
+  const setEditAttachment = useStore((s) => s.setEditAttachment)
+  const addAttachmentMesh = useStore((s) => s.addAttachmentMesh)
+  const removeAttachmentMesh = useStore((s) => s.removeAttachmentMesh)
   const paintBoneId = useStore((s) => s.paintBoneId)
   const setPaintBone = useStore((s) => s.setPaintBone)
   const paintStrength = useStore((s) => s.paintStrength)
@@ -172,6 +176,9 @@ export function Inspector() {
   const setConstraintRotateToTangent = useStore((s) => s.setConstraintRotateToTangent)
 
   const slot = doc.slots.find((s) => s.id === selectedSlotId) ?? null
+  // the mesh the editor currently targets for this slot (the chosen attachment, else the setup mesh)
+  const editImg = slot && editAttachmentId && editAttachmentId !== slot.imageId ? editAttachmentId : null
+  const editMesh = slot ? meshForImage(slot, editImg) : null
   const bone = doc.bones.find((b) => b.id === selectedBoneId) ?? null
   const boneConstraints = bone
     ? (doc.pathConstraints ?? []).filter((c) => c.boneId === bone.id)
@@ -617,6 +624,37 @@ export function Inspector() {
               Mesh (free-form deform)
             </div>
 
+            {/* per-attachment mesh picker — when the slot can show more than one image, choose which
+                attachment's mesh to edit, and add/remove a mesh for a swap image (frame-by-frame meshes) */}
+            {(() => {
+              const ids = new Set<string>()
+              if (slot.imageId) ids.add(slot.imageId)
+              for (const id of Object.keys(slot.meshes ?? {})) ids.add(id)
+              for (const a of doc.animations) for (const k of a.attachmentTracks?.[slot.id]?.keys ?? []) if (k.imageId) ids.add(k.imageId)
+              const imgs = [...ids]
+              if (imgs.length <= 1) return null
+              const cur = editImg ?? slot.imageId ?? ''
+              const isSetup = cur === slot.imageId
+              return (
+                <div className="attach-mesh">
+                  <label className="field" title="A slot can hold a different mesh per image and swap between them over time (frame-by-frame mesh animation). Pick which attachment's mesh to edit & deform.">
+                    <span>edit mesh of</span>
+                    <select value={cur} onChange={(e) => setEditAttachment(e.target.value === slot.imageId ? null : e.target.value)}>
+                      {imgs.map((id) => {
+                        const nm = doc.images.find((i) => i.id === id)?.name ?? id
+                        const has = !!meshForImage(slot, id === slot.imageId ? null : id)
+                        return <option key={id} value={id}>{nm}{id === slot.imageId ? ' (setup)' : ''}{has ? ' · mesh' : ''}</option>
+                      })}
+                    </select>
+                  </label>
+                  {!isSetup && (editMesh
+                    ? <button className="mini danger" onClick={() => removeAttachmentMesh(slot.id, cur)} title="Remove this attachment's mesh">Remove this mesh</button>
+                    : <button className="mini accent" onClick={() => addAttachmentMesh(slot.id, cur)} title="Create a mesh for this swapped image so it deforms independently">＋ Add mesh to this attachment</button>
+                  )}
+                </div>
+              )
+            })()}
+
             {/* linked mesh: shares another slot's geometry; show link status / picker instead of mesh tools */}
             {slot.mesh?.source ? (
               <div className="attach-key">
@@ -663,7 +701,7 @@ export function Inspector() {
             {/* Mesh build actions (auto-mesh / grid / trace / guides + detail/uniform) live in the
                 tool-options bar — select the ⬚ Mesh tool. Weight-painting & soft-edit stay below. */}
 
-            {slot.mesh && !slot.mesh.source && !meshTrace && meshGuides?.slotId !== slot.id && (
+            {editMesh && !editMesh.source && !meshTrace && meshGuides?.slotId !== slot.id && (
               <>
                 <label className="field" title="0 = move one vertex; higher pulls nearby vertices with a smooth falloff (a magnet)">
                   <span>soft</span>
@@ -679,9 +717,9 @@ export function Inspector() {
               </>
             )}
 
-            {slot.mesh && !slot.mesh.source && !meshTrace && (
+            {editMesh && !editMesh.source && !meshTrace && (
               <div className="row" style={{ marginTop: 6 }}>
-                {!slot.mesh.weights ? (
+                {!editMesh.weights ? (
                   <button
                     className="mini"
                     onClick={() => bindMeshWeights(slot.id)}

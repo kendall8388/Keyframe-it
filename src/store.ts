@@ -9,6 +9,7 @@ import type {
   IkTrack,
   ImageAsset,
   Keyframe,
+  Mesh,
   SkeletonDoc,
   Slider,
   Slot,
@@ -21,7 +22,7 @@ import { loadCatDoc, loadMonkeyDoc } from './example'
 import { buildSlotSymbolDoc, buildBlankSymbol } from './symbol'
 import { applyFx, clearFx as clearFxDoc, removeFx as removeFxDoc, type FxId, type FxOptions } from './fx'
 import { applyThemeToDoc, clearThemeFromDoc } from './theme'
-import { computeWorldMatrices, constrainedLocals, orderedSlots, poseWorld, resolveDeform, resolveLocals } from './engine/pose'
+import { computeWorldMatrices, constrainedLocals, deformTrackKey, meshForImage, orderedSlots, poseWorld, resolveDeform, resolveLocals } from './engine/pose'
 import { invalidateImage } from './engine/imageCache'
 import { saveProject, loadProject } from './persistence'
 import { applyToPoint, decompose, invert, multiply, transformToMatrix } from './math'
@@ -371,6 +372,11 @@ interface EditorState {
   // ---- meshes (free-form deformation) ----
   addMesh: (slotId: string, cols?: number, rows?: number) => void
   removeMesh: (slotId: string) => void
+  // per-attachment meshes: which of the selected slot's images the mesh editor targets (null = setup)
+  editAttachmentId: string | null
+  setEditAttachment: (imageId: string | null) => void
+  addAttachmentMesh: (slotId: string, imageId: string, cols?: number, rows?: number) => void
+  removeAttachmentMesh: (slotId: string, imageId: string) => void
   /** Make a slot a linked mesh sharing another slot's geometry/weights (keeps its own image). */
   linkMesh: (slotId: string, sourceSlotId: string) => void
   unlinkMesh: (slotId: string) => void
@@ -703,13 +709,14 @@ export const useStore = create<EditorState>((set, get) => ({
   meshTrace: null,
   meshGuides: null,
   meshSel: null,
+  editAttachmentId: null,
   meshSoftRadius: 0,
   traceDetail: 60,
   traceUniform: 40,
   view: { panX: 0, panY: 0, zoom: 1 },
 
   selectBone: (id) => set({ selectedBoneId: id, selectedSlotId: null, selectedSlotIds: [], selectedBoneIds: [], selectedBBoxId: null }),
-  selectSlot: (id) => set({ selectedSlotId: id, selectedSlotIds: id ? [id] : [], selectedBoneIds: [] }),
+  selectSlot: (id) => set({ selectedSlotId: id, selectedSlotIds: id ? [id] : [], selectedBoneIds: [], editAttachmentId: null, meshSel: null }),
   toggleSlotSelection: (id) =>
     set((s) => {
       const has = s.selectedSlotIds.includes(id)
@@ -1414,6 +1421,39 @@ export const useStore = create<EditorState>((set, get) => ({
       ),
     })),
 
+  setEditAttachment: (imageId) => set({ editAttachmentId: imageId, meshSel: null }),
+
+  // create a mesh for one of the slot's SWAP images (a per-attachment mesh), and target it for editing
+  addAttachmentMesh: (slotId, imageId, cols = 4, rows = 4) =>
+    set((s) => {
+      const slot = s.doc.slots.find((sl) => sl.id === slotId)
+      const asset = s.doc.images.find((i) => i.id === imageId)
+      if (!slot || !asset || imageId === slot.imageId) return s // the setup image uses addMesh
+      const mesh = makeGridMesh(asset, cols, rows)
+      return {
+        editAttachmentId: imageId,
+        meshSel: null,
+        doc: clearDeformFor(
+          { ...s.doc, slots: s.doc.slots.map((sl) => (sl.id === slotId ? writeSlotMesh(sl, imageId, mesh) : sl)) },
+          deformTrackKey(slot, imageId),
+        ),
+      }
+    }),
+
+  removeAttachmentMesh: (slotId, imageId) =>
+    set((s) => {
+      const slot = s.doc.slots.find((sl) => sl.id === slotId)
+      if (!slot) return s
+      return {
+        editAttachmentId: s.editAttachmentId === imageId ? null : s.editAttachmentId,
+        meshSel: null,
+        doc: clearDeformFor(
+          { ...s.doc, slots: s.doc.slots.map((sl) => (sl.id === slotId ? dropSlotMesh(sl, imageId) : sl)) },
+          deformTrackKey(slot, imageId),
+        ),
+      }
+    }),
+
   // make slotId a LINKED mesh sharing sourceSlotId's geometry (the linked slot keeps its own image)
   linkMesh: (slotId, sourceSlotId) =>
     set((s) => {
@@ -1453,16 +1493,21 @@ export const useStore = create<EditorState>((set, get) => ({
     }),
 
   setMeshVertex: (slotId, index, x, y) =>
-    set((s) => ({
-      doc: {
-        ...s.doc,
-        slots: s.doc.slots.map((sl) => {
-          if (sl.id !== slotId || !sl.mesh) return sl
-          const vertices = sl.mesh.vertices.map((v, i) => (i === index ? { x, y } : v))
-          return { ...sl, mesh: { ...sl.mesh, vertices } }
-        }),
-      },
-    })),
+    set((s) => {
+      const img = editImgFor(s.doc.slots.find((sl) => sl.id === slotId), s.editAttachmentId)
+      return {
+        doc: {
+          ...s.doc,
+          slots: s.doc.slots.map((sl) => {
+            if (sl.id !== slotId) return sl
+            const mesh = meshForImage(sl, img)
+            if (!mesh) return sl
+            const vertices = mesh.vertices.map((v, i) => (i === index ? { x, y } : v))
+            return writeSlotMesh(sl, img, { ...mesh, vertices })
+          }),
+        },
+      }
+    }),
 
   applyMeshEdit: (slotId, index, x, y) => {
     const s = get()
@@ -1478,19 +1523,24 @@ export const useStore = create<EditorState>((set, get) => ({
     const s = get()
     if (s.mode === 'setup') {
       const m = new Map(edits.map((e) => [e.index, e]))
-      set((st) => ({
-        doc: {
-          ...st.doc,
-          slots: st.doc.slots.map((sl) => {
-            if (sl.id !== slotId || !sl.mesh) return sl
-            const vertices = sl.mesh.vertices.map((v, i) => {
-              const e = m.get(i)
-              return e ? { x: e.x, y: e.y } : v
-            })
-            return { ...sl, mesh: { ...sl.mesh, vertices } }
-          }),
-        },
-      }))
+      set((st) => {
+        const img = editImgFor(st.doc.slots.find((sl) => sl.id === slotId), st.editAttachmentId)
+        return {
+          doc: {
+            ...st.doc,
+            slots: st.doc.slots.map((sl) => {
+              if (sl.id !== slotId) return sl
+              const mesh = meshForImage(sl, img)
+              if (!mesh) return sl
+              const vertices = mesh.vertices.map((v, i) => {
+                const e = m.get(i)
+                return e ? { x: e.x, y: e.y } : v
+              })
+              return writeSlotMesh(sl, img, { ...mesh, vertices })
+            }),
+          },
+        }
+      })
     } else if (s.recording) {
       writeDeformKeyMany(set, get, slotId, edits)
     }
@@ -1504,37 +1554,46 @@ export const useStore = create<EditorState>((set, get) => ({
   bindMeshWeights: (slotId, maxInfluences = 2) =>
     set((s) => {
       const slot = s.doc.slots.find((sl) => sl.id === slotId)
-      if (!slot?.mesh) return s
-      const weights = computeAutoWeights(s.doc, slot, maxInfluences)
+      const img = editImgFor(slot, s.editAttachmentId)
+      const mesh = meshForImage(slot, img)
+      if (!slot || !mesh) return s
+      const weights = computeAutoWeights(s.doc, slot, maxInfluences, undefined, mesh)
       return {
         doc: clearDeformFor(
           {
             ...s.doc,
             slots: s.doc.slots.map((sl) =>
-              sl.id === slotId ? { ...sl, mesh: { ...sl.mesh!, weights } } : sl,
+              sl.id === slotId ? writeSlotMesh(sl, img, { ...mesh, weights }) : sl,
             ),
           },
-          slotId,
+          deformTrackKey(slot, img),
         ),
       }
     }),
 
   clearMeshWeights: (slotId) =>
-    set((s) => ({
-      doc: {
-        ...s.doc,
-        slots: s.doc.slots.map((sl) => {
-          if (sl.id !== slotId || !sl.mesh) return sl
-          const { weights: _drop, ...mesh } = sl.mesh
-          return { ...sl, mesh }
-        }),
-      },
-    })),
+    set((s) => {
+      const img = editImgFor(s.doc.slots.find((sl) => sl.id === slotId), s.editAttachmentId)
+      return {
+        doc: {
+          ...s.doc,
+          slots: s.doc.slots.map((sl) => {
+            if (sl.id !== slotId) return sl
+            const m = meshForImage(sl, img)
+            if (!m) return sl
+            const { weights: _drop, ...mesh } = m
+            return writeSlotMesh(sl, img, mesh)
+          }),
+        },
+      }
+    }),
 
   jiggleMeshSelection: (slotId, indices) => {
-    const slot = get().doc.slots.find((sl) => sl.id === slotId)
-    if (!slot?.mesh || slot.mesh.source || indices.length < 1) return null
-    const verts = slot.mesh.vertices
+    const s = get()
+    const slot = s.doc.slots.find((sl) => sl.id === slotId)
+    const mesh = meshForImage(slot, editImgFor(slot, s.editAttachmentId))
+    if (!slot || !mesh || mesh.source || indices.length < 1) return null
+    const verts = mesh.vertices
     // centroid of the selection in image-local → bone-local (apply the slot's offset)
     let cx = 0, cy = 0
     for (const i of indices) { cx += verts[i].x; cy += verts[i].y }
@@ -1663,8 +1722,9 @@ export const useStore = create<EditorState>((set, get) => ({
   smoothWeights: (slotId, edits) =>
     set((s) => {
       const slot = s.doc.slots.find((sl) => sl.id === slotId)
-      if (!slot?.mesh?.weights || !edits.length) return s
-      const mesh = slot.mesh
+      const img = editImgFor(slot, s.editAttachmentId)
+      const mesh = meshForImage(slot, img)
+      if (!slot || !mesh?.weights || !edits.length) return s
       // build vertex adjacency from triangles
       const adj = new Map<number, Set<number>>()
       const link = (a: number, b: number) => {
@@ -1731,7 +1791,7 @@ export const useStore = create<EditorState>((set, get) => ({
         doc: {
           ...s.doc,
           slots: s.doc.slots.map((sl) =>
-            sl.id === slotId ? { ...sl, mesh: { ...sl.mesh!, weights } } : sl,
+            sl.id === slotId ? writeSlotMesh(sl, img, { ...mesh, weights }) : sl,
           ),
         },
       }
@@ -1740,16 +1800,18 @@ export const useStore = create<EditorState>((set, get) => ({
   paintWeight: (slotId, vertexIndex, boneId, delta) =>
     set((s) => {
       const slot = s.doc.slots.find((sl) => sl.id === slotId)
-      if (!slot?.mesh?.weights) return s
+      const img = editImgFor(slot, s.editAttachmentId)
+      const mesh = meshForImage(slot, img)
+      if (!slot || !mesh?.weights) return s
       // bind-pose position of this vertex in the painted bone's local space
       const setupLocals = resolveLocals(s.doc.bones, null, 0)
       const boneWorld = computeWorldMatrices(s.doc.bones, setupLocals)
       const slotBind = multiply(boneWorld.get(slot.boneId)!, transformToMatrix(slot.offset))
-      const v = slot.mesh.vertices[vertexIndex]
+      const v = mesh.vertices[vertexIndex]
       const [wx, wy] = applyToPoint(slotBind, v.x, v.y)
       const [bx, by] = applyToPoint(invert(boneWorld.get(boneId)!), wx, wy)
 
-      const weights = slot.mesh.weights.map((infl, i) => {
+      const weights = mesh.weights.map((infl, i) => {
         if (i !== vertexIndex) return infl
         let list = infl.map((w) => ({ ...w }))
         let target = list.find((w) => w.boneId === boneId)
@@ -1779,7 +1841,7 @@ export const useStore = create<EditorState>((set, get) => ({
         doc: {
           ...s.doc,
           slots: s.doc.slots.map((sl) =>
-            sl.id === slotId ? { ...sl, mesh: { ...sl.mesh!, weights } } : sl,
+            sl.id === slotId ? writeSlotMesh(sl, img, { ...mesh, weights }) : sl,
           ),
         },
       }
@@ -1788,7 +1850,9 @@ export const useStore = create<EditorState>((set, get) => ({
   paintWeightsBatch: (slotId, boneId, edits) =>
     set((s) => {
       const slot = s.doc.slots.find((sl) => sl.id === slotId)
-      if (!slot?.mesh?.weights || !edits.length) return s
+      const img = editImgFor(slot, s.editAttachmentId)
+      const mesh = meshForImage(slot, img)
+      if (!slot || !mesh?.weights || !edits.length) return s
       // bind transforms computed ONCE for the whole brush dab
       const setupLocals = resolveLocals(s.doc.bones, null, 0)
       const boneWorld = computeWorldMatrices(s.doc.bones, setupLocals)
@@ -1796,10 +1860,10 @@ export const useStore = create<EditorState>((set, get) => ({
       const invBone = invert(boneWorld.get(boneId)!)
       const deltaByIndex = new Map(edits.map((e) => [e.index, e.delta]))
 
-      const weights = slot.mesh.weights.map((infl, i) => {
+      const weights = mesh.weights.map((infl, i) => {
         const delta = deltaByIndex.get(i)
         if (delta == null) return infl
-        const v = slot.mesh!.vertices[i]
+        const v = mesh.vertices[i]
         const [wx, wy] = applyToPoint(slotBind, v.x, v.y)
         const [bx, by] = applyToPoint(invBone, wx, wy)
         let list = infl.map((w) => ({ ...w }))
@@ -1828,7 +1892,7 @@ export const useStore = create<EditorState>((set, get) => ({
         doc: {
           ...s.doc,
           slots: s.doc.slots.map((sl) =>
-            sl.id === slotId ? { ...sl, mesh: { ...sl.mesh!, weights } } : sl,
+            sl.id === slotId ? writeSlotMesh(sl, img, { ...mesh, weights }) : sl,
           ),
         },
       }
@@ -3366,16 +3430,36 @@ function reconcileAfterFix(s: EditorState, doc: SkeletonDoc): Partial<EditorStat
   }
 }
 
-function clearDeformFor(doc: SkeletonDoc, slotId: string): SkeletonDoc {
+function clearDeformFor(doc: SkeletonDoc, key: string): SkeletonDoc {
   return {
     ...doc,
     animations: doc.animations.map((a) => {
-      if (!a.deformTracks?.[slotId]) return a
+      if (!a.deformTracks?.[key]) return a
       const tracks = { ...a.deformTracks }
-      delete tracks[slotId]
+      delete tracks[key]
       return { ...a, deformTracks: tracks }
     }),
   }
+}
+
+// ---- per-attachment mesh editing helpers ----
+// The image whose mesh the editor targets for a slot. The chosen `editAttachmentId` is normalised
+// so the setup image (or none) returns null — meaning the slot's primary `mesh`.
+function editImgFor(slot: Slot | undefined, editAttachmentId: string | null): string | null {
+  if (!slot || !editAttachmentId || editAttachmentId === slot.imageId) return null
+  return editAttachmentId
+}
+/** Write `mesh` to the slot's setup `mesh` (img null) or its per-attachment `meshes[img]`. */
+function writeSlotMesh(slot: Slot, img: string | null, mesh: Mesh): Slot {
+  if (img == null) return { ...slot, mesh }
+  return { ...slot, meshes: { ...slot.meshes, [img]: mesh } }
+}
+/** Remove a slot's setup mesh (img null) or one of its per-attachment meshes. */
+function dropSlotMesh(slot: Slot, img: string | null): Slot {
+  if (img == null) { const { mesh: _drop, ...rest } = slot; return rest }
+  const meshes = { ...slot.meshes }
+  delete meshes[img]
+  return { ...slot, meshes: Object.keys(meshes).length ? meshes : undefined }
 }
 
 /** Insert/replace a draw-order key (full back-to-front slot-id list) at `time` in an animation. */
@@ -3443,17 +3527,20 @@ function writeDeformKey(
 ) {
   const s = get()
   const slot = s.doc.slots.find((sl) => sl.id === slotId)
-  if (!slot?.mesh) return
+  const img = editImgFor(slot, s.editAttachmentId)
+  const mesh = meshForImage(slot, img)
+  if (!slot || !mesh) return
   const anim = s.doc.animations.find((a) => a.id === s.activeAnimationId)
   if (!anim) return
+  const key = deformTrackKey(slot, img)
   // base = current effective vertices at the playhead, with the dragged one moved
-  const base = resolveDeform(anim, slotId, s.playhead, slot.mesh.vertices)
+  const base = resolveDeform(anim, key, s.playhead, mesh.vertices)
   const vertices = base.map((v, i) => (i === index ? { x, y } : { ...v }))
   set((st) =>
     mapActiveAnim(st, (a) => {
       const t = Math.max(0, Math.min(a.duration, st.playhead))
       const tracks = { ...(a.deformTracks ?? {}) }
-      const track = tracks[slotId] ?? { slotId, keys: [] }
+      const track = tracks[key] ?? { slotId, imageId: img ?? undefined, keys: [] }
       const idx = track.keys.findIndex((k) => Math.abs(k.time - t) <= EPS)
       let keys
       if (idx >= 0) {
@@ -3462,7 +3549,7 @@ function writeDeformKey(
         keys = [...track.keys, { time: t, vertices, easing: 'linear' as const }]
       }
       keys.sort((p, q) => p.time - q.time)
-      tracks[slotId] = { slotId, keys }
+      tracks[key] = { slotId, imageId: img ?? undefined, keys }
       return { ...a, deformTracks: tracks }
     }),
   )
@@ -3476,10 +3563,13 @@ function writeDeformKeyMany(
 ) {
   const s = get()
   const slot = s.doc.slots.find((sl) => sl.id === slotId)
-  if (!slot?.mesh) return
+  const img = editImgFor(slot, s.editAttachmentId)
+  const mesh = meshForImage(slot, img)
+  if (!slot || !mesh) return
   const anim = s.doc.animations.find((a) => a.id === s.activeAnimationId)
   if (!anim) return
-  const base = resolveDeform(anim, slotId, s.playhead, slot.mesh.vertices)
+  const key = deformTrackKey(slot, img)
+  const base = resolveDeform(anim, key, s.playhead, mesh.vertices)
   const m = new Map(edits.map((e) => [e.index, e]))
   const vertices = base.map((v, i) => {
     const e = m.get(i)
@@ -3489,13 +3579,13 @@ function writeDeformKeyMany(
     mapActiveAnim(st, (a) => {
       const t = Math.max(0, Math.min(a.duration, st.playhead))
       const tracks = { ...(a.deformTracks ?? {}) }
-      const track = tracks[slotId] ?? { slotId, keys: [] }
+      const track = tracks[key] ?? { slotId, imageId: img ?? undefined, keys: [] }
       const idx = track.keys.findIndex((k) => Math.abs(k.time - t) <= EPS)
       let keys
       if (idx >= 0) keys = track.keys.map((k, i) => (i === idx ? { ...k, vertices } : k))
       else keys = [...track.keys, { time: t, vertices, easing: 'linear' as const }]
       keys.sort((p, q) => p.time - q.time)
-      tracks[slotId] = { slotId, keys }
+      tracks[key] = { slotId, imageId: img ?? undefined, keys }
       return { ...a, deformTracks: tracks }
     }),
   )

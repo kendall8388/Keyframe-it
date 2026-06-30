@@ -277,9 +277,10 @@ export function orderedSlots<T extends { id: string; order: number }>(
 /** The mesh a slot uses to draw a given image: its setup image (`imageId`) uses `mesh`; other
  * (swap) images use `meshes[imageId]`. Returns undefined when that image draws as a flat region. */
 export function meshForImage(
-  slot: { imageId: string | null; mesh?: import('../types').Mesh; meshes?: Record<string, import('../types').Mesh> },
+  slot: { imageId: string | null; mesh?: import('../types').Mesh; meshes?: Record<string, import('../types').Mesh> } | undefined,
   imageId: string | null | undefined,
 ): import('../types').Mesh | undefined {
+  if (!slot) return undefined
   if (imageId && slot.meshes && slot.meshes[imageId]) return slot.meshes[imageId]
   if (imageId == null || imageId === slot.imageId) return slot.mesh
   return undefined
