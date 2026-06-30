@@ -84,6 +84,9 @@ export function WelcomeModal() {
             <button className="wel-card" onClick={() => pick(() => s.loadMonkeyExample())}>
               <span>🐵</span><div><b>Monkey Character</b><i>Hand-rigged skeleton with a breathing idle + blink</i></div>
             </button>
+            <button className="wel-card" onClick={() => pick(() => s.loadMeshSwapExample())}>
+              <span>🫧</span><div><b>Mesh Swap Demo</b><i>One slot morphs through 3 deformable meshes (frame-by-frame)</i></div>
+            </button>
             <div className="wel-sublabel">Slot symbols</div>
             <div className="wel-symbol-row">
               {SYMBOL_KINDS.map(({ kind, label }) => (

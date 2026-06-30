@@ -18,7 +18,7 @@ import type {
   TransformMapping,
 } from './types'
 import { IDENTITY_TRANSFORM } from './types'
-import { loadCatDoc, loadMonkeyDoc } from './example'
+import { loadCatDoc, loadMonkeyDoc, buildMeshSwapDemo } from './example'
 import { buildSlotSymbolDoc, buildBlankSymbol } from './symbol'
 import { applyFx, clearFx as clearFxDoc, removeFx as removeFxDoc, type FxId, type FxOptions } from './fx'
 import { applyThemeToDoc, clearThemeFromDoc } from './theme'
@@ -492,6 +492,7 @@ interface EditorState {
   newDoc: () => void
   loadExample: () => void
   loadMonkeyExample: () => void
+  loadMeshSwapExample: () => void
   loadIdleTemplate: () => void
   loadSlotSymbol: (kind?: string) => void
   /** A blank symbol at a standard square cell size — a placeholder to drop your own art into. */
@@ -3344,6 +3345,23 @@ export const useStore = create<EditorState>((set, get) => ({
         playing: doc.animations.length > 0,
         recording: true,
       })
+    })
+  },
+
+  loadMeshSwapExample: () => {
+    // a code-built demo of per-attachment meshes: one slot swaps between three deformable meshes
+    const doc = buildMeshSwapDemo()
+    set({
+      doc,
+      selectedBoneId: null,
+      selectedSlotId: doc.slots[0]?.id ?? null,
+      selectedSlotIds: doc.slots[0] ? [doc.slots[0].id] : [],
+      activeAnimationId: doc.animations[0]?.id ?? null,
+      mode: 'animate',
+      playhead: 0,
+      playing: true,
+      recording: false,
+      welcomeOpen: false,
     })
   },
 

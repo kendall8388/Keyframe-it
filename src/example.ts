@@ -485,3 +485,81 @@ export function buildIdleTemplateDoc(): SkeletonDoc {
 
   return doc
 }
+
+// ---- Mesh-swap demo: one slot that swaps between three distinct deformable meshes (frame-by-frame
+//      mesh animation, Spine "alien" style) — a green slime that morphs round → tall → splat. ----
+function drawBlob(kind: 'round' | 'tall' | 'splat'): ImageAsset {
+  const { c, ctx } = makeCanvas(150, 150)
+  const cx = 75, cy = 75
+  ctx.beginPath()
+  if (kind === 'round') ctx.ellipse(cx, cy + 6, 50, 48, 0, 0, Math.PI * 2)
+  else if (kind === 'tall') ctx.ellipse(cx, cy, 38, 60, 0, 0, Math.PI * 2)
+  else ctx.ellipse(cx, cy + 22, 64, 30, 0, 0, Math.PI * 2)
+  const g = ctx.createLinearGradient(0, cy - 55, 0, cy + 55)
+  g.addColorStop(0, '#86f2ad'); g.addColorStop(1, '#2bbf73')
+  ctx.fillStyle = g; ctx.fill()
+  ctx.lineWidth = 4; ctx.strokeStyle = '#1c8a52'; ctx.stroke()
+  ctx.fillStyle = 'rgba(255,255,255,0.55)'
+  ctx.beginPath(); ctx.ellipse(cx - 17, cy - 16, 11, 7, -0.5, 0, Math.PI * 2); ctx.fill()
+  if (kind !== 'splat') {
+    ctx.fillStyle = '#13352a'
+    ctx.beginPath(); ctx.arc(cx - 14, cy - 4, 5, 0, Math.PI * 2); ctx.fill()
+    ctx.beginPath(); ctx.arc(cx + 14, cy - 4, 5, 0, Math.PI * 2); ctx.fill()
+  } else {
+    ctx.fillStyle = '#2bbf73'
+    ctx.beginPath(); ctx.arc(cx - 70, cy + 16, 6, 0, Math.PI * 2); ctx.fill()
+    ctx.beginPath(); ctx.arc(cx + 70, cy + 18, 5, 0, Math.PI * 2); ctx.fill()
+  }
+  return asset('blob-' + kind, 'Blob ' + kind, c)
+}
+
+/** A self-contained demo of PER-ATTACHMENT MESHES: one slot holds three meshes and swaps between
+ *  them over a looping clip, bouncing on a bone, with FFD deform on the splat frame. */
+export function buildMeshSwapDemo(): SkeletonDoc {
+  const T = (p: Partial<typeof IDENTITY_TRANSFORM>) => ({ ...IDENTITY_TRANSFORM, ...p })
+  const round = drawBlob('round'), tall = drawBlob('tall'), splat = drawBlob('splat')
+  const meshRound = makeGridMesh(round, 5, 5)
+  const meshTall = makeGridMesh(tall, 5, 5)
+  const meshSplat = makeGridMesh(splat, 5, 5)
+  const slotId = 's-blob'
+  // splat FFD: spread wide + flat, then settle back
+  const spread = meshSplat.vertices.map((v) => ({ x: v.x * 1.3, y: v.y * 0.55 }))
+  const same = (m: typeof meshSplat) => m.vertices.map((v) => ({ ...v }))
+  return {
+    version: 1,
+    name: 'Mesh Swap Demo',
+    images: [round, tall, splat],
+    bones: [
+      { id: 'root', name: 'root', parentId: null, length: 0, setup: T({}) },
+      { id: 'blob', name: 'blob', parentId: 'root', length: 0, setup: T({}) },
+    ],
+    slots: [
+      { id: slotId, name: 'blob', boneId: 'blob', imageId: round.id, offset: T({}), order: 1,
+        mesh: meshRound, meshes: { [tall.id]: meshTall, [splat.id]: meshSplat } },
+    ],
+    animations: [
+      {
+        id: 'morph', name: 'morph', duration: 1.2,
+        tracks: {
+          blob: { boneId: 'blob', keys: [
+            { time: 0, value: T({}), easing: 'easeOut' },
+            { time: 0.4, value: T({ y: -26 }), easing: 'easeIn' },
+            { time: 0.8, value: T({ y: 10 }), easing: 'easeOut' },
+            { time: 1.2, value: T({}), easing: 'easeInOut' },
+          ] },
+        },
+        // swap which mesh shows: round → tall (rise) → splat (land), looping back to round
+        attachmentTracks: { [slotId]: { slotId, keys: [
+          { time: 0, imageId: round.id }, { time: 0.4, imageId: tall.id }, { time: 0.8, imageId: splat.id },
+        ] } },
+        // FFD on the splat frame only — proves each attachment has its own deform
+        deformTracks: { [`${slotId}@${splat.id}`]: { slotId, imageId: splat.id, keys: [
+          { time: 0.8, vertices: same(meshSplat), easing: 'easeOut' },
+          { time: 0.95, vertices: spread, easing: 'easeInOut' },
+          { time: 1.2, vertices: same(meshSplat), easing: 'easeInOut' },
+        ] } },
+      },
+    ],
+    fps: 30,
+  }
+}

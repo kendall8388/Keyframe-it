@@ -245,7 +245,7 @@ export function findProblems(doc: SkeletonDoc): Problem[] {
     // dangling tracks (keyed against something that no longer exists)
     const stale =
       Object.keys(a.tracks ?? {}).some((id) => !boneIds.has(id)) ||
-      Object.keys(a.deformTracks ?? {}).some((id) => !slotIds.has(id)) ||
+      Object.keys(a.deformTracks ?? {}).some((id) => !slotIds.has(id.split('@')[0])) ||
       Object.keys(a.constraintTracks ?? {}).some((id) => !pathConIds.has(id)) ||
       Object.keys(a.ikTracks ?? {}).some((id) => !ikIds.has(id)) ||
       Object.keys(a.sliderTracks ?? {}).some((id) => !sliderIds.has(id)) ||
@@ -500,7 +500,7 @@ export function applyFix(doc: SkeletonDoc, fix: Fix): SkeletonDoc {
             : {
                 ...a,
                 tracks: keep(a.tracks, (id) => boneIds.has(id))!,
-                deformTracks: keep(a.deformTracks, (id) => slotIds.has(id)),
+                deformTracks: keep(a.deformTracks, (id) => slotIds.has(id.split('@')[0])),
                 constraintTracks: keep(a.constraintTracks, (id) => pathConIds.has(id)),
                 ikTracks: keep(a.ikTracks, (id) => ikIds.has(id)),
                 sliderTracks: keep(a.sliderTracks, (id) => sliderIds.has(id)),
