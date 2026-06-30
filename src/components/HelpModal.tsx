@@ -116,6 +116,7 @@ const SECTIONS: DocSection[] = [
         'Only mesh parts that actually need to bend/squash/wave — rigid pivoted parts pose more cleanly.',
         'Single-bone weighting = rigid (no warp). Spreading weight across a far-swinging bone is what causes ugly warping.',
         'Free-form deform (FFD) keys the mesh vertices directly for shapes a skeleton can’t make.',
+        'Per-attachment meshes: a slot can hold a different mesh for each image it swaps to (frame-by-frame mesh animation). In the Inspector’s Mesh section pick “edit mesh of” → an image, then Add mesh — each frame gets its own shape, weights and deform, and exports as separate Spine mesh attachments.',
       ] },
       { t: 'tip', text: 'If a meshed hand warps during a swing, re-bind it fully to its own hand bone so it stays rigid.' },
     ],
