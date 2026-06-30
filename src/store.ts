@@ -377,6 +377,12 @@ interface EditorState {
   setEditAttachment: (imageId: string | null) => void
   addAttachmentMesh: (slotId: string, imageId: string, cols?: number, rows?: number) => void
   removeAttachmentMesh: (slotId: string, imageId: string) => void
+  // multi-track preview: overlay animations layered on top of the active clip while editing
+  previewLayers: { animId: string; alpha: number }[]
+  addPreviewLayer: (animId: string) => void
+  removePreviewLayer: (animId: string) => void
+  setPreviewLayerAlpha: (animId: string, alpha: number) => void
+  clearPreviewLayers: () => void
   /** Make a slot a linked mesh sharing another slot's geometry/weights (keeps its own image). */
   linkMesh: (slotId: string, sourceSlotId: string) => void
   unlinkMesh: (slotId: string) => void
@@ -711,6 +717,7 @@ export const useStore = create<EditorState>((set, get) => ({
   meshGuides: null,
   meshSel: null,
   editAttachmentId: null,
+  previewLayers: [],
   meshSoftRadius: 0,
   traceDetail: 60,
   traceUniform: 40,
@@ -1454,6 +1461,14 @@ export const useStore = create<EditorState>((set, get) => ({
         ),
       }
     }),
+
+  addPreviewLayer: (animId) =>
+    set((s) => (s.previewLayers.some((l) => l.animId === animId) ? s : { previewLayers: [...s.previewLayers, { animId, alpha: 1 }] })),
+  removePreviewLayer: (animId) =>
+    set((s) => ({ previewLayers: s.previewLayers.filter((l) => l.animId !== animId) })),
+  setPreviewLayerAlpha: (animId, alpha) =>
+    set((s) => ({ previewLayers: s.previewLayers.map((l) => (l.animId === animId ? { ...l, alpha: Math.max(0, Math.min(1, alpha)) } : l)) })),
+  clearPreviewLayers: () => set({ previewLayers: [] }),
 
   // make slotId a LINKED mesh sharing sourceSlotId's geometry (the linked slot keeps its own image)
   linkMesh: (slotId, sourceSlotId) =>

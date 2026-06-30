@@ -19,7 +19,7 @@ import {
   transformToMatrix,
   type Mat,
 } from '../math'
-import type { Mesh, Transform } from '../types'
+import type { Animation, Mesh, Transform } from '../types'
 import { ToolOptions } from './ToolOptions'
 
 type DragKind =
@@ -377,7 +377,7 @@ export function Viewport() {
 
     // draw all slot images for a given pose-time at a given opacity (draw order can be keyed)
     const drawSlotsAtTime = (time: number, alpha: number, tint?: string) => {
-      const world = poseWorld(s.doc, anim, time)
+      const world = poseWorld(s.doc, anim, time, null, previewLayersOf(s))
       const w2d: Mat = [viewMat[0] * dpr, viewMat[1] * dpr, viewMat[2] * dpr, viewMat[3] * dpr, viewMat[4] * dpr, viewMat[5] * dpr]
       const clips = new ClipStack(ctx)
       for (const slot of orderedSlots(s.doc.slots, anim, time)) {
@@ -1125,13 +1125,25 @@ export function Viewport() {
     return [(sx - view.panX) / view.zoom, (sy - view.panY) / view.zoom]
   }
 
+  // overlay clips layered on top of the active one (animate-mode preview), resolved to {anim, alpha}
+  function previewLayersOf(s: ReturnType<typeof getState>): { anim: Animation; alpha: number }[] {
+    if (s.mode !== 'animate' || !s.previewLayers.length) return []
+    const out: { anim: Animation; alpha: number }[] = []
+    for (const l of s.previewLayers) {
+      if (l.animId === s.activeAnimationId || l.alpha <= 0) continue // don't layer a clip on itself
+      const a = s.doc.animations.find((x) => x.id === l.animId)
+      if (a) out.push({ anim: a, alpha: l.alpha })
+    }
+    return out
+  }
+
   function worldMatrices() {
     const s = getState()
     const anim =
       s.mode === 'animate'
         ? s.doc.animations.find((a) => a.id === s.activeAnimationId) ?? null
         : null
-    return poseWorld(s.doc, anim, s.playhead, springOverride.current)
+    return poseWorld(s.doc, anim, s.playhead, springOverride.current, previewLayersOf(s))
   }
 
   /** Pick the bone whose joint or tip is closest to the screen point. */

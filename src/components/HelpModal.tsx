@@ -97,6 +97,7 @@ const SECTIONS: DocSection[] = [
         'Transport controls jump to start/end and to the next/previous keyframe.',
         'The dope sheet supports box-select across rows; collapse sub-tracks to compact it.',
         'Cyclic clips (idle, walk) must loop — the pose at the end should equal the pose at time 0.',
+        'Layers (🎚 in the timeline header) preview one clip on top of another — e.g. an “aim” clip over a “run” clip, where the overlay only affects the bones it keyframes. It’s a preview aid; export still writes separate clips your runtime plays on multiple tracks.',
       ] },
       { t: 'tip', text: 'Uniform easeInOut everywhere is what makes animation look floaty. Vary easing deliberately for snap and weight.' },
     ],

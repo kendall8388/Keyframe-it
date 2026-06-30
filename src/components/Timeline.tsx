@@ -26,6 +26,11 @@ export function Timeline() {
   const deleteEvent = useStore((s) => s.deleteEvent)
   const setEventName = useStore((s) => s.setEventName)
   const setActiveAnimation = useStore((s) => s.setActiveAnimation)
+  const previewLayers = useStore((s) => s.previewLayers)
+  const addPreviewLayer = useStore((s) => s.addPreviewLayer)
+  const removePreviewLayer = useStore((s) => s.removePreviewLayer)
+  const setPreviewLayerAlpha = useStore((s) => s.setPreviewLayerAlpha)
+  const clearPreviewLayers = useStore((s) => s.clearPreviewLayers)
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null)
   const setAnimationDuration = useStore((s) => s.setAnimationDuration)
   const renameAnimation = useStore((s) => s.renameAnimation)
@@ -246,6 +251,29 @@ export function Timeline() {
         <button className="mini" onClick={() => createAnimation()}>
           + New
         </button>
+        {doc.animations.length > 1 && (
+          <Menu label={`🎚 Layers${previewLayers.length ? ` (${previewLayers.length})` : ''} ▾`} title="Preview-only: layer other clips on top of this one (e.g. aim while running). Each overlay only affects the bones it keyframes. Doesn't change the saved clip — export still writes separate clips your runtime layers.">
+            <div className="menu-row" style={{ maxWidth: 250, whiteSpace: 'normal' }}>
+              Overlay clips on top of <b>{anim?.name ?? '(none)'}</b> — preview only:
+            </div>
+            {doc.animations.filter((a) => a.id !== activeAnimationId).map((a) => {
+              const layer = previewLayers.find((l) => l.animId === a.id)
+              return (
+                <div key={a.id} className="clip-row layer-row" onClick={(e) => e.stopPropagation()}>
+                  <label className="layer-toggle">
+                    <input type="checkbox" checked={!!layer} onChange={(e) => (e.target.checked ? addPreviewLayer(a.id) : removePreviewLayer(a.id))} />
+                    {a.name}
+                  </label>
+                  {layer && (
+                    <input className="layer-alpha" type="range" min={0} max={1} step={0.05} value={layer.alpha}
+                      title={`blend ${Math.round(layer.alpha * 100)}%`} onChange={(e) => setPreviewLayerAlpha(a.id, +e.target.value)} />
+                  )}
+                </div>
+              )
+            })}
+            {previewLayers.length > 0 && <button className="mini" onClick={() => clearPreviewLayers()}>clear layers</button>}
+          </Menu>
+        )}
         {anim && (
           <>
             <input

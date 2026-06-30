@@ -625,8 +625,8 @@ const DEG2RAD = Math.PI / 180
  * Full world-matrix solve for a frame: forward kinematics, then path
  * constraints applied on top (a constrained bone is snapped onto its path).
  */
-export function poseWorld(doc: SkeletonDoc, anim: Animation | null, time: number, springOverride?: Map<string, number> | null): Map<string, Mat> {
-  let curLocals = resolveLocals(doc.bones, anim, time)
+export function poseWorld(doc: SkeletonDoc, anim: Animation | null, time: number, springOverride?: Map<string, number> | null, layers?: PreviewLayer[]): Map<string, Mat> {
+  let curLocals = resolveLocals(doc.bones, anim, time, layers)
   // ---- sliders: blend in a frame of another animation, before path/IK constraints ----
   curLocals = applySlidersToLocals(doc, anim, time, curLocals)
   let world = computeWorldMatrices(doc.bones, curLocals)
@@ -875,10 +875,15 @@ function solveIkInto(
  * In setup mode (anim = null) the setup pose is used. Otherwise animated
  * bones are sampled from the active animation, others fall back to setup.
  */
+/** An overlay animation layered on top of the base pose (editor multi-track preview). Each layer
+ *  overrides ONLY the bones it has tracks for (implicit masking), blended by `alpha`. */
+export interface PreviewLayer { anim: Animation; alpha: number }
+
 export function resolveLocals(
   bones: Bone[],
   anim: Animation | null,
   time: number,
+  layers?: PreviewLayer[],
 ): Map<string, Transform> {
   const locals = new Map<string, Transform>()
   // root travel: ramp the clip's total offset linearly across the duration
@@ -890,6 +895,29 @@ export function resolveLocals(
       local = { ...local, x: local.x + rm.x * f, y: local.y + rm.y * f }
     }
     locals.set(b.id, local)
+  }
+  // overlay layers: blend each layer's keyed bones onto the base by alpha (higher track wins,
+  // Spine-style). A layer only touches bones it actually keyframes, so e.g. an "aim" clip over a
+  // "run" clip aims the arms while the legs keep running.
+  if (layers && layers.length) {
+    for (const layer of layers) {
+      const a = Math.min(1, Math.max(0, layer.alpha))
+      if (a <= 0) continue
+      for (const b of bones) {
+        const track = layer.anim.tracks[b.id]
+        if (!track || !track.keys.length) continue
+        const cur = locals.get(b.id)!
+        const lv = sampleTrack(layer.anim, b.id, time, cur)
+        locals.set(b.id, {
+          ...cur,
+          x: lerp(cur.x, lv.x, a),
+          y: lerp(cur.y, lv.y, a),
+          rotation: lerpAngle(cur.rotation, lv.rotation, a),
+          scaleX: lerp(cur.scaleX, lv.scaleX, a),
+          scaleY: lerp(cur.scaleY, lv.scaleY, a),
+        })
+      }
+    }
   }
   return locals
 }
