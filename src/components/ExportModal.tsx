@@ -28,6 +28,7 @@ export function ExportModal() {
   const [atlasScale, setAtlasScale] = useState(1)
   const [spineVersion, setSpineVersion] = useState<'3.8' | '4.2'>('4.2')
   const [physicsExport, setPhysicsExport] = useState(false)
+  const [binaryExport, setBinaryExport] = useState(false)
   // HTML player options
   const [htmlW, setHtmlW] = useState(480)
   const [htmlH, setHtmlH] = useState(480)
@@ -63,12 +64,13 @@ export function ExportModal() {
         const sc = atlasScale !== 1 ? ` @${atlasScale}×` : ''
         setStatus(`Saved atlas${sc} — ${r.count} images, ${r.width}×${r.height}px, ${(r.bytes / 1024).toFixed(0)} KB${saved} (+ JSON).`)
       } else if (format === 'spine') {
-        const r = await exportSpineBundle(doc, atlasScale, spineVersion, { physics: physicsExport && spineVersion === '4.2' })
+        const r = await exportSpineBundle(doc, atlasScale, spineVersion, { physics: physicsExport && spineVersion === '4.2', binary: binaryExport && spineVersion === '4.2' })
         const sc = atlasScale !== 1 ? ` @${atlasScale}×` : ''
         const runtime = spineVersion === '4.2' ? 'spine-pixi-v8 (Pixi v8)' : 'pixi-spine 3.x'
         const pageNote = r.pages > 1 ? ` across ${r.pages} texture pages` : ''
         const physNote = physicsExport && spineVersion === '4.2' ? ' · springs → live physics' : ''
-        setStatus(`Saved Spine ${spineVersion} bundle${sc} (.json + .atlas + .png${r.pages > 1 ? 's' : ''}, zipped) — ${r.bones} bones, ${r.slots} slots, ${r.animations} clip${r.animations === 1 ? '' : 's'}${pageNote}${physNote}, ${(r.bytes / 1024).toFixed(0)} KB. Drop into ${runtime}.`)
+        const skelExt = r.binary ? '.skel' : '.json'
+        setStatus(`Saved Spine ${spineVersion} bundle${sc} (${skelExt} + .atlas + .png${r.pages > 1 ? 's' : ''}, zipped) — ${r.bones} bones, ${r.slots} slots, ${r.animations} clip${r.animations === 1 ? '' : 's'}${pageNote}${physNote}, ${(r.bytes / 1024).toFixed(0)} KB. Drop into ${runtime}.`)
       } else if (format === 'psd') {
         const r = await exportLayeredPsd(doc, { skinId: useStore.getState().activeSkinId })
         setStatus(
@@ -285,6 +287,12 @@ export function ExportModal() {
                 <label className="onion-toggle" title="Export spring bones as live Spine 4.2 physics constraints instead of baking their sway into keyframes. Spine re-simulates them at runtime — approximate (won't exactly match the editor preview), so it's off by default. The baked export matches exactly.">
                   <input type="checkbox" checked={physicsExport} onChange={(e) => setPhysicsExport(e.target.checked)} />
                   Springs → live physics (experimental)
+                </label>
+              )}
+              {spineVersion === '4.2' && (
+                <label className="onion-toggle" title="Export the compact BINARY skeleton (.skel) instead of .json — smaller files and faster to load at runtime. Loads the same way in spine-pixi-v8. (test.html still previews it.)">
+                  <input type="checkbox" checked={binaryExport} onChange={(e) => setBinaryExport(e.target.checked)} />
+                  Binary skeleton (.skel — smaller/faster)
                 </label>
               )}
             </>

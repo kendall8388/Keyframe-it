@@ -214,6 +214,7 @@ const SECTIONS: DocSection[] = [
         'Large projects automatically split across multiple texture pages (.png, _2.png, _3.png…) so no single atlas texture exceeds the safe 2048×2048 GPU limit — all pages are referenced in the one .atlas file.',
         'A 2× resolution option supersamples the texture for crisp high-DPI output.',
         'Point attachments (⌖ Point tool) export as Spine points — invisible bone-anchored markers with a position + facing your game reads at runtime to spawn muzzle flashes, pickups, or trail emitters. They round-trip through Import Spine too.',
+        'Binary skeleton (.skel): tick it in the Spine 4.2 export for a compact binary skeleton instead of .json — noticeably smaller and faster for the runtime to load. It loads the same way in spine-pixi-v8; the bundled test.html still previews it.',
         'GIF, sprite sheet, and video need an animation; Atlas, HTML, and PSD work without one.',
         'Package Project (.zip) bundles the project + all images to share with teammates.',
       ] },

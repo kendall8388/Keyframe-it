@@ -11,6 +11,7 @@ import { applyToPoint, transformToMatrix } from './math'
 import { constrainedLocals, meshForImage, deformTrackKey, sampleTrack } from './engine/pose'
 import { springSequence } from './engine/physics'
 import { zipSync, dataUrlToBytes } from './zip'
+import { buildSpineBinary } from './spineBinary'
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000
 // Wrap a rotation delta to the shortest equivalent angle in (-180, 180], so a bone whose setup
@@ -707,9 +708,11 @@ try {
 
 /** Export the document as a pixi-spine bundle (.json + .atlas + .png) inside a ZIP download.
  *  `version` picks the Spine format: '3.8' (pixi-spine 3.x) or '4.2' (@esotericsoftware/spine-pixi-v8). */
-export async function exportSpineBundle(doc: SkeletonDoc, scale = 1, version: SpineVersion = '3.8', opts?: { physics?: boolean }): Promise<{ bones: number; slots: number; animations: number; bytes: number; pages: number }> {
+export async function exportSpineBundle(doc: SkeletonDoc, scale = 1, version: SpineVersion = '3.8', opts?: { physics?: boolean; binary?: boolean }): Promise<{ bones: number; slots: number; animations: number; bytes: number; pages: number; binary: boolean }> {
   const name = (doc.name || 'skeleton').replace(/[^a-z0-9_.-]+/gi, '_') || 'skeleton'
   const skel = buildSpineSkeleton(doc, version, opts)
+  // binary .skel is a 4.2-only format (the 3.8 binary layout differs and isn't supported here)
+  const binary = !!opts?.binary && version === '4.2'
   const { pages, atlas } = await buildSpineAtlas(doc, name, scale)
   const enc = new TextEncoder()
   const pageFiles = await Promise.all(
@@ -741,13 +744,14 @@ export async function exportSpineBundle(doc: SkeletonDoc, scale = 1, version: Sp
       `IN YOUR GAME (Pixi v8):\n` +
       `  import { Assets } from "pixi.js";\n` +
       `  import { Spine } from "@esotericsoftware/spine-pixi-v8";\n` +
-      `  Assets.add({ alias: "skel", src: "${name}.json" });\n` +
+      `  Assets.add({ alias: "skel", src: "${name}.${binary ? 'skel' : 'json'}" });\n` +
       `  Assets.add({ alias: "atlas", src: "${name}.atlas" });\n` +
       `  await Assets.load(["skel", "atlas"]);\n` +
       `  const spine = Spine.from({ skeleton: "skel", atlas: "atlas" });\n` +
       '  spine.state.setAnimation(0, "<clipName>", true);\n' +
       mixSnippet +
-      'Keep the .json, .atlas and .png(s) together in the same folder.\n'
+      (binary ? `This is the BINARY skeleton (${name}.skel) — smaller & faster to load than JSON.\n` : '') +
+      `Keep the .${binary ? 'skel' : 'json'}, .atlas and .png(s) together in the same folder.\n`
     : 'Spine 3.8 export for pixi-spine 3.x (Pixi v6/v7).\n\n' +
       pageNote +
       'QUICK CHECK: double-click test.html to preview it (self-contained — Pixi + pixi-spine from a CDN, all data embedded; needs internet for the CDN).\n\n' +
@@ -757,8 +761,13 @@ export async function exportSpineBundle(doc: SkeletonDoc, scale = 1, version: Sp
       '  spine.state.setAnimation(0, "<clipName>", true);\n' +
       mixSnippet +
       'Keep the .json, .atlas and .png(s) together in the same folder.\n'
+  // the runtime skeleton file: binary .skel (4.2, compact) or JSON. test.html always embeds the JSON
+  // object for preview regardless, so a binary export still previews.
+  const skelFile = binary
+    ? { name: `${name}.skel`, data: buildSpineBinary(skel) }
+    : { name: `${name}.json`, data: enc.encode(JSON.stringify(skel)) }
   const zip = zipSync([
-    { name: `${name}.json`, data: enc.encode(JSON.stringify(skel)) },
+    skelFile,
     { name: `${name}.atlas`, data: enc.encode(atlas) },
     ...pageFiles,
     { name: 'test.html', data: enc.encode(buildTestHtml(name, skel, atlas, pages.map((p) => ({ name: p.name, pngDataUrl: p.pngDataUrl })), mix, version)) },
@@ -774,5 +783,5 @@ export async function exportSpineBundle(doc: SkeletonDoc, scale = 1, version: Sp
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
-  return { bones: doc.bones.length, slots: doc.slots.length, animations: doc.animations.length, bytes: zip.length, pages: pages.length }
+  return { bones: doc.bones.length, slots: doc.slots.length, animations: doc.animations.length, bytes: zip.length, pages: pages.length, binary }
 }
