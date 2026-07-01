@@ -14,7 +14,7 @@
 
 import type {
   Animation, AnimEvent, BoneTrack, ColorTrack, AttachmentTrack, DrawOrderTrack,
-  Easing, ImageAsset, Keyframe, SkeletonDoc, Slot, Transform,
+  Easing, ImageAsset, Keyframe, PointAttachment, SkeletonDoc, Slot, Transform,
 } from './types'
 import { IDENTITY_TRANSFORM } from './types'
 
@@ -302,6 +302,7 @@ export function spineToDoc(
     if (!att) { return { imageId: imageFor(attName), offset: T({}) } }
     const type = (att.type as string) ?? 'region'
     const regionName = (att.path as string) ?? attName
+    if (type === 'point') return { imageId: null, offset: T({}) } // handled separately into doc.points
     if (type !== 'region') {
       // mesh/clipping/etc. — v1 imports as a flat region (geometry/deform dropped)
       if (type === 'mesh' || type === 'linkedmesh') warnings.push(`Slot "${slotName}" uses a ${type} attachment — imported as a flat region (mesh deform dropped).`)
@@ -445,13 +446,36 @@ export function spineToDoc(
     })
   }
 
+  // ---- point attachments — a Spine `point` lives in a slot; map back to a bone-anchored point ----
+  const points: PointAttachment[] = []
+  const pointSlotNames = new Set<string>()
+  for (const [slotName, atts] of Object.entries(defaultAttachments)) {
+    const slotRaw = rawSlots.find((s) => s.name === slotName)
+    const boneId = slotRaw ? boneIdByName.get(slotRaw.bone as string) : undefined
+    if (!boneId) continue
+    for (const [attName, att] of Object.entries(atts)) {
+      if ((att.type as string) !== 'point') continue
+      points.push({
+        id: uid(),
+        name: attName,
+        boneId,
+        x: (att.x as number) ?? 0,
+        y: -((att.y as number) ?? 0), // Spine +y is up
+        rotation: -((att.rotation as number) ?? 0), // Spine rotation is CCW
+      })
+      // a point-only synthetic slot carries no art — drop it so we don't leave an empty slot behind
+      if (!slotRaw?.attachment || slotRaw.attachment === attName) pointSlotNames.add(slotName)
+    }
+  }
+
   const doc: SkeletonDoc = {
     version: 1,
     name: name || (skel.skeleton as { name?: string })?.name || 'Imported',
     bones,
-    slots,
+    slots: pointSlotNames.size ? slots.filter((sl) => !pointSlotNames.has(sl.name)) : slots,
     images,
     animations,
+    ...(points.length ? { points } : {}),
     fps: 30,
   }
   return { doc, warnings }

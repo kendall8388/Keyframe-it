@@ -269,6 +269,8 @@ button.example:hover:not(:disabled) {
 }
 .tool-options .to-label { font-weight: 600; white-space: nowrap; }
 .tool-options .to-meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.tool-options .to-name { width: 90px; }
+.tool-options .to-num { width: 54px; }
 .tool-options .to-hint { color: var(--muted); font-size: 11px; }
 .tool-options .to-field { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
 .tool-options .to-field input[type='range'] { width: 84px; }
@@ -699,6 +701,26 @@ button.example:hover:not(:disabled) {
 /* dockable graph / assets / problems panels */
 .graph-panel { flex: 1; }
 .assets-panel { overflow: hidden; }
+.metrics-panel { overflow: hidden; }
+.metrics-body { font-size: 12px; }
+.metric-group {
+  margin: 10px 0 4px;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent2);
+  font-weight: 600;
+}
+.metric-group:first-child { margin-top: 0; }
+.metric-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 3px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.metric-label { color: var(--muted); }
+.metric-value { font-variant-numeric: tabular-nums; font-weight: 600; }
 .assets-grid {
   flex: 1;
   overflow-y: auto;

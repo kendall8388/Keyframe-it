@@ -36,6 +36,7 @@ type DragKind =
   | 'bboxVertex'
   | 'pathVertex'
   | 'clipVertex'
+  | 'pointMove'
   | 'traceVertex'
   | 'paintWeight'
   | 'poleDrag'
@@ -67,6 +68,8 @@ interface DragState {
   downLocalY?: number
   // bbox vertex drag
   bboxId?: string
+  // point attachment drag
+  pointId?: string
   // path vertex drag
   pathId?: string
   // clip vertex drag (clip lives on a slot)
@@ -159,6 +162,8 @@ export function Viewport() {
         return '∿ Path — click a part (selects its bone), then ∿ Path in the Inspector to add a path, then drag its purple points.'
       case 'clip':
         return '▰ Clip — click a part, then ▰ Add clip region in the Inspector, then drag its purple points to shape the mask.'
+      case 'point':
+        return '⌖ Point — click to drop an anchor point (muzzle, spawn, trail origin) on the selected bone; drag to reposition. Set its facing in the Inspector. Exported to Spine.'
       case 'ik':
         return '⛓ IK — drag the tip of a 2-bone limb and the chain bends. Add a persistent IK target from a bone’s Inspector.'
       default:
@@ -266,7 +271,10 @@ export function Viewport() {
       // Escape exits the active tool (e.g. stop adding bones) back to Select
       if (e.key === 'Escape' && s.tool !== 'select') { s.setTool('select'); return }
       if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (s.selectedBoneId && s.selectedBoneId !== 'root') {
+        // a selected point attachment takes precedence over deleting the bone
+        if (s.selectedPointId && (s.tool === 'point' || !s.selectedBoneId)) {
+          s.deletePoint(s.selectedPointId)
+        } else if (s.selectedBoneId && s.selectedBoneId !== 'root') {
           s.deleteBone(s.selectedBoneId)
         }
         return
@@ -650,6 +658,37 @@ export function Viewport() {
             ctx.fill()
             ctx.stroke()
           }
+        }
+      }
+
+      // point attachments (editor overlay) — a gold pivot + facing arrow, anchored to a bone
+      for (const pt of s.doc.points ?? []) {
+        const bw = world.get(pt.boneId)
+        if (!bw) continue
+        const m = multiply(viewMat, bw)
+        const [cx, cy] = applyToPoint(m, pt.x, pt.y)
+        const th = (pt.rotation * Math.PI) / 180
+        const L = 26
+        const [ax, ay] = applyToPoint(m, pt.x + Math.cos(th) * L / s.view.zoom, pt.y + Math.sin(th) * L / s.view.zoom)
+        const sel = pt.id === s.selectedPointId
+        ctx.strokeStyle = sel ? '#ffcc33' : 'rgba(255,179,71,0.75)'
+        ctx.fillStyle = sel ? '#ffcc33' : 'rgba(255,179,71,0.75)'
+        ctx.lineWidth = sel ? 2 : 1.5
+        // facing arrow
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ax, ay); ctx.stroke()
+        const ah = Math.atan2(ay - cy, ax - cx)
+        ctx.beginPath()
+        ctx.moveTo(ax, ay)
+        ctx.lineTo(ax - 7 * Math.cos(ah - 0.4), ay - 7 * Math.sin(ah - 0.4))
+        ctx.lineTo(ax - 7 * Math.cos(ah + 0.4), ay - 7 * Math.sin(ah + 0.4))
+        ctx.closePath(); ctx.fill()
+        // pivot dot
+        ctx.beginPath(); ctx.arc(cx, cy, sel ? 5 : 4, 0, Math.PI * 2)
+        ctx.strokeStyle = '#0b1118'; ctx.lineWidth = 1.5; ctx.fill(); ctx.stroke()
+        if (sel) {
+          ctx.fillStyle = '#ffcc33'
+          ctx.font = '10px system-ui'
+          ctx.fillText(pt.name, cx + 8, cy - 8)
         }
       }
 
@@ -1364,6 +1403,23 @@ export function Viewport() {
     return bestIndex >= 0 ? { bboxId: bestId, index: bestIndex } : null
   }
 
+  /** Hit-test point-attachment pivots in screen space (returns the nearest within grab radius). */
+  function pointHit(sx: number, sy: number): string | null {
+    const s = getState()
+    const world = worldMatrices()
+    const view = s.view
+    let bestId: string | null = null
+    let bestDist = 10
+    for (const pt of s.doc.points ?? []) {
+      const bw = world.get(pt.boneId)
+      if (!bw) continue
+      const [wx, wy] = applyToPoint(bw, pt.x, pt.y)
+      const d = Math.hypot(wx * view.zoom + view.panX - sx, wy * view.zoom + view.panY - sy)
+      if (d < bestDist) { bestDist = d; bestId = pt.id }
+    }
+    return bestId
+  }
+
   /** Hit-test the selected slot's clip-polygon vertices in screen space. */
   function clipVertexHit(sx: number, sy: number): { slotId: string; index: number } | null {
     const s = getState()
@@ -1577,6 +1633,27 @@ export function Viewport() {
         drag.current = { kind: 'ctrlPad', startX: sx, startY: sy, controllerId: ctrl.id, downLocalX: sx - pcx, downLocalY: sy - pcy }
         return
       }
+    }
+
+    if (s.tool === 'point') {
+      // grab an existing point, else drop a new one anchored to the selected bone (or the bone of
+      // the part under the cursor, else root) and immediately drag it into place
+      const hitId = pointHit(sx, sy)
+      if (hitId) {
+        s.selectPoint(hitId)
+        drag.current = { kind: 'pointMove', startX: sx, startY: sy, pointId: hitId }
+        return
+      }
+      let boneId = s.selectedBoneId
+      const sid = slotUnder(sx, sy)
+      if (sid) { const sl = s.doc.slots.find((x) => x.id === sid); if (sl) boneId = sl.boneId }
+      if (!boneId) boneId = 'root'
+      const bw = worldMatrices().get(boneId)
+      const [wx, wy] = screenToWorld(sx, sy)
+      const [lx, ly] = bw ? applyToPoint(invert(bw), wx, wy) : [wx, wy]
+      s.addPoint(boneId, lx, ly)
+      drag.current = { kind: 'pointMove', startX: sx, startY: sy, pointId: useStore.getState().selectedPointId ?? undefined }
+      return
     }
 
     if (s.tool === 'origin') {
@@ -2074,6 +2151,17 @@ export function Viewport() {
       const [wx, wy] = screenToWorld(sx, sy)
       const [lx, ly] = applyToPoint(invert(bw), wx, wy)
       s.setBBoxPoint(d.bboxId!, d.vertexIndex!, lx, ly)
+      return
+    }
+
+    if (d.kind === 'pointMove') {
+      const pt = (s.doc.points ?? []).find((p) => p.id === d.pointId)
+      if (!pt) return
+      const bw = worldMatrices().get(pt.boneId)
+      if (!bw) return
+      const [wx, wy] = screenToWorld(sx, sy)
+      const [lx, ly] = applyToPoint(invert(bw), wx, wy)
+      s.setPointPos(d.pointId!, Math.round(lx), Math.round(ly))
       return
     }
 

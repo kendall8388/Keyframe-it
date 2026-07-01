@@ -252,6 +252,18 @@ export interface BoundingBox {
   points: { x: number; y: number }[] // bone-local
 }
 
+/** A point attachment: a bone-local position + facing, not drawn — runtimes read its world
+ * transform to spawn/anchor things (muzzle flash origin, pickup point, trail emitter). Exported
+ * as a Spine `point` attachment (in a synthetic slot bound to `boneId`). */
+export interface PointAttachment {
+  id: string
+  name: string
+  boneId: string
+  x: number // bone-local
+  y: number
+  rotation: number // degrees, bone-local facing
+}
+
 /** A named set of per-slot image overrides (e.g. different outfits). When a skin
  * is active, a slot uses `attachments[slotId]` if present, else its base image. */
 export interface Skin {
@@ -392,6 +404,7 @@ export interface SkeletonDoc {
   images: ImageAsset[]
   animations: Animation[]
   boundingBoxes?: BoundingBox[]
+  points?: PointAttachment[] // point attachments (bone-anchored markers), exported to Spine
   skins?: Skin[]
   paths?: Path[]
   pathConstraints?: PathConstraint[]

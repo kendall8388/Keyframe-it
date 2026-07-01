@@ -306,6 +306,13 @@ export function Toolbar() {
         >
           ▰ Clip
         </button>
+        <button
+          className={tool === 'point' ? 'on' : ''}
+          onClick={() => setTool('point')}
+          title="Point: drop an anchor point on the selected bone (muzzle flash / spawn / trail origin). Click to place, drag to move, set facing in the Inspector. Exported to Spine."
+        >
+          ⌖ Point
+        </button>
       </div>
 
       {/* transport is animation-only — hidden entirely in setup mode */}

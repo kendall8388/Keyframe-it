@@ -53,7 +53,7 @@ function mirrorPartnerName(n: string): string | null {
 }
 
 export type Mode = 'setup' | 'animate'
-export type Tool = 'select' | 'bone' | 'origin' | 'ik' | 'mesh' | 'bbox' | 'path' | 'clip'
+export type Tool = 'select' | 'bone' | 'origin' | 'ik' | 'mesh' | 'bbox' | 'path' | 'clip' | 'point'
 export type ToastKind = 'info' | 'warn' | 'error'
 /** A transient notification banner (e.g. an autosave failure). `sticky` ones stay until dismissed. */
 export interface Toast {
@@ -305,6 +305,15 @@ interface EditorState {
   addBBoxPoint: (id: string) => void
   insertBBoxPoint: (id: string, afterIndex: number, x: number, y: number) => void
   deleteBBoxPoint: (id: string, index: number) => void
+
+  // ---- point attachments ----
+  selectedPointId: string | null
+  selectPoint: (id: string | null) => void
+  addPoint: (boneId: string, x: number, y: number) => void
+  deletePoint: (id: string) => void
+  setPointPos: (id: string, x: number, y: number) => void
+  setPointRotation: (id: string, rotation: number) => void
+  renamePoint: (id: string, name: string) => void
   setMode: (m: Mode) => void
   setTool: (t: Tool) => void
   setGizmoSpace: (g: 'world' | 'local') => void
@@ -620,6 +629,7 @@ export const useStore = create<EditorState>((set, get) => ({
   selectedSlotIds: [],
   selectedBoneIds: [],
   selectedBBoxId: null,
+  selectedPointId: null,
   selectedPathId: null,
   mode: 'setup',
   tool: 'select',
@@ -745,7 +755,7 @@ export const useStore = create<EditorState>((set, get) => ({
   traceUniform: 40,
   view: { panX: 0, panY: 0, zoom: 1 },
 
-  selectBone: (id) => set({ selectedBoneId: id, selectedSlotId: null, selectedSlotIds: [], selectedBoneIds: [], selectedBBoxId: null }),
+  selectBone: (id) => set({ selectedBoneId: id, selectedSlotId: null, selectedSlotIds: [], selectedBoneIds: [], selectedBBoxId: null, selectedPointId: null }),
   selectSlot: (id) => set({ selectedSlotId: id, selectedSlotIds: id ? [id] : [], selectedBoneIds: [], editAttachmentId: null, meshSel: null }),
   toggleSlotSelection: (id) =>
     set((s) => {
@@ -871,6 +881,39 @@ export const useStore = create<EditorState>((set, get) => ({
           b.id === id && b.points.length > 3 ? { ...b, points: b.points.filter((_, i) => i !== index) } : b,
         ),
       },
+    })),
+
+  // ---- point attachments ----
+  selectPoint: (id) => set({ selectedPointId: id }),
+  addPoint: (boneId, x, y) => {
+    const id = uid()
+    set((s) => ({
+      doc: {
+        ...s.doc,
+        points: [
+          ...(s.doc.points ?? []),
+          { id, name: `point${(s.doc.points?.length ?? 0) + 1}`, boneId, x: Math.round(x), y: Math.round(y), rotation: 0 },
+        ],
+      },
+      selectedPointId: id,
+    }))
+  },
+  deletePoint: (id) =>
+    set((s) => ({
+      doc: { ...s.doc, points: (s.doc.points ?? []).filter((p) => p.id !== id) },
+      selectedPointId: null,
+    })),
+  setPointPos: (id, x, y) =>
+    set((s) => ({
+      doc: { ...s.doc, points: (s.doc.points ?? []).map((p) => (p.id === id ? { ...p, x, y } : p)) },
+    })),
+  setPointRotation: (id, rotation) =>
+    set((s) => ({
+      doc: { ...s.doc, points: (s.doc.points ?? []).map((p) => (p.id === id ? { ...p, rotation } : p)) },
+    })),
+  renamePoint: (id, name) =>
+    set((s) => ({
+      doc: { ...s.doc, points: (s.doc.points ?? []).map((p) => (p.id === id ? { ...p, name } : p)) },
     })),
 
   setMode: (m) =>

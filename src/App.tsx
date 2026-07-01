@@ -28,6 +28,7 @@ import { ImageEditor } from './components/ImageEditor'
 import { ImagesModal } from './components/ImagesModal'
 import { SlidersPanel } from './components/SlidersModal'
 import { TransformPanel } from './components/TransformConstraintsModal'
+import { MetricsPanel } from './components/MetricsPanel'
 import { Toasts } from './components/Toasts'
 
 const clampW = (w: number) => Math.max(160, Math.min(760, w))
@@ -71,10 +72,11 @@ const PANELS: Record<string, { title: string; render: () => ReactNode }> = {
   fx: { title: '✨ Win FX', render: () => <FxPanel /> },
   poser: { title: '🤸 Poser', render: () => <PoserPanel /> },
   transitions: { title: '🔀 Transitions', render: () => <TransitionsPanel /> },
+  metrics: { title: '📊 Metrics', render: () => <MetricsPanel /> },
 }
 const ALL_PANELS = Object.keys(PANELS)
 // where a closed panel re-opens when toggled back on from the Panels menu
-const DEFAULT_ZONE: Record<string, Zone> = { hierarchy: 'left', outliner: 'left', assets: 'left', inspector: 'right', sliders: 'right', transforms: 'right', fx: 'right', poser: 'right', transitions: 'right', timeline: 'bottom', graph: 'bottom' }
+const DEFAULT_ZONE: Record<string, Zone> = { hierarchy: 'left', outliner: 'left', assets: 'left', inspector: 'right', sliders: 'right', transforms: 'right', fx: 'right', poser: 'right', transitions: 'right', metrics: 'right', timeline: 'bottom', graph: 'bottom' }
 const DEFAULT_DOCK: Dock = {
   left: [{ gid: 'd-left', ids: ['hierarchy', 'outliner', 'assets'], active: 'hierarchy' }],
   right: [{ gid: 'd-right', ids: ['inspector', 'fx', 'transitions', 'sliders', 'transforms'], active: 'inspector' }],

@@ -8,7 +8,7 @@ import { useStore } from '../store'
  */
 export function ToolOptions() {
   const tool = useStore((s) => s.tool)
-  if (tool !== 'bbox' && tool !== 'path' && tool !== 'clip' && tool !== 'mesh' && tool !== 'ik') return null
+  if (tool !== 'bbox' && tool !== 'path' && tool !== 'clip' && tool !== 'mesh' && tool !== 'ik' && tool !== 'point') return null
   return (
     <div className="tool-options" onPointerDown={(e) => e.stopPropagation()}>
       {tool === 'bbox' && <BoxOpts />}
@@ -16,7 +16,45 @@ export function ToolOptions() {
       {tool === 'clip' && <ClipOpts />}
       {tool === 'mesh' && <MeshOpts />}
       {tool === 'ik' && <IkOpts />}
+      {tool === 'point' && <PointOpts />}
     </div>
+  )
+}
+
+function PointOpts() {
+  const doc = useStore((s) => s.doc)
+  const pointId = useStore((s) => s.selectedPointId)
+  const st = useStore.getState
+  const pt = (doc.points ?? []).find((p) => p.id === pointId)
+  const bone = pt && doc.bones.find((b) => b.id === pt.boneId)
+  return (
+    <>
+      <span className="to-label">⌖ Point</span>
+      {pt ? (
+        <>
+          <input
+            className="to-name"
+            value={pt.name}
+            onChange={(e) => st().renamePoint(pt.id, e.target.value)}
+            title="Point attachment name (your runtime looks it up by name)"
+          />
+          <span className="to-meta">on {bone?.name ?? '?'}</span>
+          <label className="field inline" title="Facing direction in degrees (bone-local)">
+            <span>rot</span>
+            <input
+              type="number" step={5}
+              className="to-num"
+              value={Math.round(pt.rotation)}
+              onChange={(e) => st().setPointRotation(pt.id, Number(e.target.value) || 0)}
+            />
+          </label>
+          <button className="mini danger" onClick={() => st().deletePoint(pt.id)}>delete</button>
+          <span className="to-hint">click empty space to drop another · drag to move</span>
+        </>
+      ) : (
+        <span className="to-hint">Click on the canvas to drop an anchor point on the selected bone (or the part under the cursor).</span>
+      )}
+    </>
   )
 }
 

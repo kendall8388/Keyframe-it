@@ -172,6 +172,19 @@ export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.
     }
   }
 
+  // point attachments — Spine keeps every attachment in a slot, so emit a synthetic (image-less)
+  // slot per point, bound to its bone, carrying a `point` attachment. Runtimes read the point's
+  // world transform (muzzle flash / spawn / trail origin). +y flips up; rotation is CCW like bones.
+  const pointSlots: Record<string, unknown>[] = []
+  for (const pt of doc.points ?? []) {
+    pointSlots.push({ name: pt.name, bone: boneName(pt.boneId), attachment: pt.name })
+    const a: Record<string, unknown> = { type: 'point' }
+    if (pt.x) a.x = r3(pt.x)
+    if (pt.y) a.y = r3(-pt.y)
+    if (pt.rotation) a.rotation = r3(-pt.rotation)
+    attachments[pt.name] = { [pt.name]: a }
+  }
+
   const animations: Record<string, unknown> = {}
   for (const anim of doc.animations) animations[anim.name || 'animation'] = bakeAnimation(doc, anim, byId, version)
 
@@ -232,7 +245,7 @@ export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.
   return {
     skeleton: { spine: v42 ? '4.2.0' : '3.8.99', images: './', audio: '' },
     bones,
-    slots,
+    slots: [...slots, ...pointSlots],
     ...(Object.keys(events).length ? { events } : {}),
     skins: [{ name: 'default', attachments }, ...extraSkins],
     animations,
