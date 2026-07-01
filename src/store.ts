@@ -121,7 +121,7 @@ interface EditorState {
   setGraphAligned: (b: boolean) => void
   copyKeys: (boneId: string, times: number[]) => void
   pasteKeys: (boneId: string, atTime: number) => void
-  scaleKeyframes: (boneId: string, baseKeys: import('./types').Keyframe[], selTimes: number[], pivot: number, factor: number) => void
+  scaleKeyframes: (boneId: string, baseKeys: import('./types').Keyframe[], selTimes: number[], pivot: number, factor: number, snapFps?: number) => void
   flattenKeyframes: (boneId: string, times: number[], channels: GraphChannel[]) => void // level the selected keys to their per-channel average
   matchLoopEnds: (boneId: string) => void // copy the first key's value to the last (seamless loop)
   setKeyframeChannel: (boneId: string, time: number, channel: GraphChannel, value: number) => void
@@ -671,13 +671,14 @@ export const useStore = create<EditorState>((set, get) => ({
         return { ...anim, tracks: { ...anim.tracks, [boneId]: { boneId, keys } } }
       })
     }),
-  scaleKeyframes: (boneId, baseKeys, selTimes, pivot, factor) =>
+  scaleKeyframes: (boneId, baseKeys, selTimes, pivot, factor, snapFps) =>
     set((s) => mapActiveAnim(s, (anim) => {
       const track = anim.tracks[boneId]
       if (!track) return anim
       const sel = new Set(selTimes.map((t) => t.toFixed(4)))
+      const snap = (t: number) => (snapFps ? Math.round(t * snapFps) / snapFps : t)
       const keys = baseKeys
-        .map((k) => (sel.has(k.time.toFixed(4)) ? { ...k, time: Math.max(0, Math.min(anim.duration, pivot + (k.time - pivot) * factor)) } : { ...k }))
+        .map((k) => (sel.has(k.time.toFixed(4)) ? { ...k, time: Math.max(0, Math.min(anim.duration, snap(pivot + (k.time - pivot) * factor))) } : { ...k }))
         .sort((a, b) => a.time - b.time)
       return { ...anim, tracks: { ...anim.tracks, [boneId]: { ...track, keys } } }
     })),

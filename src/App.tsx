@@ -66,7 +66,7 @@ const PANELS: Record<string, { title: string; render: () => ReactNode }> = {
   assets: { title: '🖼 Assets', render: () => <AssetsPanel /> },
   sliders: { title: '🎚 Sliders', render: () => <SlidersPanel /> },
   transforms: { title: '🔗 Transform', render: () => <TransformPanel /> },
-  timeline: { title: '🎬 Timeline', render: () => <Timeline /> },
+  timeline: { title: '🎬 Timeline / Dope Sheet', render: () => <Timeline /> },
   graph: { title: '◠ Graph', render: () => <GraphPanel /> },
   fx: { title: '✨ Win FX', render: () => <FxPanel /> },
   poser: { title: '🤸 Poser', render: () => <PoserPanel /> },

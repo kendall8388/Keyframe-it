@@ -41,6 +41,7 @@ export function Timeline() {
   const deleteKeyframe = useStore((s) => s.deleteKeyframe)
   const moveKeyframe = useStore((s) => s.moveKeyframe)
   const shiftKeyframes = useStore((s) => s.shiftKeyframes)
+  const scaleKeyframes = useStore((s) => s.scaleKeyframes)
   const deleteKeyframes = useStore((s) => s.deleteKeyframes)
   const tlZoom = useStore((s) => s.tlZoom)
   const setTlZoom = useStore((s) => s.setTlZoom)
@@ -205,6 +206,32 @@ export function Timeline() {
   }
   const deleteDopeSel = () => { for (const [b, times] of Object.entries(dopeSel)) deleteKeyframes(b, times); setDopeSel({}) }
 
+  // time span of the current dope-sheet selection (across all selected rows)
+  const dopeSpan = (() => {
+    let lo = Infinity, hi = -Infinity
+    for (const times of Object.values(dopeSel)) for (const t of times) { if (t < lo) lo = t; if (t > hi) hi = t }
+    return Number.isFinite(lo) && hi > lo ? { lo, hi } : null
+  })()
+
+  // Drag to stretch/compress the timing of the selected keys. Anchor the earliest key (lo) and
+  // scale every selected key's distance from it — drag right = expand, left = compress. Re-applies
+  // from a fresh snapshot each move so it's a live, reversible preview; commits on release.
+  const scaleDrag = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    if (!anim || !dopeSpan) return
+    const pivot = dopeSpan.lo
+    const startX = e.clientX
+    const snap: Record<string, typeof anim.tracks[string]['keys']> = {}
+    for (const b of Object.keys(dopeSel)) if (anim.tracks[b]) snap[b] = anim.tracks[b].keys.map((k) => ({ ...k, value: { ...k.value } }))
+    const move = (ev: MouseEvent) => {
+      // ~220px of travel doubles/halves; clamp so keys can't cross the pivot or invert
+      const factor = Math.max(0.05, 1 + (ev.clientX - startX) / 220)
+      for (const [b, times] of Object.entries(dopeSel)) if (snap[b]) scaleKeyframes(b, snap[b], times, pivot, factor, ev.altKey ? undefined : FPS)
+    }
+    const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); setDopeSel({}) }
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up)
+  }
+
   // ---- transport: frame step + jump to prev/next keyframe (across all tracks) ----
   const stepFrame = (d: number) => { if (anim) setPlayhead(Math.max(0, Math.min(anim.duration, playhead + d / FPS))) }
   const allKeyTimes = (): number[] => {
@@ -230,7 +257,7 @@ export function Timeline() {
   return (
     <div className="panel timeline">
       <div className="panel-head timeline-head">
-        <span>Timeline</span>
+        <span title="This is the dope sheet — keys per bone & property. Box-select (Shift+drag), then retime or ⟷ scale the selection.">Timeline · Dope Sheet</span>
         <Menu label={`🎬 ${anim?.name ?? 'Clips'} ▾`} title="Animation clips — switch, duplicate, reorder, delete">
           {doc.animations.length === 0 && <div className="menu-row">No animations yet.</div>}
           {doc.animations.map((a, i) => (
@@ -863,6 +890,15 @@ export function Timeline() {
       {dopeSelCount > 0 && (
         <div className="tl-dopesel">
           <span>{dopeSelCount} key{dopeSelCount === 1 ? '' : 's'} selected</span>
+          {dopeSpan && (
+            <span
+              className="tl-scale-handle"
+              onMouseDown={scaleDrag}
+              title="Drag to stretch / compress the selection's timing (anchored at its first key). Alt = ignore frame snap."
+            >
+              ⟷ scale
+            </span>
+          )}
           <button className="mini danger" onClick={deleteDopeSel} title="Delete the selected keys">✕ delete</button>
           <button className="mini" onClick={() => setDopeSel({})}>clear</button>
         </div>

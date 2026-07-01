@@ -1048,6 +1048,18 @@ input[type='number'] {
   font-size: 12px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
+.tl-scale-handle {
+  cursor: ew-resize;
+  user-select: none;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel2);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tl-scale-handle:hover { background: var(--line); }
 .tl-grid {
   display: grid;
   grid-template-columns: 130px 1fr;

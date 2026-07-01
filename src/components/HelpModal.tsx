@@ -100,7 +100,7 @@ const SECTIONS: DocSection[] = [
       ] },
       { t: 'list', items: [
         'Transport controls jump to start/end and to the next/previous keyframe.',
-        'The dope sheet supports box-select across rows; collapse sub-tracks to compact it.',
+        'The timeline IS a dope sheet — keys per bone and per property (deform, swaps, draw order, IK, sliders…). Shift+drag to box-select keys across rows, then drag any selected key to retime the whole group, or use ⟷ scale to stretch/compress the selection’s timing (speed a section up or slow it down). Collapse sub-tracks with ☰ Compact.',
         'Cyclic clips (idle, walk) must loop — the pose at the end should equal the pose at time 0.',
         'Layers (🎚 in the timeline header) preview one clip on top of another — e.g. an “aim” clip over a “run” clip, where the overlay only affects the bones it keyframes. It’s a preview aid; export still writes separate clips your runtime plays on multiple tracks.',
         '⚑ Event marks a moment your game engine should react to (footstep, hit, sfx). Select it to set int/float/string payloads, or an audio cue name + volume/pan — Keyframe.it doesn’t play the sound, it just exports the cue so your engine can.',
@@ -268,6 +268,8 @@ const SECTIONS: DocSection[] = [
         { k: 'Shift + Wheel', d: 'Pan the visible time window' },
         { k: 'Alt + drag a key', d: 'Retime freely, ignoring frame snap' },
         { k: 'Shift + drag a track', d: 'Box-select keys across rows' },
+        { k: 'Drag selection', d: 'Retime the whole box-selection together' },
+        { k: '⟷ scale (drag)', d: 'Stretch / compress the selection’s timing (Alt = no snap)' },
       ] },
       { t: 'sub', text: 'Graph editor (click the curve area first)' },
       { t: 'keys', items: [
