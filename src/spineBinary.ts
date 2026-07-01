@@ -65,6 +65,32 @@ const hexBytes = (h: string, count: number) => {
 }
 const num = (v: unknown, d = 0) => (typeof v === 'number' ? v : d)
 
+/** Normalize an animation's FFD section to { slotName: { attName: frames[] } }. The 4.2 JSON shape
+ *  is `attachments.default.{slot}.{att}.deform`; the 3.8 shape is `deform.default.{slot}.{att}`. */
+function deformSection(anim: Obj): Record<string, Record<string, Obj[]>> {
+  const out: Record<string, Record<string, Obj[]>> = {}
+  const v42 = ((anim.attachments as Obj)?.default as Obj) ?? null
+  if (v42) {
+    for (const sn of Object.keys(v42)) {
+      const perAtt = v42[sn] as Obj
+      for (const an of Object.keys(perAtt)) {
+        const frames = (perAtt[an] as Obj).deform as Obj[] | undefined
+        if (frames?.length) (out[sn] ??= {})[an] = frames
+      }
+    }
+    return out
+  }
+  const v38 = ((anim.deform as Obj)?.default as Obj) ?? null
+  if (v38) for (const sn of Object.keys(v38)) {
+    const perAtt = v38[sn] as Obj
+    for (const an of Object.keys(perAtt)) {
+      const frames = perAtt[an] as Obj[]
+      if (frames?.length) (out[sn] ??= {})[an] = frames
+    }
+  }
+  return out
+}
+
 export function buildSpineBinary(skel: Obj): Uint8Array {
   const o = new BinaryOutput()
   const bones = (skel.bones as Obj[]) ?? []
@@ -109,8 +135,8 @@ export function buildSpineBinary(skel: Obj): Uint8Array {
       const tl = aslots[sn] as Obj
       for (const k of ((tl.attachment as Obj[]) ?? [])) collect(k.name as string)
     }
-    const deform = ((anim.deform as Obj)?.default as Obj) ?? {}
-    for (const sn of Object.keys(deform)) for (const an of Object.keys(deform[sn] as Obj)) collect(an)
+    const deform = deformSection(anim)
+    for (const sn of Object.keys(deform)) for (const an of Object.keys(deform[sn])) collect(an)
   }
   // ref() during body-write will find everything already in the table (indices are stable now)
 
@@ -392,21 +418,21 @@ function writeAnimation(
   o.writeVarint(0, true); o.writeVarint(0, true); o.writeVarint(0, true); o.writeVarint(0, true)
 
   // ---- deform timelines ----
-  const deform = ((anim.deform as Obj)?.default as Obj) ?? null
-  if (deform && Object.keys(deform).length) {
+  const deform = deformSection(anim)
+  if (Object.keys(deform).length) {
     o.writeVarint(1, true) // one skin ('default')
     o.writeVarint(0, true) // skin index 0
     const dslots = Object.keys(deform)
     o.writeVarint(dslots.length, true)
     for (const sn of dslots) {
       o.writeVarint(slotIndex.get(sn) ?? 0, true)
-      const perAtt = deform[sn] as Obj
+      const perAtt = deform[sn]
       const attNames = Object.keys(perAtt)
       o.writeVarint(attNames.length, true)
       for (const an of attNames) {
         writeRef(an)
         o.writeByte(0) // ATTACHMENT_DEFORM
-        const keys = perAtt[an] as Obj[]
+        const keys = perAtt[an]
         o.writeVarint(keys.length, true)
         o.writeVarint(0, true) // bezierCount
         o.writeFloat(num(keys[0]?.time))

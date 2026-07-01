@@ -270,7 +270,8 @@ export function spineToDoc(
       ...(b.shearY ? { shearY: -(b.shearY as number) } : {}),
     })
     boneSetup.set(id, setup)
-    const transform = b.transform as string | undefined
+    // inheritance enum: 4.x calls it `inherit`, 3.8 called it `transform`
+    const transform = (b.inherit ?? b.transform) as string | undefined
     const out = {
       id,
       name: b.name as string,

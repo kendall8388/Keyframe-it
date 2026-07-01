@@ -403,7 +403,21 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
   const result: Record<string, unknown> = {}
   if (Object.keys(bonesOut).length) result.bones = bonesOut
   if (Object.keys(slotsOut).length) result.slots = slotsOut
-  if (Object.keys(deformOut).length) result.deform = { default: deformOut }
+  // FFD timelines: Spine 4.x renamed the animation section from `deform` to `attachments` and
+  // nests each frame list under a `deform` timeline key — the 4.2 reader silently IGNORES the old
+  // 3.8-style `deform` section, so emitting the right shape per version is load-bearing.
+  if (Object.keys(deformOut).length) {
+    if (v42) {
+      const att: Record<string, Record<string, { deform: unknown }>> = {}
+      for (const [slotName, perAtt] of Object.entries(deformOut)) {
+        att[slotName] = {}
+        for (const [attName, keys] of Object.entries(perAtt)) att[slotName][attName] = { deform: keys }
+      }
+      result.attachments = { default: att }
+    } else {
+      result.deform = { default: deformOut }
+    }
+  }
 
   // draw-order timeline → Spine `draworder`. Spine stores per-frame OFFSETS relative to the setup
   // slot order; for each slot that moved, offset = (its index in the keyed order) − (its setup index),
