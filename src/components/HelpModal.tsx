@@ -9,6 +9,7 @@ type Block =
   | { t: 'steps'; items: string[] }
   | { t: 'list'; items: string[] }
   | { t: 'tip'; text: string }
+  | { t: 'keys'; items: { k: string; d: string }[] }
 
 interface DocSection {
   id: string
@@ -238,6 +239,57 @@ const SECTIONS: DocSection[] = [
     ],
   },
   {
+    id: 'shortcuts', icon: '⌨', title: 'Keyboard shortcuts',
+    blocks: [
+      { t: 'p', text: 'Shortcuts are context-aware — the viewport, timeline, graph editor, and image editor each own their own keys. Most viewport keys are ignored while you’re typing in a field.' },
+      { t: 'sub', text: 'Anywhere' },
+      { t: 'keys', items: [
+        { k: 'Ctrl/⌘ + S', d: 'Save project' },
+        { k: 'Ctrl/⌘ + Z', d: 'Undo' },
+        { k: 'Ctrl/⌘ + Shift + Z  ·  Ctrl + Y', d: 'Redo' },
+      ] },
+      { t: 'sub', text: 'Viewport — posing & camera' },
+      { t: 'keys', items: [
+        { k: 'Space (hold) + drag', d: 'Pan the canvas' },
+        { k: '+ / −', d: 'Zoom in / out' },
+        { k: '0', d: 'Reset zoom to 100%' },
+        { k: 'F', d: 'Frame the whole skeleton' },
+        { k: 'Arrows', d: 'Nudge selected bone (Shift = ×10)' },
+        { k: ', / .', d: 'Rotate selected bone ∓1° (Shift = ±15°)' },
+        { k: 'M', d: 'Mirror the current pose left↔right' },
+        { k: '[ / ]', d: 'Send selected part back / forward in draw order' },
+        { k: 'Shift + K', d: 'Key constrained — bake the post-IK/constraint pose into keyframes' },
+        { k: 'Delete / Backspace', d: 'Delete the selected bone' },
+        { k: 'Esc', d: 'Exit the active tool back to Select' },
+      ] },
+      { t: 'sub', text: 'Timeline / dope sheet' },
+      { t: 'keys', items: [
+        { k: 'Wheel', d: 'Zoom the time axis' },
+        { k: 'Shift + Wheel', d: 'Pan the visible time window' },
+        { k: 'Alt + drag a key', d: 'Retime freely, ignoring frame snap' },
+        { k: 'Shift + drag a track', d: 'Box-select keys across rows' },
+      ] },
+      { t: 'sub', text: 'Graph editor (click the curve area first)' },
+      { t: 'keys', items: [
+        { k: 'Ctrl/⌘ + C  /  V', d: 'Copy selected keys / paste at the playhead' },
+        { k: 'Arrow ← / →', d: 'Nudge selected keys ∓1 frame (Shift = 5)' },
+        { k: 'Delete / Backspace', d: 'Delete selected keys' },
+        { k: 'Alt', d: 'Insert / drag without frame snapping' },
+      ] },
+      { t: 'sub', text: 'Image editor (full-screen)' },
+      { t: 'keys', items: [
+        { k: 'V B E G W K S L I H', d: 'Move · Brush · Eraser · Fill · Wand · Magic · Clone · Lasso · Eyedropper · Pan' },
+        { k: '[ / ]', d: 'Brush size down / up' },
+        { k: 'X', d: 'Swap foreground / background colour' },
+        { k: 'D', d: 'Reset to default black / white' },
+        { k: 'T', d: 'Transform the layer (Enter to apply, Esc to cancel)' },
+        { k: 'Ctrl/⌘ + + / − / 0', d: 'Zoom in / out / fit' },
+        { k: 'Esc', d: 'Clear selection, or exit the image editor' },
+      ] },
+      { t: 'tip', text: 'Most buttons also show their shortcut in the tooltip when you hover them.' },
+    ],
+  },
+  {
     id: 'tips', icon: '💡', title: 'Tips & workspace',
     blocks: [
       { t: 'list', items: [
@@ -259,10 +311,21 @@ function BlockView({ b }: { b: Block }) {
     case 'tip': return <div className="help-tip">💡 {b.text}</div>
     case 'list': return <ul>{b.items.map((it, i) => <li key={i}>{it}</li>)}</ul>
     case 'steps': return <ol>{b.items.map((it, i) => <li key={i}>{it}</li>)}</ol>
+    case 'keys': return (
+      <dl className="help-keys">
+        {b.items.map((it, i) => (
+          <div className="help-key-row" key={i}>
+            <dt><kbd>{it.k}</kbd></dt>
+            <dd>{it.d}</dd>
+          </div>
+        ))}
+      </dl>
+    )
   }
 }
 
-const blockText = (b: Block): string => ('text' in b ? b.text : b.items.join(' '))
+const blockText = (b: Block): string =>
+  'text' in b ? b.text : b.items.map((it) => (typeof it === 'string' ? it : `${it.k} ${it.d}`)).join(' ')
 const sectionText = (s: DocSection) => (s.title + ' ' + s.blocks.map(blockText).join(' ')).toLowerCase()
 
 export function HelpModal() {

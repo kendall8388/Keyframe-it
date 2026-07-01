@@ -28,6 +28,7 @@ import { ImageEditor } from './components/ImageEditor'
 import { ImagesModal } from './components/ImagesModal'
 import { SlidersPanel } from './components/SlidersModal'
 import { TransformPanel } from './components/TransformConstraintsModal'
+import { Toasts } from './components/Toasts'
 
 const clampW = (w: number) => Math.max(160, Math.min(760, w))
 const clampH = (h: number) => Math.max(120, Math.min(window.innerHeight - 180, h))
@@ -299,6 +300,7 @@ export default function App() {
       <SaveModal />
       <ImagesModal />
       <ImageEditor />
+      <Toasts />
     </div>
   )
 }

@@ -54,6 +54,14 @@ function mirrorPartnerName(n: string): string | null {
 
 export type Mode = 'setup' | 'animate'
 export type Tool = 'select' | 'bone' | 'origin' | 'ik' | 'mesh' | 'bbox' | 'path' | 'clip'
+export type ToastKind = 'info' | 'warn' | 'error'
+/** A transient notification banner (e.g. an autosave failure). `sticky` ones stay until dismissed. */
+export interface Toast {
+  id: string
+  message: string
+  kind: ToastKind
+  sticky?: boolean
+}
 /** Bone transform channels the graph (curve) editor can plot. */
 export type GraphChannel = 'rotation' | 'x' | 'y' | 'scaleX' | 'scaleY'
 
@@ -160,6 +168,10 @@ interface EditorState {
   // AI rig modal visibility
   aiRigOpen: boolean
   setAiRigOpen: (v: boolean) => void
+  // Transient toast notifications (save failures, etc.) — surfaced bottom-right, auto-dismiss
+  toasts: Toast[]
+  pushToast: (message: string, kind?: ToastKind, opts?: { id?: string; sticky?: boolean }) => void
+  dismissToast: (id: string) => void
   // Help / documentation modal visibility
   helpOpen: boolean
   setHelpOpen: (v: boolean) => void
@@ -703,6 +715,7 @@ export const useStore = create<EditorState>((set, get) => ({
   welcomeOpen: false,
   aiOpen: false,
   aiRigOpen: false,
+  toasts: [],
   helpOpen: false,
   feedbackOpen: false,
   feedbackKind: 'suggestion',
@@ -2976,6 +2989,14 @@ export const useStore = create<EditorState>((set, get) => ({
   setWelcomeOpen: (v) => set({ welcomeOpen: v }),
   setAiOpen: (v) => set({ aiOpen: v }),
   setAiRigOpen: (v) => set({ aiRigOpen: v }),
+  pushToast: (message, kind = 'info', opts) =>
+    set((s) => {
+      // de-dupe by explicit id so a repeating failure updates one banner instead of stacking
+      const id = opts?.id ?? uid()
+      const rest = s.toasts.filter((t) => t.id !== id)
+      return { toasts: [...rest, { id, message, kind, sticky: opts?.sticky }] }
+    }),
+  dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
   setHelpOpen: (v) => set({ helpOpen: v }),
   openFeedback: (kind = 'suggestion') => set({ feedbackOpen: true, feedbackKind: kind }),
   setFeedbackOpen: (v) => set({ feedbackOpen: v }),
