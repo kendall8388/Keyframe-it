@@ -475,6 +475,14 @@ export function Timeline() {
             >
               ⎘ Paste
             </button>
+            <button
+              className="mini danger"
+              disabled={!selKeyObj || !selectedKey}
+              onClick={() => { if (selectedKey) deleteKeyframe(selectedKey.boneId, selectedKey.time) }}
+              title="Delete the selected keyframe. (You can also double-click any key dot on a track, or box-select several with Shift+drag and delete them together.)"
+            >
+              ✕ Delete
+            </button>
 
             <span className="tl-sep" />
 
