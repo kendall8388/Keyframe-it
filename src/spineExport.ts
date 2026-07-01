@@ -54,8 +54,12 @@ function unweightedMeshAttachment(mesh: Mesh, asset: { width: number; height: nu
 export type SpineVersion = '3.8' | '4.2'
 
 /** Build the Spine skeleton JSON object (bones, slots, default skin, baked animations). */
-export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.8'): Record<string, unknown> {
+export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.8', opts?: { physics?: boolean }): Record<string, unknown> {
   const v42 = version === '4.2'
+  // Physics export (4.2 only, opt-in): emit each spring bone as a live Spine PhysicsConstraint and
+  // DON'T bake its sway — Spine re-simulates it at runtime. Approximate (Spine's solver differs from
+  // ours), so it's off by default; the baked export matches the editor exactly.
+  const usePhysics = !!opts?.physics && v42
   const byId = new Map(doc.bones.map((b) => [b.id, b]))
   const boneName = (id: string | null | undefined) => (id ? byId.get(id)?.name ?? 'root' : 'root')
   const boneIndex = new Map(doc.bones.map((b, i) => [b.id, i])) // for weighted-mesh bone refs
@@ -185,8 +189,33 @@ export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.
     attachments[pt.name] = { [pt.name]: a }
   }
 
+  // physics constraints (4.2, opt-in) — map each spring bone to a Spine PhysicsConstraint. The bone's
+  // sway is then left OUT of the bake (physicsBones) so it isn't double-applied.
+  const physicsBones = new Set<string>()
+  const physics: Record<string, unknown>[] = []
+  if (usePhysics) {
+    let order = (doc.transformConstraints?.length ?? 0) + (doc.pathConstraints?.length ?? 0) + (doc.ikConstraints?.length ?? 0)
+    for (const b of doc.bones) {
+      const sp = b.spring
+      if (!sp) continue
+      physicsBones.add(b.id)
+      const p: Record<string, unknown> = {
+        name: `${b.name}-physics`,
+        order: order++,
+        bone: b.name,
+        rotate: 1, // our springs act on rotation
+        strength: r3(Math.max(20, Math.min(400, sp.stiffness * 11))),
+        damping: r3(Math.max(0.1, Math.min(1, sp.damping / 5))),
+        inertia: r3(Math.max(0, Math.min(1, sp.motion ?? 1))),
+      }
+      if (sp.wind) p.wind = r3(sp.wind * 100)
+      if (sp.gravity) p.gravity = r3(sp.gravity)
+      physics.push(p)
+    }
+  }
+
   const animations: Record<string, unknown> = {}
-  for (const anim of doc.animations) animations[anim.name || 'animation'] = bakeAnimation(doc, anim, byId, version)
+  for (const anim of doc.animations) animations[anim.name || 'animation'] = bakeAnimation(doc, anim, byId, version, physicsBones)
 
   // variant (mix-and-match) skins: each editor skin overrides specific slots' images. In Spine a
   // variant skin re-points the slot's DEFAULT attachment NAME to a different texture. For a plain
@@ -248,12 +277,13 @@ export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.
     slots: [...slots, ...pointSlots],
     ...(Object.keys(events).length ? { events } : {}),
     skins: [{ name: 'default', attachments }, ...extraSkins],
+    ...(physics.length ? { physics } : {}),
     animations,
   }
 }
 
 /** Bake one clip into Spine bone timelines (relative to setup) + slot color/attachment timelines. */
-function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { setup: Transform }>, version: SpineVersion = '3.8'): Record<string, unknown> {
+function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { setup: Transform }>, version: SpineVersion = '3.8', physicsBones?: Set<string>): Record<string, unknown> {
   const v42 = version === '4.2'
   const fps = doc.fps && doc.fps > 0 ? doc.fps : 30
   const frames = Math.max(2, Math.round(anim.duration * fps) + 1)
@@ -262,7 +292,9 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
   const samples = times.map((t, i) => {
     const locals = constrainedLocals(doc, anim, t)
     const ov = springs[i]
-    if (ov) for (const [id, rot] of ov) { const l = locals.get(id); if (l) locals.set(id, { ...l, rotation: rot }) }
+    // skip bones exported as live physics constraints — Spine re-simulates their sway at runtime,
+    // so baking it here too would double the motion
+    if (ov) for (const [id, rot] of ov) { if (physicsBones?.has(id)) continue; const l = locals.get(id); if (l) locals.set(id, { ...l, rotation: rot }) }
     return locals
   })
 
@@ -675,9 +707,9 @@ try {
 
 /** Export the document as a pixi-spine bundle (.json + .atlas + .png) inside a ZIP download.
  *  `version` picks the Spine format: '3.8' (pixi-spine 3.x) or '4.2' (@esotericsoftware/spine-pixi-v8). */
-export async function exportSpineBundle(doc: SkeletonDoc, scale = 1, version: SpineVersion = '3.8'): Promise<{ bones: number; slots: number; animations: number; bytes: number; pages: number }> {
+export async function exportSpineBundle(doc: SkeletonDoc, scale = 1, version: SpineVersion = '3.8', opts?: { physics?: boolean }): Promise<{ bones: number; slots: number; animations: number; bytes: number; pages: number }> {
   const name = (doc.name || 'skeleton').replace(/[^a-z0-9_.-]+/gi, '_') || 'skeleton'
-  const skel = buildSpineSkeleton(doc, version)
+  const skel = buildSpineSkeleton(doc, version, opts)
   const { pages, atlas } = await buildSpineAtlas(doc, name, scale)
   const enc = new TextEncoder()
   const pageFiles = await Promise.all(

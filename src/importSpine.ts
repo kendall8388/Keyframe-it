@@ -14,7 +14,7 @@
 
 import type {
   Animation, AnimEvent, BoneTrack, ColorTrack, AttachmentTrack, DrawOrderTrack,
-  Easing, ImageAsset, Keyframe, PointAttachment, SkeletonDoc, Slot, Transform,
+  Easing, ImageAsset, Keyframe, PointAttachment, SkeletonDoc, Slot, SpringConfig, Transform,
 } from './types'
 import { IDENTITY_TRANSFORM } from './types'
 
@@ -283,6 +283,22 @@ export function spineToDoc(
     }
     return out
   })
+
+  // physics constraints (4.2) → bone springs (reverse of the export mapping; approximate)
+  for (const ph of (skel.physics as Record<string, unknown>[]) ?? []) {
+    const bid = boneIdByName.get(ph.bone as string)
+    const bone = bid && bones.find((b) => b.id === bid)
+    if (!bone) continue
+    const strength = (ph.strength as number) ?? 100
+    const damping = (ph.damping as number) ?? 1
+    ;(bone as { spring?: SpringConfig }).spring = {
+      stiffness: Math.max(3, Math.min(40, strength / 11)),
+      damping: Math.max(1, Math.min(8, damping * 5)),
+      gravity: (ph.gravity as number) ?? 0,
+      wind: Math.max(0, Math.min(1, ((ph.wind as number) ?? 0) / 100)),
+      motion: (ph.inertia as number) ?? 1,
+    }
+  }
 
   // ---- default skin attachments (region geometry per slot) ----
   const rawSkins = skel.skins as unknown

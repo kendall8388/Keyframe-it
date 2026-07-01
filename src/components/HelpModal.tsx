@@ -151,6 +151,7 @@ const SECTIONS: DocSection[] = [
         'Spring only genuinely floppy parts — never limbs, hands, feet, head, or the core.',
       ] },
       { t: 'tip', text: 'When AI animates, it puts secondary parts on springs instead of hand-keying them — the body motion whips them naturally.' },
+      { t: 'p', text: 'By default springs are baked into keyframes on export, so the result matches the editor exactly. In the Spine 4.2 export you can instead tick “Springs → live physics” to emit them as real Spine physics constraints (re-simulated at runtime) — handy if you want to keep tweaking the physics in Spine, though it won’t match the editor preview exactly.' },
     ],
   },
   {

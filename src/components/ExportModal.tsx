@@ -27,6 +27,7 @@ export function ExportModal() {
   const [padding, setPadding] = useState(2)
   const [atlasScale, setAtlasScale] = useState(1)
   const [spineVersion, setSpineVersion] = useState<'3.8' | '4.2'>('4.2')
+  const [physicsExport, setPhysicsExport] = useState(false)
   // HTML player options
   const [htmlW, setHtmlW] = useState(480)
   const [htmlH, setHtmlH] = useState(480)
@@ -62,11 +63,12 @@ export function ExportModal() {
         const sc = atlasScale !== 1 ? ` @${atlasScale}×` : ''
         setStatus(`Saved atlas${sc} — ${r.count} images, ${r.width}×${r.height}px, ${(r.bytes / 1024).toFixed(0)} KB${saved} (+ JSON).`)
       } else if (format === 'spine') {
-        const r = await exportSpineBundle(doc, atlasScale, spineVersion)
+        const r = await exportSpineBundle(doc, atlasScale, spineVersion, { physics: physicsExport && spineVersion === '4.2' })
         const sc = atlasScale !== 1 ? ` @${atlasScale}×` : ''
         const runtime = spineVersion === '4.2' ? 'spine-pixi-v8 (Pixi v8)' : 'pixi-spine 3.x'
         const pageNote = r.pages > 1 ? ` across ${r.pages} texture pages` : ''
-        setStatus(`Saved Spine ${spineVersion} bundle${sc} (.json + .atlas + .png${r.pages > 1 ? 's' : ''}, zipped) — ${r.bones} bones, ${r.slots} slots, ${r.animations} clip${r.animations === 1 ? '' : 's'}${pageNote}, ${(r.bytes / 1024).toFixed(0)} KB. Drop into ${runtime}.`)
+        const physNote = physicsExport && spineVersion === '4.2' ? ' · springs → live physics' : ''
+        setStatus(`Saved Spine ${spineVersion} bundle${sc} (.json + .atlas + .png${r.pages > 1 ? 's' : ''}, zipped) — ${r.bones} bones, ${r.slots} slots, ${r.animations} clip${r.animations === 1 ? '' : 's'}${pageNote}${physNote}, ${(r.bytes / 1024).toFixed(0)} KB. Drop into ${runtime}.`)
       } else if (format === 'psd') {
         const r = await exportLayeredPsd(doc, { skinId: useStore.getState().activeSkinId })
         setStatus(
@@ -279,6 +281,12 @@ export function ExportModal() {
                   <option value={3}>3×</option>
                 </select>
               </label>
+              {spineVersion === '4.2' && doc.bones.some((b) => b.spring) && (
+                <label className="onion-toggle" title="Export spring bones as live Spine 4.2 physics constraints instead of baking their sway into keyframes. Spine re-simulates them at runtime — approximate (won't exactly match the editor preview), so it's off by default. The baked export matches exactly.">
+                  <input type="checkbox" checked={physicsExport} onChange={(e) => setPhysicsExport(e.target.checked)} />
+                  Springs → live physics (experimental)
+                </label>
+              )}
             </>
           )}
 
