@@ -101,6 +101,7 @@ const SECTIONS: DocSection[] = [
       { t: 'list', items: [
         'Transport controls jump to start/end and to the next/previous keyframe.',
         'The timeline IS a dope sheet — keys per bone and per property (deform, swaps, draw order, IK, sliders…). Shift+drag to box-select keys across rows, then drag any selected key to retime the whole group, or use ⟷ scale to stretch/compress the selection’s timing (speed a section up or slow it down). Collapse sub-tracks with ☰ Compact.',
+        'Delete a keyframe with the ✕ Delete button (next to Copy/Paste) once one is selected, by double-clicking any key dot on a track, or by box-selecting several and deleting them together.',
         'Cyclic clips (idle, walk) must loop — the pose at the end should equal the pose at time 0.',
         'Layers (🎚 in the timeline header) preview one clip on top of another — e.g. an “aim” clip over a “run” clip, where the overlay only affects the bones it keyframes. It’s a preview aid; export still writes separate clips your runtime plays on multiple tracks.',
         '⚑ Event marks a moment your game engine should react to (footstep, hit, sfx). Select it to set int/float/string payloads, or an audio cue name + volume/pan — Keyframe.it doesn’t play the sound, it just exports the cue so your engine can.',
@@ -126,6 +127,17 @@ const SECTIONS: DocSection[] = [
         'Per-attachment meshes: a slot can hold a different mesh for each image it swaps to (frame-by-frame mesh animation). In the Inspector’s Mesh section pick “edit mesh of” → an image, then Add mesh — each frame gets its own shape, weights and deform, and exports as separate Spine mesh attachments.',
       ] },
       { t: 'tip', text: 'If a meshed hand warps during a swing, re-bind it fully to its own hand bone so it stays rigid.' },
+    ],
+  },
+  {
+    id: 'markers', icon: '⌖', title: 'Hit-boxes & anchor points',
+    blocks: [
+      { t: 'p', text: 'Two non-drawn helpers can be attached to bones — they move with the rig but never render, and both export to Spine for your game to read.' },
+      { t: 'sub', text: '▱ Bounding boxes (hit-boxes)' },
+      { t: 'p', text: 'With the ▱ Box tool, click a part (selects its bone), then “＋ Add box” and drag the green points to shape a polygon. Click an edge to add a point, Alt-click (or right-click) a point to remove it. Runtimes use bounding boxes for hit detection — a hurt-box on a symbol, a click target, a collision shape.' },
+      { t: 'sub', text: '⌖ Point attachments (anchors)' },
+      { t: 'p', text: 'With the ⌖ Point tool, click to drop an anchor point on the selected bone (or the part under the cursor); drag to reposition and set its facing in the tool bar. A point is a bone-anchored position + rotation your game reads at runtime — a muzzle-flash origin, a pickup/spawn point, a trail emitter. Points export to Spine and round-trip back through Import Spine.' },
+      { t: 'tip', text: 'Both are counted in the 📊 Metrics panel so you can see how many a rig carries.' },
     ],
   },
   {
@@ -196,11 +208,11 @@ const SECTIONS: DocSection[] = [
     id: 'import-spine', icon: '🦴', title: 'Importing Spine',
     blocks: [
       { t: 'p', text: 'Menu → 🦴 Import Spine… brings an existing Spine 3.8/4.x export into Keyframe.it. Select its .json, .atlas, and .png together.' },
-      { t: 'p', text: 'It rebuilds bones, slots, region art, and bone/color/attachment/draw-order animations.' },
-      { t: 'sub', text: 'v1 limitations (warned on import)' },
+      { t: 'p', text: 'It rebuilds bones (rotation, translation, scale, shear, inherit rules), slots (colour, dark/tint-black colour, blend mode), region art, point attachments, and per-clip animations — bone, colour (incl. two-colour), attachment-swap, and draw-order timelines. Named events import with their int/float/string/audio payloads, and Spine 4.2 physics constraints come in as bone springs.' },
+      { t: 'sub', text: 'Not yet imported (warned on import)' },
       { t: 'list', items: [
-        'Mesh attachments import as flat regions (mesh deform/weights are dropped).',
-        'Clipping, IK, path, and transform constraints are skipped.',
+        'Mesh attachments import as flat regions (mesh deform + weights are dropped).',
+        'Clipping, IK, path, and transform constraints are skipped (physics constraints DO import, as springs).',
       ] },
       { t: 'tip', text: 'Great for the “export placed art from Spine → rig & animate here” workflow, or to refine AI-generated Spine JSON.' },
     ],
@@ -222,10 +234,12 @@ const SECTIONS: DocSection[] = [
     ],
   },
   {
-    id: 'problems', icon: '⚠️', title: 'Problems panel',
+    id: 'problems', icon: '⚠️', title: 'Problems & metrics',
     blocks: [
       { t: 'p', text: 'The Problems panel flags issues that would break an export or look wrong — empty parts (a slot with no image/clip), duplicate names, sliders pointing at a missing animation, and similar.' },
       { t: 'tip', text: 'Aim for zero problems before exporting — each one names the part/clip involved so you can jump straight to it.' },
+      { t: 'sub', text: '📊 Metrics' },
+      { t: 'p', text: 'The 📊 Metrics panel (add it from the ▦ Panels menu) shows live counts for the rig — bones, slots, images, meshes, mesh vertices, weighted meshes, constraints, spring bones, bounding boxes, points — plus a rough draw-call estimate and per-clip timeline/keyframe totals. Handy for keeping a symbol lightweight: mesh vertices are the main cost, and additive/multiply/screen slots break draw-call batching.' },
     ],
   },
   {
@@ -300,7 +314,7 @@ const SECTIONS: DocSection[] = [
       { t: 'list', items: [
         'Ctrl+S saves (re-saves to the same file once you’ve saved before).',
         'Work autosaves to this browser; reopen past projects from menu → 📁 Projects…',
-        'Panels are dockable into side/bottom zones and can be tabbed; save arrangements as named layout presets.',
+        'The ▦ Panels menu (top-left) shows/hides every panel — Hierarchy, Outliner, Assets, Inspector, Timeline, Graph, Sliders, Transform, Win FX, Poser, Transitions and 📊 Metrics. Panels dock into side/bottom zones and can be tabbed; save arrangements as named layout presets.',
         'Refreshing reopens your last session from autosave — to get an updated bundled example, re-load it from the start screen.',
       ] },
     ],

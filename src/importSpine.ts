@@ -7,10 +7,11 @@
 // timelines are RELATIVE to setup (rotate/translate are deltas, scale is a ratio); the doc stores
 // each keyframe's FULL absolute local transform, so we fold the setup pose back in.
 //
-// v1 scope: bones, slots, region attachments, and bone (rotate/translate/scale), slot
-// (color/attachment) and draw-order timelines — which covers the typical "export your placed art
-// and animate it" workflow. Mesh attachments import as flat regions (their FFD/weights are a v1
-// limitation, mirroring the exporter), and IK/path/transform constraints are not reconstructed.
+// Scope: bones (rotate/translate/scale/shear/inherit), slots (color, dark/tint-black, blend),
+// region attachments, point attachments, and per-clip bone / color (incl. two-colour) / attachment /
+// draw-order timelines + named events with payloads. Spine 4.2 physics constraints import as bone
+// springs. Mesh attachments import as flat regions (their FFD/weights are dropped, mirroring the
+// exporter), and clipping / IK / path / transform constraints are not reconstructed.
 
 import type {
   Animation, AnimEvent, BoneTrack, ColorTrack, AttachmentTrack, DrawOrderTrack,
