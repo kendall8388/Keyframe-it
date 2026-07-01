@@ -41,6 +41,10 @@ const uid = () =>
   globalThis.crypto?.randomUUID?.() ??
   Math.random().toString(36).slice(2, 10)
 
+// bumped whenever a document is LOADED (new/open/example/tab-switch) — the Viewport watches it and
+// auto-frames the skeleton, so projects never open with the character cropped off-screen.
+let fitSeq = 0
+
 /** The left↔right mirror partner of a bone name (suffix L/R or "Left"/"Right" word). */
 function mirrorPartnerName(n: string): string | null {
   if (n.endsWith('L')) return n.slice(0, -1) + 'R'
@@ -95,6 +99,8 @@ interface EditorState {
 
   // when true (and in animate mode), posing a bone auto-creates a keyframe
   recording: boolean
+  // bumped when a document loads — the Viewport auto-frames the skeleton when this changes
+  fitNonce: number
   // bones that always auto-key when posed in animate mode, even with global REC off
   autoKeyBones: string[]
   toggleBoneAutoKey: (id: string) => void
@@ -638,6 +644,7 @@ export const useStore = create<EditorState>((set, get) => ({
   playhead: 0,
   playing: false,
   recording: true,
+  fitNonce: 0,
   autoKeyBones: [],
   onionSkin: false,
   selectedKey: null,
@@ -2937,6 +2944,7 @@ export const useStore = create<EditorState>((set, get) => ({
       mode: 'setup',
       playhead: 0,
       playing: false,
+      fitNonce: ++fitSeq,
     })
   },
 
@@ -2953,6 +2961,7 @@ export const useStore = create<EditorState>((set, get) => ({
       mode: 'setup',
       playhead: 0,
       playing: false,
+      fitNonce: ++fitSeq,
     })
   },
 
@@ -2972,6 +2981,7 @@ export const useStore = create<EditorState>((set, get) => ({
       mode: 'setup',
       playhead: 0,
       playing: false,
+      fitNonce: ++fitSeq,
     })
   },
 
@@ -3458,6 +3468,7 @@ export const useStore = create<EditorState>((set, get) => ({
         playhead: 0,
         playing: doc.animations.length > 0, // autoplay the idle so it reads as alive
         recording: true,
+        fitNonce: ++fitSeq,
       })
     })
   },
@@ -3476,6 +3487,7 @@ export const useStore = create<EditorState>((set, get) => ({
         playhead: 0,
         playing: doc.animations.length > 0, // autoplay the idle so it reads as alive
         recording: true,
+        fitNonce: ++fitSeq,
       })
     })
   },
@@ -3495,6 +3507,7 @@ export const useStore = create<EditorState>((set, get) => ({
         playhead: 0,
         playing: doc.animations.length > 0,
         recording: true,
+        fitNonce: ++fitSeq,
       })
     })
   },
@@ -3513,6 +3526,7 @@ export const useStore = create<EditorState>((set, get) => ({
       playing: true,
       recording: false,
       welcomeOpen: false,
+      fitNonce: ++fitSeq,
     })
   },
 
@@ -3530,6 +3544,7 @@ export const useStore = create<EditorState>((set, get) => ({
       playhead: 0,
       playing: doc.animations.length > 0,
       recording: true,
+      fitNonce: ++fitSeq,
     })
   },
 
@@ -3545,6 +3560,7 @@ export const useStore = create<EditorState>((set, get) => ({
       playhead: 0,
       playing: false,
       recording: true,
+      fitNonce: ++fitSeq,
     })
   },
 

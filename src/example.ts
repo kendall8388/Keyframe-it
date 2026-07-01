@@ -25,8 +25,8 @@ export async function loadCatDoc(): Promise<SkeletonDoc> {
 }
 
 // ---- bundled Monkey character ----
-// Same scheme as the Cat: a saved doc (with embedded art) shipped at public/monkey.json, fetched
-// on demand. Returns null if it isn't bundled yet (so the UI can fall back gracefully).
+// Same scheme as the Cat: a saved doc (with embedded art) shipped at public/MonkeyBones.json,
+// fetched on demand. Returns null if it isn't bundled yet (so the UI can fall back gracefully).
 let monkeyText: string | null = null
 export async function loadMonkeyDoc(): Promise<SkeletonDoc | null> {
   try {

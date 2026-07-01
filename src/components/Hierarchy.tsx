@@ -134,6 +134,10 @@ export function Hierarchy() {
     return { bones: bonesN, parts }
   }
 
+  // Tapered indent: full 14px per level for the first 6 levels, then 4px per level — a deep chain
+  // (a 12-bone tail) stays readable instead of indenting the names out of the panel entirely.
+  const indent = (depth: number) => 8 + Math.min(depth, 6) * 14 + Math.max(0, depth - 6) * 4
+
   const renderBone = (bone: Bone, depth: number) => {
     const boneSlots = slots
       .filter((s) => s.boneId === bone.id)
@@ -148,7 +152,7 @@ export function Hierarchy() {
             (selectedBoneIds.length > 1 && selectedBoneIds.includes(bone.id) ? ' multi' : '') +
             (bone.id === dropTarget ? ' drop' : '')
           }
-          style={{ paddingLeft: 8 + depth * 14 }}
+          style={{ paddingLeft: indent(depth) }}
           onClick={(e) => (e.ctrlKey || e.metaKey ? toggleBoneSelection(bone.id) : selectBone(bone.id))}
           onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY, kind: 'bone', id: bone.id }) }}
           draggable={bone.id !== 'root'}
@@ -219,7 +223,7 @@ export function Hierarchy() {
               (slot.hidden ? ' hidden' : '') +
               (slot.locked ? ' locked' : '')
             }
-            style={{ paddingLeft: 8 + (depth + 1) * 14 }}
+            style={{ paddingLeft: indent(depth + 1) }}
             title="Drag onto a bone to attach this part to it · Ctrl/⌘-click to add to a multi-mesh selection"
             draggable
             onDragStart={(e) => {
@@ -270,7 +274,7 @@ export function Hierarchy() {
             <div
               key={b.id}
               className={'tree-row slot' + (b.id === selectedBBoxId ? ' sel' : '')}
-              style={{ paddingLeft: 8 + (depth + 1) * 14 }}
+              style={{ paddingLeft: indent(depth + 1) }}
               onClick={() => {
                 selectBBox(b.id)
                 setTool('bbox')

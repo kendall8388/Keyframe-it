@@ -145,6 +145,15 @@ export function Viewport() {
   // Playback drives a continuous loop ONLY while playing.
   const playing = useStore((s) => s.playing)
 
+  // Auto-frame the character whenever a project/example loads (fitNonce bumps in every doc loader)
+  // and once on mount (covers the boot-time session restore). Zoom capped at 1 — auto-fit only
+  // ever zooms OUT to fit, never magnifies a small rig; press F to frame tightly at any zoom.
+  const fitNonce = useStore((s) => s.fitNonce)
+  useEffect(() => {
+    frameSkeleton(1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fitNonce])
+
   // Contextual hint for the mesh/box/path/IK tools — they need an explicit setup step
   // (add a mesh/box/path in the Inspector) that isn't obvious from the canvas alone.
   const toolHint = useStore((s) => {
@@ -302,20 +311,7 @@ export function Viewport() {
         if (e.key === '0') { e.preventDefault(); s.setView({ zoom: 1, panX: cw / 2, panY: ch / 2 }); return }
         if (e.key === 'f' || e.key === 'F') {
           e.preventDefault()
-          const w = worldMatrices()
-          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
-          for (const b of s.doc.bones) {
-            const m = w.get(b.id)
-            if (!m) continue
-            for (const [px, py] of [[m[4], m[5]] as const, applyToPoint(m, b.length, 0)]) {
-              minX = Math.min(minX, px); minY = Math.min(minY, py); maxX = Math.max(maxX, px); maxY = Math.max(maxY, py)
-            }
-          }
-          if (Number.isFinite(minX)) {
-            const pad = 50, bw = maxX - minX || 1, bh = maxY - minY || 1
-            const z = Math.max(0.1, Math.min(8, Math.min((cw - pad * 2) / bw, (ch - pad * 2) / bh)))
-            s.setView({ zoom: z, panX: cw / 2 - ((minX + maxX) / 2) * z, panY: ch / 2 - ((minY + maxY) / 2) * z })
-          }
+          frameSkeleton(8)
           return
         }
         if (e.key === 'm' || e.key === 'M') { e.preventDefault(); s.mirrorPose(); return }
@@ -1184,6 +1180,47 @@ export function Viewport() {
         ? s.doc.animations.find((a) => a.id === s.activeAnimationId) ?? null
         : null
     return poseWorld(s.doc, anim, s.playhead, springOverride.current, previewLayersOf(s))
+  }
+
+  /** Frame the whole character in view — bounds cover every bone (joint + tip) AND every visible
+   *  part's image corners, so art that extends past the bone tips (hair, boots) stays in frame.
+   *  `maxZoom` caps how far this will zoom IN: the F key allows 8×, while the on-load auto-fit
+   *  passes 1 so a small or empty rig is centred at 100% instead of blown up. */
+  function frameSkeleton(maxZoom: number) {
+    const s = getState()
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const cw = canvas.clientWidth, ch = canvas.clientHeight
+    if (!cw || !ch) return
+    const w = worldMatrices()
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+    const grow = (px: number, py: number) => {
+      if (px < minX) minX = px; if (px > maxX) maxX = px
+      if (py < minY) minY = py; if (py > maxY) maxY = py
+    }
+    for (const b of s.doc.bones) {
+      const m = w.get(b.id)
+      if (!m) continue
+      grow(m[4], m[5])
+      const [tx, ty] = applyToPoint(m, b.length, 0)
+      grow(tx, ty)
+    }
+    for (const sl of s.doc.slots) {
+      if (!sl.imageId || sl.hidden || sl.clip) continue
+      const img = s.doc.images.find((i) => i.id === sl.imageId)
+      const bw = img && w.get(sl.boneId)
+      if (!img || !bw) continue
+      const m = multiply(bw, transformToMatrix(sl.offset))
+      const hw = img.width / 2, hh = img.height / 2
+      for (const [x, y] of [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]] as const) {
+        const [px, py] = applyToPoint(m, x, y)
+        grow(px, py)
+      }
+    }
+    if (!Number.isFinite(minX)) return
+    const pad = 50, bx = maxX - minX || 1, by = maxY - minY || 1
+    const z = Math.max(0.1, Math.min(maxZoom, Math.min((cw - pad * 2) / bx, (ch - pad * 2) / by)))
+    s.setView({ zoom: z, panX: cw / 2 - ((minX + maxX) / 2) * z, panY: ch / 2 - ((minY + maxY) / 2) * z })
   }
 
   /** Pick the bone whose joint or tip is closest to the screen point. */
