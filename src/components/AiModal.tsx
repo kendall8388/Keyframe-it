@@ -1,14 +1,6 @@
 import { useState } from 'react'
 import { useStore } from '../store'
-import {
-  AI_MODELS,
-  estimateCost,
-  generateAnimation,
-  generateAnimationPack,
-  specToAnimation,
-  springsFromSpec,
-  SYMBOL_PACK,
-} from '../ai'
+import { AI_MODELS, estimateCost, SYMBOL_PACK } from '../aiConfig'
 import type { AnimSpec } from '../ai'
 import { loadApiKey, apiKeyRemembered, saveApiKey } from '../apiKey'
 import { ApiKeyField } from './ApiKeyField'
@@ -45,7 +37,10 @@ export function AiModal() {
     : one
 
   // Convert a generated spec into a doc animation, apply autosway springs, return bones moved.
-  const applySpec = (spec: AnimSpec): number => {
+  // ai.ts (and the Anthropic SDK it pulls in) is dynamic-imported so it stays out of the main
+  // bundle until the user actually generates.
+  const applySpec = async (spec: AnimSpec): Promise<number> => {
+    const { specToAnimation, springsFromSpec } = await import('../ai')
     const anim = specToAnimation(spec, doc)
     const moved = Object.keys(anim.tracks).length
     if (moved === 0) return 0
@@ -71,8 +66,9 @@ export function AiModal() {
     setBusy(true)
     setStatus(useThink ? 'Generating animation… (this can take 10–30s)' : 'Generating animation…')
     try {
+      const { generateAnimation } = await import('../ai')
       const spec = await generateAnimation(apiKey.trim(), doc, desc.trim(), { model, thinking })
-      const moved = applySpec(spec)
+      const moved = await applySpec(spec)
       if (moved === 0) throw new Error('The model returned no usable keyframes — try rephrasing.')
       useStore.getState().setPlaying(true)
       setStatus(`Created “${spec.name}” — ${moved} bones animated. Playing now.`)
@@ -96,6 +92,7 @@ export function AiModal() {
     const total = SYMBOL_PACK.length
     setStatus(`Generating symbol pack… 0/${total}`)
     try {
+      const { generateAnimationPack } = await import('../ai')
       const results = await generateAnimationPack(
         apiKey.trim(),
         doc,
@@ -105,7 +102,7 @@ export function AiModal() {
       let made = 0
       const failed: string[] = []
       for (const r of results) {
-        if (r.spec && applySpec(r.spec) > 0) made++
+        if (r.spec && (await applySpec(r.spec)) > 0) made++
         else failed.push(r.name + (r.error ? ` (${r.error})` : ''))
       }
       if (made === 0) throw new Error('No clips were generated — ' + (failed[0] ?? 'try again') + '.')

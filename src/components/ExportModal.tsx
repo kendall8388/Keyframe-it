@@ -1,15 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../store'
-import {
-  exportAtlas,
-  exportGif,
-  exportHtml,
-  exportLayeredPsd,
-  exportSpriteSheet,
-  exportWebM,
-  type ExportOpts,
-} from '../export'
-import { exportSpineBundle } from '../spineExport'
+import type { ExportOpts } from '../export'
 
 type Format = 'gif' | 'sheet' | 'webm' | 'atlas' | 'html' | 'psd' | 'spine'
 
@@ -51,6 +42,10 @@ export function ExportModal() {
   const run = async () => {
     setBusy(true)
     setStatus('Rendering…')
+    // the encoders (GIF/WebM/PSD/Spine writers) are heavy and rarely needed at boot —
+    // loaded on demand so they stay out of the main bundle
+    const [{ exportAtlas, exportGif, exportHtml, exportLayeredPsd, exportSpriteSheet, exportWebM }, { exportSpineBundle }] =
+      await Promise.all([import('../export'), import('../spineExport')])
     const opts: ExportOpts = {
       fps,
       size,

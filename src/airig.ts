@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import type { Bone, ImageAsset, SkeletonDoc, Slot } from './types'
 import { IDENTITY_TRANSFORM } from './types'
-import { AI_MODELS, type GenOptions } from './ai'
+import { AI_MODELS, type GenOptions } from './aiConfig'
 import { makeGridMesh } from './engine/mesh'
 import { computeAutoWeights } from './engine/skin'
 import { computeWorldMatrices, resolveLocals } from './engine/pose'

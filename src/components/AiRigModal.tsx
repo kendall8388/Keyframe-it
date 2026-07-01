@@ -1,16 +1,7 @@
 import { useRef, useState } from 'react'
 import { useStore } from '../store'
-import { AI_MODELS, estimateCost } from '../ai'
-import {
-  generateRig,
-  generateRigFromSketch,
-  generateSceneRig,
-  getSceneParts,
-  rigSpecToDoc,
-  type RigMode,
-  type RigDetail,
-  type SketchJoint,
-} from '../airig'
+import { AI_MODELS, estimateCost } from '../aiConfig'
+import type { RigMode, RigDetail, SketchJoint } from '../airig'
 import { SkeletonSketch } from './SkeletonSketch'
 import { ApiKeyField } from './ApiKeyField'
 import { loadApiKey, apiKeyRemembered, saveApiKey } from '../apiKey'
@@ -84,6 +75,8 @@ export function AiRigModal() {
     setBusy(true)
     setStatus('Building a skeleton for the scene parts…' + (useThink ? ' (10–40s)' : ''))
     try {
+      // airig (and the Anthropic SDK) loads on demand — kept out of the main bundle
+      const { getSceneParts, generateSceneRig } = await import('../airig')
       const { parts, bounds } = getSceneParts(useStore.getState().doc)
       if (!parts.length) throw new Error('No parts in the scene to rig.')
       const spec = await generateSceneRig(apiKey.trim(), parts, { model, thinking })
@@ -113,6 +106,7 @@ export function AiRigModal() {
         (useThink ? ' (10–40s)' : ''),
     )
     try {
+      const { generateRig, generateRigFromSketch, rigSpecToDoc } = await import('../airig')
       const W = img.el.naturalWidth
       const H = img.el.naturalHeight
       const spec = usingSketch
