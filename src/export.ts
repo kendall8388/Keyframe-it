@@ -455,7 +455,7 @@ export function buildPlayerHtml(doc: SkeletonDoc, opts: HtmlExportOpts): string 
   <h1>${esc(title)}</h1>
   <canvas id="stage"></canvas>
   ${opts.controls ? '<div class="controls" id="clips"></div>\n  <div class="controls" id="bar"></div>' : ''}
-  <div class="credit">Made with ◆ Keyframe.it</div>
+  <div class="credit">Made with <a href="https://www.keyframe.it.com" target="_blank" rel="noopener">◆ Keyframe.it</a> — free 2D skeletal animation in your browser</div>
 <script>${runtimeSrc}</script>
 <script>
 (function () {

@@ -574,6 +574,7 @@ export function buildTestHtml(
 <div id="stage"></div>
 <div id="bar"></div>
 <div class="muted">Embedded preview · if a part looks flipped or offset, tell the exporter author.</div>
+<div class="muted">Made with <a href="https://www.keyframe.it.com" style="color:#5aa9e6">Keyframe.it</a> — free 2D skeletal animation in your browser.</div>
 <div id="err"></div>
 <!-- Pixi 6 + pixi-spine 3.x. Loaded through Pixi's own loader so the bundle's Spine version is
      auto-detected (the right runtime parser is picked) and atlas+texture are supplied inline. -->
@@ -658,6 +659,7 @@ function buildTestHtmlV8(
 <div id="stage"></div>
 <div id="bar"></div>
 <div class="muted">Embedded preview · Pixi v8 + spine-pixi-v8 loaded from a CDN (needs internet).</div>
+<div class="muted">Made with <a href="https://www.keyframe.it.com" style="color:#5aa9e6">Keyframe.it</a> — free 2D skeletal animation in your browser.</div>
 <div id="err"></div>
 <script type="importmap">
 { "imports": {
@@ -765,7 +767,8 @@ export async function exportSpineBundle(doc: SkeletonDoc, scale = 1, version: Sp
       '  spine.state.setAnimation(0, "<clipName>", true);\n' +
       mixSnippet +
       (binary ? `This is the BINARY skeleton (${name}.skel) — smaller & faster to load than JSON.\n` : '') +
-      `Keep the .${binary ? 'skel' : 'json'}, .atlas and .png(s) together in the same folder.\n`
+      `Keep the .${binary ? 'skel' : 'json'}, .atlas and .png(s) together in the same folder.\n\n` +
+      'Made with Keyframe.it — free 2D skeletal animation in your browser: https://www.keyframe.it.com\n'
     : 'Spine 3.8 export for pixi-spine 3.x (Pixi v6/v7).\n\n' +
       pageNote +
       'QUICK CHECK: double-click test.html to preview it (self-contained — Pixi + pixi-spine from a CDN, all data embedded; needs internet for the CDN).\n\n' +
@@ -774,7 +777,8 @@ export async function exportSpineBundle(doc: SkeletonDoc, scale = 1, version: Sp
       '  const spine = new Spine(res.spineData);\n' +
       '  spine.state.setAnimation(0, "<clipName>", true);\n' +
       mixSnippet +
-      'Keep the .json, .atlas and .png(s) together in the same folder.\n'
+      'Keep the .json, .atlas and .png(s) together in the same folder.\n\n' +
+      'Made with Keyframe.it — free 2D skeletal animation in your browser: https://www.keyframe.it.com\n'
   // the runtime skeleton file: binary .skel (4.2, compact) or JSON. test.html always embeds the JSON
   // object for preview regardless, so a binary export still previews.
   const skelFile = binary
