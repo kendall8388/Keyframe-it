@@ -188,8 +188,18 @@ function boneRole(name: string): 'core' | 'secondary' | 'limb' {
   return 'limb'
 }
 
-/** Describe the rig so the model can reason about it. */
-export function buildPrompt(doc: SkeletonDoc, description: string): string {
+/** The per-request task line. Kept separate from the big rig/conventions prompt so the latter can
+ *  be sent as a CACHED system prefix — repeat generations (the symbol pack, refinements) then pay
+ *  ~10% of the input price for everything except this line. */
+export function buildTask(description: string): string {
+  return `TASK: Create an animation for: "${description}"
+
+Return JSON matching the schema. Pick a sensible duration (typically 0.8–3s; slower for idle/breathing, faster for snappy actions).`
+}
+
+/** Describe the rig + animation conventions — everything EXCEPT the task itself. Sent as a
+ *  cache-controlled system prefix so repeat generations against the same rig hit the prompt cache. */
+export function buildSystemPrompt(doc: SkeletonDoc): string {
   const byId = new Map(doc.bones.map((b) => [b.id, b]))
   const bones = doc.bones
     .map((b) => {
@@ -257,11 +267,12 @@ ${bones}
 SLOTS (image parts, in back-to-front draw order — names for "drawOrder" / "swaps"):
 ${slotList}
 
-IMAGES available (names for "swaps"): ${imageList}
+IMAGES available (names for "swaps"): ${imageList}`
+}
 
-TASK: Create an animation for: "${description}"
-
-Return JSON matching the schema. Pick a sensible duration (typically 0.8–3s; slower for idle/breathing, faster for snappy actions).`
+/** Full single-string prompt (system + task) — kept for tests/dev tooling. */
+export function buildPrompt(doc: SkeletonDoc, description: string): string {
+  return buildSystemPrompt(doc) + '\n\n' + buildTask(description)
 }
 
 /** Convert the model's spec into a doc Animation (merging each key with setup). */
@@ -404,28 +415,39 @@ export function enforceInvisibleEnd(spec: AnimSpec, doc: SkeletonDoc): AnimSpec 
 
 export interface PackItem { name: string; spec?: AnimSpec; error?: string }
 
-/** Generate the full slot-symbol pack (idle/win/drop/destroy) sequentially, reusing
- *  generateAnimation per clip. Resilient: a failed clip is reported but doesn't abort the rest. */
+/** Generate the full slot-symbol pack (idle/win/drop/destroy). The FIRST clip runs alone — its
+ *  request writes the big rig prompt into the prompt cache — then the remaining clips run in
+ *  PARALLEL, reading that cache (~10% input price) — roughly half the wall-clock of sequential.
+ *  Resilient: a failed clip is reported but doesn't abort the rest.
+ *  `onProgress(done, total, label)` fires as clips start/finish. */
 export async function generateAnimationPack(
   apiKey: string,
   doc: SkeletonDoc,
   opts: GenOptions = { model: 'claude-opus-4-8', thinking: true },
-  onProgress?: (name: string, index: number, total: number) => void,
+  onProgress?: (done: number, total: number, label: string) => void,
 ): Promise<PackItem[]> {
-  const out: PackItem[] = []
-  for (let i = 0; i < SYMBOL_PACK.length; i++) {
-    const clip = SYMBOL_PACK[i]
-    onProgress?.(clip.name, i, SYMBOL_PACK.length)
+  const total = SYMBOL_PACK.length
+  let done = 0
+  const gen = async (clip: PackClip): Promise<PackItem> => {
     try {
       let spec = await generateAnimation(apiKey, doc, clip.description, opts)
       spec.name = clip.name
       if (clip.invisibleEnd) spec = enforceInvisibleEnd(spec, doc)
-      out.push({ name: clip.name, spec })
+      done++
+      onProgress?.(done, total, clip.name)
+      return { name: clip.name, spec }
     } catch (e) {
-      out.push({ name: clip.name, error: (e as Error).message || String(e) })
+      done++
+      onProgress?.(done, total, clip.name)
+      return { name: clip.name, error: (e as Error).message || String(e) }
     }
   }
-  return out
+  const [first, ...rest] = SYMBOL_PACK
+  onProgress?.(0, total, first.name)
+  const firstItem = await gen(first) // warms the prompt cache with the shared rig prefix
+  onProgress?.(done, total, rest.map((c) => c.name).join(', '))
+  const restItems = await Promise.all(rest.map((c) => gen(c)))
+  return [firstItem, ...restItems]
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
@@ -456,7 +478,71 @@ export function springsFromSpec(spec: AnimSpec, doc: SkeletonDoc): { boneId: str
 
 // dev-only: expose the pure helpers for testing without a live API call
 if (import.meta.env.DEV) {
-  ;(globalThis as unknown as { __ai: unknown }).__ai = { specToAnimation, buildPrompt, springsFromSpec, enforceInvisibleEnd, SYMBOL_PACK }
+  ;(globalThis as unknown as { __ai: unknown }).__ai = { specToAnimation, buildPrompt, buildSystemPrompt, buildTask, springsFromSpec, enforceInvisibleEnd, SYMBOL_PACK }
+}
+
+type ChatMessage = { role: 'user' | 'assistant'; content: string }
+
+/** One structured-output request: cached system prefix + messages → parsed JSON.
+ *  - The system prompt carries cache_control, so repeat calls against the same rig (symbol pack,
+ *    refinements) read it from the prompt cache at ~10% of the input price.
+ *  - The SDK client retries transient failures (429/5xx/overloaded) itself (maxRetries).
+ *  - If the response is cut off or unparseable WITH thinking on, we retry once WITHOUT thinking
+ *    automatically (more room for output) instead of telling the user to flip the toggle. */
+async function requestJson(
+  apiKey: string,
+  opts: GenOptions,
+  system: string,
+  messages: ChatMessage[],
+  schema: unknown,
+  maxTokens: number,
+): Promise<unknown> {
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 3 })
+  const model = AI_MODELS.find((m) => m.id === opts.model) ?? AI_MODELS[0]
+
+  const attempt = async (useThinking: boolean) => {
+    const params: Record<string, unknown> = {
+      model: model.id,
+      max_tokens: maxTokens,
+      output_config: { format: { type: 'json_schema', schema } },
+      system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
+      messages,
+    }
+    if (useThinking) params.thinking = { type: 'adaptive' }
+    // stream so a long thinking + output pass doesn't hit the request timeout
+    const response = await client.messages
+      .stream(params as unknown as Anthropic.MessageCreateParamsStreaming)
+      .finalMessage()
+    if (response.stop_reason === 'refusal') {
+      throw new Error('The request was declined by the safety system.')
+    }
+    const text = response.content
+      .filter((b): b is Anthropic.TextBlock => b.type === 'text')
+      .map((b) => b.text)
+      .join('')
+      .trim()
+    return { text, cutoff: response.stop_reason === 'max_tokens' }
+  }
+  const tryParse = (text: string): unknown => {
+    try { return JSON.parse(text) } catch { return undefined }
+  }
+
+  const useThink = opts.thinking && model.canThink
+  let r = await attempt(useThink)
+  let parsed = r.text ? tryParse(r.text) : undefined
+  if (parsed === undefined && useThink) {
+    // cut off / unreadable with thinking on → one automatic no-thinking retry
+    r = await attempt(false)
+    parsed = r.text ? tryParse(r.text) : undefined
+  }
+  if (parsed === undefined) {
+    throw new Error(
+      r.cutoff
+        ? 'Ran out of room before finishing — try a simpler description.'
+        : 'Could not read the result returned — try again.',
+    )
+  }
+  return parsed
 }
 
 /** Call Claude to generate an animation spec for the given description. */
@@ -466,44 +552,43 @@ export async function generateAnimation(
   description: string,
   opts: GenOptions = { model: 'claude-opus-4-8', thinking: true },
 ): Promise<AnimSpec> {
-  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true })
-  const model = AI_MODELS.find((m) => m.id === opts.model) ?? AI_MODELS[0]
-  const params: Record<string, unknown> = {
-    model: model.id,
-    max_tokens: 24000,
-    output_config: { format: { type: 'json_schema', schema: SCHEMA } },
-    messages: [{ role: 'user', content: buildPrompt(doc, description) }],
-  }
-  // adaptive thinking only on models that support it
-  if (opts.thinking && model.canThink) params.thinking = { type: 'adaptive' }
-  // stream so a long thinking + output pass doesn't hit the request timeout
-  const response = await client.messages
-    .stream(params as unknown as Anthropic.MessageCreateParamsStreaming)
-    .finalMessage()
+  const spec = await requestJson(
+    apiKey,
+    opts,
+    buildSystemPrompt(doc),
+    [{ role: 'user', content: buildTask(description) }],
+    SCHEMA,
+    24000,
+  )
+  return spec as AnimSpec
+}
 
-  if (response.stop_reason === 'refusal') {
-    throw new Error('The request was declined by the safety system.')
-  }
-  const text = response.content
-    .filter((b): b is Anthropic.TextBlock => b.type === 'text')
-    .map((b) => b.text)
-    .join('')
-    .trim()
-  const cutoff = response.stop_reason === 'max_tokens'
-  if (!text) {
-    throw new Error(
-      cutoff
-        ? 'Ran out of room before finishing. Turn off “Higher quality (thinking)” and try again.'
-        : 'No animation returned — try again.',
-    )
-  }
-  try {
-    return JSON.parse(text) as AnimSpec
-  } catch {
-    throw new Error(
-      cutoff
-        ? 'The animation was cut off. Turn off “Higher quality (thinking)” and try again.'
-        : 'Could not read the animation returned. Try again.',
-    )
-  }
+/** Refine a previously generated animation conversationally ("make it bouncier"). Sends the
+ *  original task + the previous spec as an assistant turn + the adjustment; the (cached) system
+ *  prompt provides the rig, so refinements are fast and cheap. Returns the FULL updated spec. */
+export async function refineAnimation(
+  apiKey: string,
+  doc: SkeletonDoc,
+  previous: { description: string; spec: AnimSpec },
+  instruction: string,
+  opts: GenOptions = { model: 'claude-opus-4-8', thinking: true },
+): Promise<AnimSpec> {
+  const spec = await requestJson(
+    apiKey,
+    opts,
+    buildSystemPrompt(doc),
+    [
+      { role: 'user', content: buildTask(previous.description) },
+      { role: 'assistant', content: JSON.stringify(previous.spec) },
+      {
+        role: 'user',
+        content: `Adjust the animation you produced above: ${instruction}
+
+Keep everything that wasn't asked to change. Return the FULL updated JSON (not a diff), matching the schema.`,
+      },
+    ],
+    SCHEMA,
+    24000,
+  )
+  return spec as AnimSpec
 }

@@ -25,6 +25,9 @@ export function AiModal() {
   const [thinking, setThinking] = useState(true)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
+  // last successful single generation — enables conversational refinement ("make it bouncier")
+  const [lastGen, setLastGen] = useState<{ desc: string; spec: AnimSpec; animId: string } | null>(null)
+  const [refineText, setRefineText] = useState('')
 
   if (!open) return null
 
@@ -36,14 +39,14 @@ export function AiModal() {
     ? { low: one.low * SYMBOL_PACK.length, high: one.high * SYMBOL_PACK.length }
     : one
 
-  // Convert a generated spec into a doc animation, apply autosway springs, return bones moved.
-  // ai.ts (and the Anthropic SDK it pulls in) is dynamic-imported so it stays out of the main
-  // bundle until the user actually generates.
-  const applySpec = async (spec: AnimSpec): Promise<number> => {
+  // Convert a generated spec into a doc animation, apply autosway springs, return bones moved
+  // and the imported clip's id (so a refinement can replace it). ai.ts (and the Anthropic SDK it
+  // pulls in) is dynamic-imported so it stays out of the main bundle until the user generates.
+  const applySpec = async (spec: AnimSpec): Promise<{ moved: number; animId: string | null }> => {
     const { specToAnimation, springsFromSpec } = await import('../ai')
     const anim = specToAnimation(spec, doc)
     const moved = Object.keys(anim.tracks).length
-    if (moved === 0) return 0
+    if (moved === 0) return { moved: 0, animId: null }
     importAnimation(anim)
     const springs = springsFromSpec(spec, doc)
     if (springs.length) {
@@ -51,7 +54,7 @@ export function AiModal() {
       springs.forEach((s) => st.setBoneSpring(s.boneId, s.spring))
       st.setWind({}) // ensure global wind exists so the springs visibly sway
     }
-    return moved
+    return { moved, animId: anim.id }
   }
 
   const saveKey = () => {
@@ -64,15 +67,16 @@ export function AiModal() {
     if (!apiKey.trim() || !desc.trim()) return
     saveKey()
     setBusy(true)
+    setLastGen(null)
     setStatus(useThink ? 'Generating animation… (this can take 10–30s)' : 'Generating animation…')
     try {
       const { generateAnimation } = await import('../ai')
       const spec = await generateAnimation(apiKey.trim(), doc, desc.trim(), { model, thinking })
-      const moved = await applySpec(spec)
+      const { moved, animId } = await applySpec(spec)
       if (moved === 0) throw new Error('The model returned no usable keyframes — try rephrasing.')
       useStore.getState().setPlaying(true)
-      setStatus(`Created “${spec.name}” — ${moved} bones animated. Playing now.`)
-      setTimeout(close, 1200)
+      if (animId) setLastGen({ desc: desc.trim(), spec, animId })
+      setStatus(`Created “${spec.name}” — ${moved} bones animated. Playing now. Not quite right? Refine it below.`)
     } catch (e) {
       const msg = (e as Error).message || String(e)
       setStatus(
@@ -85,10 +89,38 @@ export function AiModal() {
     }
   }
 
+  const runRefine = async () => {
+    if (!apiKey.trim() || !lastGen || !refineText.trim()) return
+    setBusy(true)
+    setStatus(useThink ? 'Refining… (this can take 10–30s)' : 'Refining…')
+    try {
+      const { refineAnimation } = await import('../ai')
+      const spec = await refineAnimation(
+        apiKey.trim(), doc,
+        { description: lastGen.desc, spec: lastGen.spec },
+        refineText.trim(), { model, thinking },
+      )
+      // the refined clip REPLACES the previous generation
+      useStore.getState().deleteAnimation(lastGen.animId)
+      const { moved, animId } = await applySpec(spec)
+      if (moved === 0) throw new Error('The refinement returned no usable keyframes — try rewording.')
+      useStore.getState().setPlaying(true)
+      if (animId) setLastGen({ desc: lastGen.desc, spec, animId })
+      setRefineText('')
+      setStatus(`Refined “${spec.name}” — playing now. Refine again, or close when happy.`)
+    } catch (e) {
+      const msg = (e as Error).message || String(e)
+      setStatus(/401|api key|authentication/i.test(msg) ? 'Invalid API key. Check it and try again.' : 'Refine failed: ' + msg)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const runPack = async () => {
     if (!apiKey.trim()) return
     saveKey()
     setBusy(true)
+    setLastGen(null)
     const total = SYMBOL_PACK.length
     setStatus(`Generating symbol pack… 0/${total}`)
     try {
@@ -97,12 +129,16 @@ export function AiModal() {
         apiKey.trim(),
         doc,
         { model, thinking },
-        (name, i) => setStatus(`Generating “${name}”… ${i + 1}/${total}` + (useThink ? ' (10–30s each)' : '')),
+        (done, tot, label) => setStatus(
+          done >= tot
+            ? `Finishing up… ${done}/${tot}`
+            : `Generating ${label}… ${done}/${tot} done` + (useThink ? ' (the rest run in parallel)' : ''),
+        ),
       )
       let made = 0
       const failed: string[] = []
       for (const r of results) {
-        if (r.spec && (await applySpec(r.spec)) > 0) made++
+        if (r.spec && (await applySpec(r.spec)).moved > 0) made++
         else failed.push(r.name + (r.error ? ` (${r.error})` : ''))
       }
       if (made === 0) throw new Error('No clips were generated — ' + (failed[0] ?? 'try again') + '.')
@@ -203,6 +239,20 @@ export function AiModal() {
             </button>
           </div>
           {status && <div className="export-status">{status}</div>}
+          {mode === 'single' && lastGen && doc.animations.some((a) => a.id === lastGen.animId) && (
+            <div className="ai-refine" title="Adjust the last generated clip conversationally — the refined version replaces it">
+              <input
+                placeholder='↻ Refine it… e.g. "bouncier", "slower settle", "less head movement"'
+                value={refineText}
+                onChange={(e) => setRefineText(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !busy && refineText.trim()) runRefine() }}
+                disabled={busy}
+              />
+              <button className="mini accent" disabled={busy || !refineText.trim()} onClick={runRefine}>
+                {busy ? '…' : '↻ Refine'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

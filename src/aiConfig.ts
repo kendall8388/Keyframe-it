@@ -4,9 +4,11 @@
 // the SDK) are dynamic-imported by the modals only when the user actually generates.
 
 // Selectable models with per-1M-token pricing and whether they support the
-// adaptive-thinking quality boost.
+// adaptive-thinking quality boost. `alwaysThinks`: the model reasons internally on every request
+// regardless of the toggle (Fable 5) — cost estimates account for it.
 export const AI_MODELS = [
   { id: 'claude-opus-4-8', label: 'Opus 4.8 — best quality', inPrice: 5, outPrice: 25, canThink: true },
+  { id: 'claude-fable-5', label: 'Fable 5 — maximum quality (priciest)', inPrice: 10, outPrice: 50, canThink: true, alwaysThinks: true },
   { id: 'claude-sonnet-4-6', label: 'Sonnet 4.6 — balanced', inPrice: 3, outPrice: 15, canThink: true },
   { id: 'claude-haiku-4-5', label: 'Haiku 4.5 — fastest & cheapest', inPrice: 1, outPrice: 5, canThink: false },
 ] as const
@@ -24,7 +26,7 @@ export function estimateCost(
   extraInput = 0,
 ): { low: number; high: number } {
   const m = AI_MODELS.find((x) => x.id === model) ?? AI_MODELS[0]
-  const useThink = thinking && m.canThink
+  const useThink = ('alwaysThinks' in m && m.alwaysThinks) || (thinking && m.canThink)
   // token assumptions: input (prompt+schema), output (JSON), thinking
   const inLow = 1000 + extraInput, inHigh = 2500 + extraInput
   const outLow = 500, outHigh = 4000

@@ -189,7 +189,11 @@ const SECTIONS: DocSection[] = [
         'Pick a model (Opus = best, Sonnet = balanced, Haiku = fastest). “Higher quality (thinking)” improves motion at extra cost.',
         'Build or load a rig first — AI animate needs bones to move.',
       ] },
-      { t: 'tip', text: 'Generate, then refine: AI gives a strong first pass you tweak in the timeline rather than starting from a blank clip.' },
+      { t: 'list', items: [
+        'Refine conversationally: after a generation, type an adjustment ("bouncier", "slower settle") in the ↻ Refine box — the updated clip replaces the previous one, and repeat refinements are cheap (the rig prompt is cached).',
+        'The 🎰 Symbol pack generates its four clips mostly in parallel, so it takes roughly the time of two generations, not four.',
+      ] },
+      { t: 'tip', text: 'Generate, then refine: AI gives a strong first pass you adjust with ↻ Refine or tweak in the timeline — no need to start from a blank clip.' },
     ],
   },
   {

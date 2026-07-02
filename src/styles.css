@@ -3807,6 +3807,24 @@ button.ai-btn:hover:not(:disabled) {
   padding: 0 2px;
 }
 .toast-x:hover { color: var(--text); }
+
+/* AI refine row (under the status line in the AI modal) */
+.ai-refine {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.ai-refine input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
 @keyframes toast-in {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }

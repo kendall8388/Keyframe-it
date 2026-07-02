@@ -591,8 +591,38 @@ export function rigSpecToDoc(
   return doc
 }
 
-/** Shared vision call: image + prompt → validated JSON of the given schema. Streams
- * (so long thinking+output doesn't time out) and turns token-exhaustion into a clear msg. */
+/** Downscale a vision upload to `maxSide` px on its longest side. The rig spec uses FRACTIONAL
+ *  coordinates, so a smaller upload changes nothing downstream — it just uploads and bills less
+ *  (parts are still sliced from the ORIGINAL full-resolution image). PNG keeps the alpha that
+ *  the "parts on transparent bg" mode depends on. */
+async function downscaleForVision(
+  dataUrl: string,
+  w: number,
+  h: number,
+  maxSide = 1568,
+): Promise<{ url: string; w: number; h: number }> {
+  if (Math.max(w, h) <= maxSide) return { url: dataUrl, w, h }
+  const s = maxSide / Math.max(w, h)
+  const cw = Math.max(1, Math.round(w * s))
+  const ch = Math.max(1, Math.round(h * s))
+  const img = await new Promise<HTMLImageElement>((res, rej) => {
+    const i = new Image()
+    i.onload = () => res(i)
+    i.onerror = rej
+    i.src = dataUrl
+  })
+  const c = document.createElement('canvas')
+  c.width = cw
+  c.height = ch
+  const ctx = c.getContext('2d')!
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(img, 0, 0, cw, ch)
+  return { url: c.toDataURL('image/png'), w: cw, h: ch }
+}
+
+/** Shared vision call: image + prompt → validated JSON of the given schema. Streams (so long
+ * thinking+output doesn't time out); the SDK client retries transient failures itself; a response
+ * that's cut off or unparseable WITH thinking on is retried once WITHOUT thinking automatically. */
 async function callVision(
   apiKey: string,
   dataUrl: string | null,
@@ -600,7 +630,7 @@ async function callVision(
   schema: unknown,
   opts: GenOptions,
 ): Promise<unknown> {
-  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true })
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 3 })
   const model = AI_MODELS.find((m) => m.id === opts.model) ?? AI_MODELS[0]
 
   const content: unknown[] = []
@@ -611,43 +641,46 @@ async function callVision(
   }
   content.push({ type: 'text', text: promptText })
 
-  const params: Record<string, unknown> = {
-    model: model.id,
-    max_tokens: 32000,
-    output_config: { format: { type: 'json_schema', schema } },
-    messages: [{ role: 'user', content }],
+  const attempt = async (useThinking: boolean) => {
+    const params: Record<string, unknown> = {
+      model: model.id,
+      max_tokens: 32000,
+      output_config: { format: { type: 'json_schema', schema } },
+      messages: [{ role: 'user', content }],
+    }
+    if (useThinking) params.thinking = { type: 'adaptive' }
+    const response = await client.messages
+      .stream(params as unknown as Anthropic.MessageCreateParamsStreaming)
+      .finalMessage()
+    if (response.stop_reason === 'refusal') {
+      throw new Error('The request was declined by the safety system.')
+    }
+    const text = response.content
+      .filter((b): b is Anthropic.TextBlock => b.type === 'text')
+      .map((b) => b.text)
+      .join('')
+      .trim()
+    return { text, cutoff: response.stop_reason === 'max_tokens' }
   }
-  if (opts.thinking && model.canThink) params.thinking = { type: 'adaptive' }
+  const tryParse = (text: string): unknown => {
+    try { return JSON.parse(text) } catch { return undefined }
+  }
 
-  const response = await client.messages
-    .stream(params as unknown as Anthropic.MessageCreateParamsStreaming)
-    .finalMessage()
-
-  if (response.stop_reason === 'refusal') {
-    throw new Error('The request was declined by the safety system.')
+  const useThink = opts.thinking && model.canThink
+  let r = await attempt(useThink)
+  let parsed = r.text ? tryParse(r.text) : undefined
+  if (parsed === undefined && useThink) {
+    r = await attempt(false) // one automatic no-thinking retry (more room for output)
+    parsed = r.text ? tryParse(r.text) : undefined
   }
-  const text = response.content
-    .filter((b): b is Anthropic.TextBlock => b.type === 'text')
-    .map((b) => b.text)
-    .join('')
-    .trim()
-  const cutoff = response.stop_reason === 'max_tokens'
-  if (!text) {
+  if (parsed === undefined) {
     throw new Error(
-      cutoff
-        ? 'Ran out of room before finishing the rig. Turn off “Higher quality (thinking)”, or try a simpler / smaller image.'
-        : 'No rig returned — try again, or switch model.',
-    )
-  }
-  try {
-    return JSON.parse(text)
-  } catch {
-    throw new Error(
-      cutoff
-        ? 'The rig was cut off before it finished. Turn off “Higher quality (thinking)” and try again.'
+      r.cutoff
+        ? 'Ran out of room before finishing the rig — try a simpler or smaller image.'
         : 'Could not read the rig the model returned. Try again.',
     )
   }
+  return parsed
 }
 
 /** Call Claude (vision) to generate a rig for an image — AI places the whole skeleton. */
@@ -660,7 +693,8 @@ export async function generateRig(
   detail: RigDetail,
   opts: GenOptions,
 ): Promise<RigSpec> {
-  return (await callVision(apiKey, dataUrl, buildRigPrompt(mode, w, h, detail), RIG_SCHEMA, opts)) as RigSpec
+  const dl = await downscaleForVision(dataUrl, w, h)
+  return (await callVision(apiKey, dl.url, buildRigPrompt(mode, dl.w, dl.h, detail), RIG_SCHEMA, opts)) as RigSpec
 }
 
 /** Generate a rig from a USER-DRAWN skeleton: the joints are fixed (the AI must not move
@@ -675,10 +709,11 @@ export async function generateRigFromSketch(
   joints: SketchJoint[],
   opts: GenOptions,
 ): Promise<RigSpec> {
+  const dl = await downscaleForVision(dataUrl, w, h)
   const result = (await callVision(
     apiKey,
-    dataUrl,
-    buildSketchPrompt(mode, w, h, joints),
+    dl.url,
+    buildSketchPrompt(mode, dl.w, dl.h, joints),
     SKETCH_SCHEMA,
     opts,
   )) as SketchResult
