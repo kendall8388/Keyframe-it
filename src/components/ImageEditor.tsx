@@ -1411,6 +1411,17 @@ export function ImageEditor() {
     close()
   }
 
+  // Apply the edit like saveAndClose, then jump straight into the sheet slicer with the
+  // edited result — closes the "edited a sheet here but can't slice it" dead-end.
+  const saveAndSlice = () => {
+    const out = flatten()
+    const url = out.toDataURL('image/png')
+    if (session.imageId) updateImageAsset(session.imageId, url, out.width, out.height)
+    else session.onApply?.(url, out.width, out.height)
+    close()
+    useStore.getState().openSlicer(url)
+  }
+
   // zoom keeping a native point fixed under a given viewport position
   const zoomAround = (z1: number, nx: number, ny: number, vx: number, vy: number) => {
     const z = Math.min(16, Math.max(1, z1))
@@ -1475,6 +1486,7 @@ export function ImageEditor() {
         <span className="ie-title">✏️ {session.name}{flash && <em className="ie-flash"> — {flash}</em>}</span>
         <div className="spacer" />
         <button onClick={close} title="Discard edits and close">Cancel</button>
+        <button onClick={saveAndSlice} title="Apply the edit, then open the result in the sheet slicer to cut it into parts">✂ Apply &amp; Slice</button>
         <button className="accent on" onClick={saveAndClose} title="Flatten all layers and save back onto the image">💾 Apply</button>
       </div>
       <div className="ie-body">

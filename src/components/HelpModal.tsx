@@ -41,7 +41,7 @@ const SECTIONS: DocSection[] = [
       { t: 'list', items: [
         'Import Images… — one or more PNGs; drag-drop also works.',
         'Import PSD… — every layer becomes a part. Choose Parts only, a bone per layer, or auto-rig hierarchy in the menu.',
-        'Slice Sheet… — cut parts out of a sprite/part sheet.',
+        'Slice Sheet… — cut parts out of a sprite/part sheet. Works on library images too: click ✂ on any image in Images / Edit…, or use ✂ Apply & Slice in the image editor to slice something you just edited.',
         'Import Spine… — bring in an existing Spine export (see “Importing Spine”).',
       ] },
       { t: 'sub', text: 'Image editor' },

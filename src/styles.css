@@ -3691,6 +3691,24 @@ button.ai-btn:hover:not(:disabled) {
   align-items: center;
   gap: 8px;
 }
+.im-slice {
+  background: transparent;
+  border: none;
+  color: var(--accent);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 3px;
+  border-radius: 4px;
+  opacity: 0;
+}
+.im-cell:hover .im-slice {
+  opacity: 0.85;
+}
+.im-slice:hover {
+  opacity: 1;
+  background: rgba(90, 169, 230, 0.16);
+}
 .im-del {
   background: transparent;
   border: none;
