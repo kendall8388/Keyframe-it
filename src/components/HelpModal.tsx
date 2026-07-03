@@ -45,7 +45,11 @@ const SECTIONS: DocSection[] = [
         'Import Spine… — bring in an existing Spine export (see “Importing Spine”).',
       ] },
       { t: 'sub', text: 'Image editor' },
-      { t: 'p', text: 'Open Images / Edit… to clean up art: split an image into layers, flip a layer H/V, scale-up on import, set the canvas size, and Clean edges to defringe magic-wand halos. It has its own Undo/Redo.' },
+      { t: 'p', text: 'Open Images / Edit… to clean up art: split an image into layers, flip a layer H/V, rotate everything 90°, scale-up on import, set the canvas size, and Clean edges to defringe magic-wand halos. It has its own Undo/Redo.' },
+      { t: 'list', items: [
+        '🪞 Mirror (brush/eraser options) paints symmetrically across the vertical centre — ideal for faces and other symmetrical parts; a dashed guide marks the axis.',
+        'Shift+click draws a straight line from the end of your previous stroke (classic Photoshop behaviour).',
+      ] },
       { t: 'tip', text: 'Fuzzy edges on export? They come from atlas edge-bleed — Clean edges and the exporter’s edge extrusion handle most of it.' },
     ],
   },

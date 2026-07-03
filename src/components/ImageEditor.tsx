@@ -82,6 +82,7 @@ export function ImageEditor() {
   const cursorRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement | null>(null)
   const onWheelRef = useRef<(e: WheelEvent) => void>(() => {})
+  const drawOverlayRef = useRef<() => void>(() => {}) // latest drawOverlay (declared below the early return)
   // stable wheel handler (reads the latest onWheel via the ref) attached NON-passive via a
   // callback ref, so preventDefault() works (React's onWheel is passive → it can't, and floods
   // the console). The callback ref fires when the stage node mounts/unmounts.
@@ -101,6 +102,7 @@ export function ImageEditor() {
   const redoStack = useRef<Snap[]>([])
   const drawing = useRef(false)
   const lastPt = useRef<Pt | null>(null)
+  const lastEnd = useRef<Pt | null>(null) // previous stroke's endpoint — Shift+click strokes a straight line from here
   const cloneSrc = useRef<Pt | null>(null)
   const cloneOffset = useRef<Pt | null>(null)
   const strokeSnap = useRef<HTMLCanvasElement | null>(null)
@@ -119,6 +121,7 @@ export function ImageEditor() {
   const [tool, setTool] = useState<Tool>('eraser')
   const [size, setSize] = useState(18)
   const [hardness, setHardness] = useState(85)
+  const [mirrorX, setMirrorX] = useState(false) // symmetry: mirror brush/eraser dabs across the vertical centre
   const [color, setColor] = useState('#ffffff') // foreground colour
   const [bgColor, setBgColor] = useState('#000000') // background colour
   const [tol, setTol] = useState(40)
@@ -301,6 +304,11 @@ export function ImageEditor() {
     }
   }, [session?.src, editorView])
 
+  // keep the symmetry guide in sync with the mirror toggle / active tool
+  useEffect(() => {
+    if (session && editorView) drawOverlayRef.current()
+  }, [mirrorX, tool, session, editorView])
+
   // keyboard shortcuts — only while the editor is the active full-screen view
   useEffect(() => {
     if (!session || !editorView) return
@@ -424,6 +432,17 @@ export function ImageEditor() {
       octx.lineTo(c.x, c.y + 6 / scale)
       octx.stroke()
     }
+    // symmetry guide: dashed line down the mirror axis while mirror drawing is on
+    if (mirrorX && (tool === 'brush' || tool === 'eraser')) {
+      octx.strokeStyle = 'rgba(255, 204, 51, 0.7)'
+      octx.lineWidth = 1 / scale
+      octx.setLineDash([8 / scale, 6 / scale])
+      octx.beginPath()
+      octx.moveTo(dims.w / 2, 0)
+      octx.lineTo(dims.w / 2, dims.h)
+      octx.stroke()
+      octx.setLineDash([])
+    }
     if (transforming && tfSrc.current) {
       const b = tfBox.current
       const corners = [tfMap(b.x, b.y), tfMap(b.x + b.w, b.y), tfMap(b.x + b.w, b.y + b.h), tfMap(b.x, b.y + b.h)]
@@ -452,6 +471,8 @@ export function ImageEditor() {
       }
     }
   }
+  // keep the ref pointing at the latest closure (the symmetry-guide effect above the early return uses it)
+  drawOverlayRef.current = drawOverlay
   const tfRotateHandle = (): Pt2 => {
     const b = tfBox.current
     const top = tfMap(b.x + b.w / 2, b.y)
@@ -522,25 +543,32 @@ export function ImageEditor() {
     return { x: ((e.clientX - r.left) / r.width) * dims.w, y: ((e.clientY - r.top) / r.height) * dims.h }
   }
 
-  // soft round dab (hardness → radial falloff), limited to the selection if any
+  // soft round dab (hardness → radial falloff), limited to the selection if any.
+  // With mirror-X on, every dab is repeated across the vertical canvas centre (symmetry drawing).
   const paintDab = (x: number, y: number) => {
     const erase = drawTool === 'eraser'
     const col = erase ? '#000000' : color
     const r = size / 2
     const h = hardness / 100
-    composeMasked((ctx) => {
-      ctx.beginPath()
-      ctx.arc(x, y, r, 0, Math.PI * 2)
-      if (h >= 0.99) {
-        ctx.fillStyle = col
-      } else {
-        const g = ctx.createRadialGradient(x, y, Math.max(0.01, r * h), x, y, r)
-        g.addColorStop(0, hexToRgba(col, 1))
-        g.addColorStop(1, hexToRgba(col, 0))
-        ctx.fillStyle = g
-      }
-      ctx.fill()
-    }, erase)
+    const dabAt = (cx: number, cy: number) =>
+      composeMasked((ctx) => {
+        ctx.beginPath()
+        ctx.arc(cx, cy, r, 0, Math.PI * 2)
+        if (h >= 0.99) {
+          ctx.fillStyle = col
+        } else {
+          const g = ctx.createRadialGradient(cx, cy, Math.max(0.01, r * h), cx, cy, r)
+          g.addColorStop(0, hexToRgba(col, 1))
+          g.addColorStop(1, hexToRgba(col, 0))
+          ctx.fillStyle = g
+        }
+        ctx.fill()
+      }, erase)
+    dabAt(x, y)
+    if (mirrorX) {
+      const mx = dims.w - x
+      if (Math.abs(mx - x) > 0.5) dabAt(mx, y)
+    }
     recomposite()
   }
 
@@ -848,6 +876,15 @@ export function ImageEditor() {
     // brush / eraser
     snapshot()
     drawing.current = true
+    if (e.shiftKey && lastEnd.current) {
+      // Shift+click strokes a STRAIGHT LINE from the previous stroke's endpoint (Photoshop-style)
+      const a = lastEnd.current
+      const dist = Math.hypot(p.x - a.x, p.y - a.y)
+      const steps = Math.max(1, Math.floor(dist / Math.max(1, size / 4)))
+      for (let i = 0; i <= steps; i++) paintDab(a.x + ((p.x - a.x) * i) / steps, a.y + ((p.y - a.y) * i) / steps)
+      lastPt.current = p
+      return
+    }
     lastPt.current = p
     paintDab(p.x, p.y)
   }
@@ -928,6 +965,10 @@ export function ImageEditor() {
     if (drawTool === 'lasso' && drawing.current) {
       commitLasso()
       drawOverlay()
+    }
+    // remember where this stroke ended so Shift+click can stroke a straight line from it
+    if (drawing.current && lastPt.current && (drawTool === 'brush' || drawTool === 'eraser')) {
+      lastEnd.current = lastPt.current
     }
     drawing.current = false
     lastPt.current = null
@@ -1015,6 +1056,26 @@ export function ImageEditor() {
     })
     recomposite()
     setLayers((ls) => [...ls])
+  }
+
+  // rotate ALL layers 90° (the canvas turns with them, so width/height swap)
+  const rotateAll = (cw: boolean) => {
+    snapshot()
+    const w = dims.w
+    const h = dims.h
+    eachLayer((src) => {
+      const out = makeCanvas(h, w)
+      const o = out.getContext('2d')!
+      o.translate(h / 2, w / 2)
+      o.rotate(((cw ? 90 : -90) * Math.PI) / 180)
+      o.drawImage(src, -w / 2, -h / 2)
+      return out
+    })
+    selMask.current = null
+    setHasSel(false)
+    setDims({ w: h, h: w })
+    setLayers((ls) => [...ls])
+    flashMsg(cw ? 'Rotated 90° clockwise' : 'Rotated 90° counter-clockwise')
   }
 
   // alpha bounds across all layers
@@ -1571,7 +1632,16 @@ export function ImageEditor() {
               <label className="field"><span>size</span><input type="range" min={1} max={200} value={size} onChange={(e) => setSize(+e.target.value)} /><span className="range-val">{size}</span></label>
             )}
             {(tool === 'brush' || tool === 'eraser') && (
-              <label className="field"><span>hardness</span><input type="range" min={0} max={100} value={hardness} onChange={(e) => setHardness(+e.target.value)} /><span className="range-val">{hardness}</span></label>
+              <>
+                <label className="field"><span>hardness</span><input type="range" min={0} max={100} value={hardness} onChange={(e) => setHardness(+e.target.value)} /><span className="range-val">{hardness}</span></label>
+                <button
+                  className={'mini' + (mirrorX ? ' on' : '')}
+                  onClick={() => setMirrorX(!mirrorX)}
+                  title="Symmetry: mirror every brush/eraser stroke across the vertical centre — great for faces and symmetrical parts. Shift+click also draws a straight line from your last stroke."
+                >
+                  🪞 Mirror
+                </button>
+              </>
             )}
             {(tool === 'brush' || tool === 'fill') && (
               <label className="field"><span>colour</span><input type="color" value={color} onChange={(e) => setColor(e.target.value)} /></label>
@@ -1621,6 +1691,8 @@ export function ImageEditor() {
             <div className="ie-group">
               <button className="mini" onClick={() => flip(true)} title="Flip ALL layers horizontally">⇄ Flip H (all)</button>
               <button className="mini" onClick={() => flip(false)} title="Flip ALL layers vertically">⇅ Flip V (all)</button>
+              <button className="mini" onClick={() => rotateAll(true)} title="Rotate everything 90° clockwise (canvas width/height swap)">⟳ 90°</button>
+              <button className="mini" onClick={() => rotateAll(false)} title="Rotate everything 90° counter-clockwise (canvas width/height swap)">⟲ 90°</button>
               <button className="mini" onClick={trim} title="Crop transparent margins">⌑ Trim</button>
               <button className="mini" onClick={expand} title="Add a transparent margin all round so art can extend further">⤢ Expand</button>
               <input className="ie-num" type="number" min={0} max={500} value={margin} onChange={(e) => setMargin(+e.target.value)} title="Expand margin (px)" />
