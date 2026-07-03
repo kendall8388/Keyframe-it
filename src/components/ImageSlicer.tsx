@@ -3,7 +3,7 @@ import { useStore } from '../store'
 
 interface Slice {
   id: string
-  x: number // display coords
+  x: number // SOURCE-pixel coords (the sheet's own pixels — zoom-independent)
   y: number
   w: number
   h: number
@@ -19,9 +19,7 @@ interface Box {
 const uid = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2, 10)
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
-const MAX_W = 760
-const MAX_H = 520
-const HANDLE = 11 // px grab radius for the resize corner
+const HANDLE = 12 // px grab radius for the resize corner (screen px, zoom-independent)
 
 /** Read a loaded image's pixels once. */
 function getPixels(img: HTMLImageElement, w: number, h: number): Uint8ClampedArray {
@@ -110,6 +108,8 @@ function trimBox(d: Uint8ClampedArray, w: number, b: Box): Box {
 /**
  * Modal to cut a sprite/part sheet into individual images. Draw boxes, auto-detect
  * sprites, or slice a uniform grid; move/resize boxes; optionally trim each to content.
+ * The stage zooms (wheel, around the cursor) and pans (Space or middle-drag) so big
+ * sheets can be sliced precisely; arrows nudge the selected box by a source pixel.
  */
 export function ImageSlicer() {
   const src = useStore((s) => s.slicerSrc)
@@ -129,14 +129,33 @@ export function ImageSlicer() {
   const [addMode, setAddMode] = useState<'scene' | 'rig' | 'assemble' | 'library'>('scene')
   const [rows, setRows] = useState(2)
   const [cols, setCols] = useState(4)
+  // stage view: zoom + pan (screen px), fitted to the viewport when the sheet loads
+  const [view, setView] = useState({ z: 1, px: 0, py: 0 })
+  const [spaceDown, setSpaceDown] = useState(false)
 
   const draftRef = useRef<Slice | null>(null)
   const inter = useRef<
-    { mode: 'draw' | 'move' | 'resize'; id?: string; sx: number; sy: number; orig?: Slice } | null
+    | { mode: 'draw' | 'move' | 'resize'; id?: string; sx: number; sy: number; orig?: Slice }
+    | { mode: 'pan'; sx: number; sy: number; px0: number; py0: number }
+    | null
   >(null)
   const pixels = useRef<Uint8ClampedArray | null>(null)
   const areaRef = useRef<HTMLDivElement>(null)
   const counter = useRef(1)
+
+  const natW = img?.naturalWidth ?? 1
+  const natH = img?.naturalHeight ?? 1
+
+  const fitView = (image?: HTMLImageElement | null) => {
+    const el = areaRef.current
+    const im = image ?? img
+    if (!el || !im) return
+    const r = el.getBoundingClientRect()
+    const w = im.naturalWidth
+    const h = im.naturalHeight
+    const z = Math.min((r.width - 24) / w, (r.height - 24) / h, 4)
+    setView({ z, px: (r.width - w * z) / 2, py: (r.height - h * z) / 2 })
+  }
 
   useEffect(() => {
     if (!src) return
@@ -144,27 +163,78 @@ export function ImageSlicer() {
     i.onload = () => {
       setImg(i)
       pixels.current = getPixels(i, i.naturalWidth, i.naturalHeight)
+      // fit once the modal has laid out
+      requestAnimationFrame(() => fitView(i))
     }
     i.src = src
     setSlices([])
     setDraft(null)
     setSelectedId(null)
     counter.current = 1
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src])
 
-  if (!src) return null
+  // Space = temporary pan; arrows nudge the selected box (Shift = 10px); Delete removes it
+  useEffect(() => {
+    if (!src) return
+    const isField = (t: EventTarget | null) => {
+      const n = (t as HTMLElement)?.tagName
+      return n === 'INPUT' || n === 'TEXTAREA' || n === 'SELECT'
+    }
+    const down = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && !isField(e.target)) { e.preventDefault(); setSpaceDown(true); return }
+      if (isField(e.target)) return
+      if (!selectedId) return
+      const step = e.shiftKey ? 10 : 1
+      const nudge = (dx: number, dy: number) => {
+        e.preventDefault()
+        setSlices((prev) => prev.map((s) => (s.id === selectedId
+          ? { ...s, x: clamp(s.x + dx, 0, natW - s.w), y: clamp(s.y + dy, 0, natH - s.h) }
+          : s)))
+      }
+      if (e.key === 'ArrowLeft') nudge(-step, 0)
+      else if (e.key === 'ArrowRight') nudge(step, 0)
+      else if (e.key === 'ArrowUp') nudge(0, -step)
+      else if (e.key === 'ArrowDown') nudge(0, step)
+      else if (e.key === 'Delete' || e.key === 'Backspace') {
+        setSlices((prev) => prev.filter((s) => s.id !== selectedId))
+        setSelectedId(null)
+      }
+    }
+    const up = (e: KeyboardEvent) => { if (e.code === 'Space') setSpaceDown(false) }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up) }
+  }, [src, selectedId, natW, natH])
 
-  const natW = img?.naturalWidth ?? 1
-  const natH = img?.naturalHeight ?? 1
-  const scale = Math.min(MAX_W / natW, MAX_H / natH, 1)
-  const dispW = natW * scale
-  const dispH = natH * scale
+  // wheel = zoom around the cursor (native listener: React's onWheel is passive and can't preventDefault)
+  useEffect(() => {
+    const el = areaRef.current
+    if (!el || !src) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const r = el.getBoundingClientRect()
+      const mx = e.clientX - r.left
+      const my = e.clientY - r.top
+      // functional update so rapid wheel events within one frame compound correctly
+      setView((v) => {
+        const z = clamp(v.z * (e.deltaY < 0 ? 1.2 : 1 / 1.2), 0.02, 12)
+        const sx = (mx - v.px) / v.z // keep the source point under the cursor fixed
+        const sy = (my - v.py) / v.z
+        return { z, px: mx - sx * z, py: my - sy * z }
+      })
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [src, img])
+
+  if (!src) return null
 
   const toLocal = (e: React.PointerEvent) => {
     const r = areaRef.current!.getBoundingClientRect()
     return {
-      x: clamp(e.clientX - r.left, 0, dispW),
-      y: clamp(e.clientY - r.top, 0, dispH),
+      x: clamp((e.clientX - r.left - view.px) / view.z, 0, natW),
+      y: clamp((e.clientY - r.top - view.py) / view.z, 0, natH),
     }
   }
   const setDraftBoth = (d: Slice | null) => {
@@ -174,18 +244,9 @@ export function ImageSlicer() {
   const update = (id: string, patch: Partial<Slice>) =>
     setSlices((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)))
 
-  // turn source-pixel boxes into named display slices
+  // turn source-pixel boxes into named slices
   const fromBoxes = (boxes: Box[], prefix: string) =>
-    setSlices(
-      boxes.map((b, i) => ({
-        id: uid(),
-        x: b.x * scale,
-        y: b.y * scale,
-        w: b.w * scale,
-        h: b.h * scale,
-        name: `${prefix}${i + 1}`,
-      })),
-    )
+    setSlices(boxes.map((b, i) => ({ id: uid(), ...b, name: `${prefix}${i + 1}` })))
 
   const autoDetect = () => {
     if (!pixels.current) return
@@ -227,15 +288,19 @@ export function ImageSlicer() {
     }
   }
 
-  // ---- pointer interaction: draw new, or move/resize an existing box ----
+  // ---- pointer interaction: draw new, move/resize an existing box, or pan the view ----
   const nearHandle = (s: Slice, p: { x: number; y: number }) =>
-    Math.hypot(p.x - (s.x + s.w), p.y - (s.y + s.h)) < HANDLE
+    Math.hypot((p.x - (s.x + s.w)) * view.z, (p.y - (s.y + s.h)) * view.z) < HANDLE
   const inside = (s: Slice, p: { x: number; y: number }) =>
     p.x >= s.x && p.x <= s.x + s.w && p.y >= s.y && p.y <= s.y + s.h
 
   const onDown = (e: React.PointerEvent) => {
-    const p = toLocal(e)
     areaRef.current!.setPointerCapture(e.pointerId)
+    if (e.button === 1 || spaceDown) {
+      inter.current = { mode: 'pan', sx: e.clientX, sy: e.clientY, px0: view.px, py0: view.py }
+      return
+    }
+    const p = toLocal(e)
     for (const s of [...slices].reverse()) {
       if (nearHandle(s, p)) {
         inter.current = { mode: 'resize', id: s.id, sx: p.x, sy: p.y, orig: { ...s } }
@@ -257,6 +322,10 @@ export function ImageSlicer() {
   const onMove = (e: React.PointerEvent) => {
     const it = inter.current
     if (!it) return
+    if (it.mode === 'pan') {
+      setView((v) => ({ ...v, px: it.px0 + (e.clientX - it.sx), py: it.py0 + (e.clientY - it.sy) }))
+      return
+    }
     const p = toLocal(e)
     if (it.mode === 'draw') {
       setDraftBoth({
@@ -269,13 +338,13 @@ export function ImageSlicer() {
       })
     } else if (it.mode === 'move' && it.orig) {
       update(it.id!, {
-        x: clamp(it.orig.x + (p.x - it.sx), 0, dispW - it.orig.w),
-        y: clamp(it.orig.y + (p.y - it.sy), 0, dispH - it.orig.h),
+        x: clamp(it.orig.x + (p.x - it.sx), 0, natW - it.orig.w),
+        y: clamp(it.orig.y + (p.y - it.sy), 0, natH - it.orig.h),
       })
     } else if (it.mode === 'resize' && it.orig) {
       update(it.id!, {
-        w: clamp(it.orig.w + (p.x - it.sx), 4, dispW - it.orig.x),
-        h: clamp(it.orig.h + (p.y - it.sy), 4, dispH - it.orig.y),
+        w: clamp(it.orig.w + (p.x - it.sx), 2, natW - it.orig.x),
+        h: clamp(it.orig.h + (p.y - it.sy), 2, natH - it.orig.y),
       })
     }
   }
@@ -284,7 +353,7 @@ export function ImageSlicer() {
     inter.current = null
     if (it?.mode === 'draw') {
       const d = draftRef.current
-      if (d && d.w > 6 && d.h > 6) {
+      if (d && d.w > 3 && d.h > 3) {
         const id = uid()
         setSlices((prev) => [...prev, { ...d, id, name: `part${counter.current++}` }])
         setSelectedId(id)
@@ -295,8 +364,10 @@ export function ImageSlicer() {
 
   // crop a slice to a PNG, applying trim; returns the kept box (source px) + image
   const prepared = (sl: Slice) => {
-    let b: Box = { x: sl.x / scale, y: sl.y / scale, w: sl.w / scale, h: sl.h / scale }
-    if (trim && pixels.current) b = trimBox(pixels.current, natW, b)
+    let b: Box = { x: sl.x, y: sl.y, w: sl.w, h: sl.h }
+    if (trim && pixels.current) b = trimBox(pixels.current, natW, {
+      x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h),
+    })
     const c = document.createElement('canvas')
     c.width = Math.max(1, Math.round(b.w))
     c.height = Math.max(1, Math.round(b.h))
@@ -331,6 +402,15 @@ export function ImageSlicer() {
     close()
   }
 
+  // screen-space rect for a slice at the current view
+  const rect = (s: { x: number; y: number; w: number; h: number }) => ({
+    left: s.x * view.z + view.px,
+    top: s.y * view.z + view.py,
+    width: s.w * view.z,
+    height: s.h * view.z,
+  })
+  const selected = slices.find((s) => s.id === selectedId)
+
   return (
     <div className="modal-overlay" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal slicer">
@@ -343,25 +423,35 @@ export function ImageSlicer() {
             <div
               ref={areaRef}
               className="slicer-area"
-              style={{ width: dispW, height: dispH }}
+              style={{ cursor: spaceDown ? 'grab' : 'crosshair' }}
               onPointerDown={onDown}
               onPointerMove={onMove}
               onPointerUp={onUp}
             >
-              {img && <img src={src} width={dispW} height={dispH} draggable={false} alt="sheet" />}
+              {img && (
+                <div className="slicer-sheet" style={rect({ x: 0, y: 0, w: natW, h: natH })}>
+                  <img src={src} draggable={false} alt="sheet" />
+                </div>
+              )}
               {slices.map((sl) => (
                 <div
                   key={sl.id}
                   className={'slice-rect' + (sl.id === selectedId ? ' sel' : '')}
-                  style={{ left: sl.x, top: sl.y, width: sl.w, height: sl.h }}
+                  style={rect(sl)}
                 >
-                  <span>{sl.name}</span>
+                  <span>{sl.name}{sl.id === selectedId ? ` · ${Math.round(sl.w)}×${Math.round(sl.h)}` : ''}</span>
                   {sl.id === selectedId && <i className="slice-handle" />}
                 </div>
               ))}
               {draft && (
-                <div className="slice-rect draft" style={{ left: draft.x, top: draft.y, width: draft.w, height: draft.h }} />
+                <div className="slice-rect draft" style={rect(draft)}>
+                  <span>{Math.round(draft.w)}×{Math.round(draft.h)}</span>
+                </div>
               )}
+              <div className="slicer-viewbar" onPointerDown={(e) => e.stopPropagation()}>
+                <button className="mini" onClick={() => fitView()} title="Fit the whole sheet in view">⊡ Fit</button>
+                <span className="slicer-zoom">{Math.round(view.z * 100)}%</span>
+              </div>
             </div>
           </div>
           <div className="slicer-side">
@@ -425,8 +515,10 @@ export function ImageSlicer() {
               )}
             </div>
             <div className="hint">
-              Draw a box, or use <b>Auto-detect</b> / <b>Grid</b>. Click a box to select; drag it
-              to move, or drag its corner to resize. Sheet is {natW}×{natH}px.
+              Draw a box, or use <b>Auto-detect</b> / <b>Grid</b>. <b>Wheel</b> zooms,{' '}
+              <b>Space</b>/middle-drag pans. Click a box to select; drag to move, corner to
+              resize, <b>arrows</b> to nudge {selected ? '(Shift = 10px)' : ''}, Delete to
+              remove. Sheet is {natW}×{natH}px.
             </div>
             <div className="slice-list">
               {slices.length === 0 && <div className="hint">No parts yet.</div>}
@@ -437,7 +529,7 @@ export function ImageSlicer() {
                   onPointerDown={() => setSelectedId(sl.id)}
                 >
                   <input value={sl.name} onChange={(e) => update(sl.id, { name: e.target.value })} />
-                  <span className="slice-dim">{Math.round(sl.w / scale)}×{Math.round(sl.h / scale)}</span>
+                  <span className="slice-dim">{Math.round(sl.w)}×{Math.round(sl.h)}</span>
                   <button className="mini danger" onClick={() => setSlices((prev) => prev.filter((p) => p.id !== sl.id))}>✕</button>
                 </div>
               ))}

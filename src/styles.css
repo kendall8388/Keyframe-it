@@ -1291,37 +1291,70 @@ input[type='number'] {
 .modal-head > span {
   flex: 1;
 }
+/* the slicer gets a near-fullscreen modal — precision needs screen space */
+.modal.slicer {
+  width: min(96vw, 1500px);
+  height: 92vh;
+}
 .slicer-body {
   display: flex;
   gap: 12px;
   padding: 12px;
   min-height: 0;
+  flex: 1;
 }
 .slicer-stage {
   background: #0e141c;
   border: 1px solid var(--line);
   border-radius: 6px;
-  padding: 8px;
-  overflow: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  overflow: hidden;
+  position: relative;
+  flex: 1;
+  min-width: 0;
 }
 .slicer-area {
-  position: relative;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
   touch-action: none;
   cursor: crosshair;
+}
+.slicer-sheet {
+  position: absolute;
   background-image: linear-gradient(45deg, #1b2330 25%, transparent 25%),
     linear-gradient(-45deg, #1b2330 25%, transparent 25%),
     linear-gradient(45deg, transparent 75%, #1b2330 75%),
     linear-gradient(-45deg, transparent 75%, #1b2330 75%);
   background-size: 16px 16px;
   background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  pointer-events: none;
 }
-.slicer-area img {
+.slicer-sheet img {
   display: block;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
   user-select: none;
+}
+.slicer-viewbar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  z-index: 5;
+}
+.slicer-zoom {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  min-width: 38px;
+  text-align: right;
 }
 .slice-rect {
   position: absolute;
@@ -1383,10 +1416,12 @@ input[type='number'] {
   white-space: nowrap;
 }
 .slicer-side {
-  width: 230px;
+  width: 290px;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-height: 0;
 }
 .slice-list {
   flex: 1;
