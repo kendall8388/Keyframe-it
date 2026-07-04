@@ -323,6 +323,19 @@ export function ImageEditor() {
     if (session && editorView) drawOverlayRef.current()
   }, [mirrorX, tool, session, editorView, zoom, scale]) // zoom/scale: overlay handles are screen-constant sized
 
+  // never leave the "drop image" hint stuck on: clear it when any drag ends anywhere
+  // (drop elsewhere, Esc-cancelled drag, drag leaving the window) and on session change
+  useEffect(() => {
+    setDropping(false)
+    const clear = () => setDropping(false)
+    window.addEventListener('dragend', clear)
+    window.addEventListener('drop', clear)
+    return () => {
+      window.removeEventListener('dragend', clear)
+      window.removeEventListener('drop', clear)
+    }
+  }, [session, editorView])
+
   // keyboard shortcuts — only while the editor is the active full-screen view
   useEffect(() => {
     if (!session || !editorView) return
@@ -1806,7 +1819,7 @@ export function ImageEditor() {
           className="ie-stagewrap"
           ref={stageWrapRef}
           onDragOver={(e) => { if (Array.from(e.dataTransfer.types).includes('Files')) { e.preventDefault(); if (!dropping) setDropping(true) } }}
-          onDragLeave={(e) => { if (e.currentTarget === e.target) setDropping(false) }}
+          onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false) }}
           onDrop={onDropImages}
         >
           {dropping && <div className="ie-drop-hint"><div>⬇ Drop image to add it as a new layer</div></div>}
