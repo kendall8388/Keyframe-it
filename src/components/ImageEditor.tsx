@@ -3,7 +3,7 @@ import { useStore } from '../store'
 import { ColorPicker } from './ColorPicker'
 import { Icon } from './Icon'
 
-type Tool = 'move' | 'brush' | 'eraser' | 'magic' | 'wand' | 'fill' | 'clone' | 'lasso' | 'poly' | 'eyedropper' | 'pan'
+type Tool = 'move' | 'brush' | 'eraser' | 'magic' | 'wand' | 'fill' | 'clone' | 'lasso' | 'poly' | 'maskpaint' | 'eyedropper' | 'pan'
 const NAV = 150
 const TOOL_LABELS: Record<Tool, string> = {
   move: '✥ Move layer',
@@ -15,6 +15,7 @@ const TOOL_LABELS: Record<Tool, string> = {
   clone: '🅒 Clone stamp',
   lasso: '🪢 Lasso select',
   poly: '⬠ Polygon lasso',
+  maskpaint: '🎭 Select brush',
   eyedropper: '💧 Eyedropper',
   pan: '🖐 Pan',
 }
@@ -109,6 +110,8 @@ export function ImageEditor() {
   const cloneOffset = useRef<Pt | null>(null)
   const strokeSnap = useRef<HTMLCanvasElement | null>(null)
   const selMask = useRef<HTMLCanvasElement | null>(null) // raster selection mask (white=selected), null=whole image
+  const maskSub = useRef(false) // select-brush stroke is subtracting (Alt held at pointerdown)
+  const selToLayerRef = useRef<(cut: boolean) => void>(() => {}) // latest selToLayer, for the keyboard handler
   const scratchRef = useRef<HTMLCanvasElement | null>(null) // reused buffer for masked paint ops
   const lassoPts = useRef<Pt[]>([])
   const polyHover = useRef<Pt | null>(null) // polygon lasso: live rubber-band endpoint
@@ -199,7 +202,7 @@ export function ImageEditor() {
   const ch = dims.h * effScale
   const filter = `brightness(${100 + bri}%) contrast(${100 + con}%) saturate(${100 + sat}%)`
   const drawTool: Tool = spacePan ? 'pan' : tool // Space temporarily forces the pan tool
-  const showBrushCursor = !transforming && (drawTool === 'brush' || drawTool === 'eraser' || drawTool === 'clone')
+  const showBrushCursor = !transforming && (drawTool === 'brush' || drawTool === 'eraser' || drawTool === 'clone' || drawTool === 'maskpaint')
   // navigator thumbnail size (longest side = NAV)
   const navW = dims.w >= dims.h ? NAV : Math.round(NAV * (dims.w / dims.h))
   const navH = dims.w >= dims.h ? Math.round(NAV * (dims.h / dims.w)) : NAV
@@ -318,7 +321,7 @@ export function ImageEditor() {
       polyHover.current = null
     }
     if (session && editorView) drawOverlayRef.current()
-  }, [mirrorX, tool, session, editorView])
+  }, [mirrorX, tool, session, editorView, zoom, scale]) // zoom/scale: overlay handles are screen-constant sized
 
   // keyboard shortcuts — only while the editor is the active full-screen view
   useEffect(() => {
@@ -332,8 +335,17 @@ export function ImageEditor() {
       if (mod && (e.key === '=' || e.key === '+')) { e.preventDefault(); zoomCentered(zoom * 1.3); return }
       if (mod && e.key === '-') { e.preventDefault(); zoomCentered(zoom / 1.3); return }
       if (mod && e.key === '0') { e.preventDefault(); fitView(); return }
+      // while a polygon outline is pending, Ctrl+Z removes the last placed vertex instead
+      if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey && lassoPts.current.length && !drawing.current) {
+        e.preventDefault()
+        lassoPts.current.pop()
+        if (!lassoPts.current.length) polyHover.current = null
+        drawOverlayRef.current()
+        return
+      }
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return }
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return }
+      if (mod && e.key.toLowerCase() === 'j') { e.preventDefault(); selToLayerRef.current(e.shiftKey); return }
       if (mod) return // leave other Ctrl/Cmd combos alone
       if (isField(e.target)) return
       if (transformingRef.current) {
@@ -342,8 +354,16 @@ export function ImageEditor() {
       }
       if (e.code === 'Space') { e.preventDefault(); setSpacePan(true); return }
       if (e.key === 't' || e.key === 'T') { if (transformingRef.current) tfActions.current.apply(); else tfActions.current.enter(); return }
-      // polygon lasso: Enter closes the outline, Escape abandons it (before the generic Escape)
+      // polygon lasso: Enter closes the outline, Backspace removes the last vertex,
+      // Escape abandons it (all before the generic Escape)
       if (e.key === 'Enter' && lassoPts.current.length >= 3) { e.preventDefault(); commitLasso(); drawOverlayRef.current(); return }
+      if (e.key === 'Backspace' && lassoPts.current.length && !drawing.current) {
+        e.preventDefault()
+        lassoPts.current.pop()
+        if (!lassoPts.current.length) polyHover.current = null
+        drawOverlayRef.current()
+        return
+      }
       if (e.key === 'Escape' && lassoPts.current.length) { e.preventDefault(); lassoPts.current = []; polyHover.current = null; drawOverlayRef.current(); return }
       if (e.key === 'Escape') { e.preventDefault(); if (selMask.current) clearSel(); else setEditorView(false); return }
       if (e.key === '[') { setSize((s) => Math.max(1, s - Math.max(1, Math.round(s * 0.18)))); return }
@@ -352,7 +372,7 @@ export function ImageEditor() {
       if (e.key === '-' || e.key === '_') { zoomCentered(zoom / 1.3); return }
       if (e.key === 'x' || e.key === 'X') { const c = color; setColor(bgColor); setBgColor(c); return } // swap fg/bg
       if (e.key === 'd' || e.key === 'D') { setColor('#000000'); setBgColor('#ffffff'); return } // default colours
-      const map: Record<string, Tool> = { v: 'move', b: 'brush', e: 'eraser', g: 'fill', w: 'wand', k: 'magic', s: 'clone', l: 'lasso', p: 'poly', i: 'eyedropper', h: 'pan' }
+      const map: Record<string, Tool> = { v: 'move', b: 'brush', e: 'eraser', g: 'fill', w: 'wand', k: 'magic', s: 'clone', l: 'lasso', p: 'poly', q: 'maskpaint', i: 'eyedropper', h: 'pan' }
       const t = map[e.key.toLowerCase()]
       if (t) setTool(t)
     }
@@ -417,12 +437,12 @@ export function ImageEditor() {
       octx.beginPath()
       octx.moveTo(pts[0].x, pts[0].y)
       for (let i = 1; i < pts.length; i++) octx.lineTo(pts[i].x, pts[i].y)
-      octx.lineWidth = 1.5 / scale
-      octx.setLineDash([6 / scale, 4 / scale])
+      octx.lineWidth = 1.5 / effScale
+      octx.setLineDash([6 / effScale, 4 / effScale])
       octx.strokeStyle = '#fff'
       octx.stroke()
       octx.strokeStyle = '#000'
-      octx.lineDashOffset = 5 / scale
+      octx.lineDashOffset = 5 / effScale
       octx.stroke()
       octx.setLineDash([])
       octx.lineDashOffset = 0
@@ -438,12 +458,12 @@ export function ImageEditor() {
     if (cloneSrc.current) {
       const c = cloneSrc.current
       octx.strokeStyle = '#5cf'
-      octx.lineWidth = 1.5 / scale
+      octx.lineWidth = 1.5 / effScale
       octx.beginPath()
-      octx.moveTo(c.x - 6 / scale, c.y)
-      octx.lineTo(c.x + 6 / scale, c.y)
-      octx.moveTo(c.x, c.y - 6 / scale)
-      octx.lineTo(c.x, c.y + 6 / scale)
+      octx.moveTo(c.x - 6 / effScale, c.y)
+      octx.lineTo(c.x + 6 / effScale, c.y)
+      octx.moveTo(c.x, c.y - 6 / effScale)
+      octx.lineTo(c.x, c.y + 6 / effScale)
       octx.stroke()
     }
     // polygon lasso: vertex dots, a rubber-band to the cursor, and a "click to close" ring
@@ -453,18 +473,18 @@ export function ImageEditor() {
         octx.beginPath()
         octx.moveTo(pts[pts.length - 1].x, pts[pts.length - 1].y)
         octx.lineTo(polyHover.current.x, polyHover.current.y)
-        octx.lineWidth = 1.5 / scale
-        octx.setLineDash([4 / scale, 4 / scale])
+        octx.lineWidth = 1.5 / effScale
+        octx.setLineDash([4 / effScale, 4 / effScale])
         octx.strokeStyle = '#5cf'
         octx.stroke()
         octx.setLineDash([])
       }
       for (let i = 0; i < pts.length; i++) {
         octx.beginPath()
-        octx.arc(pts[i].x, pts[i].y, (i === 0 ? 5 : 3) / scale, 0, Math.PI * 2)
+        octx.arc(pts[i].x, pts[i].y, (i === 0 ? 5 : 3) / effScale, 0, Math.PI * 2)
         octx.fillStyle = i === 0 ? '#ffcc33' : '#fff'
         octx.strokeStyle = '#0b1118'
-        octx.lineWidth = 1 / scale
+        octx.lineWidth = 1 / effScale
         octx.fill()
         octx.stroke()
       }
@@ -472,8 +492,8 @@ export function ImageEditor() {
     // symmetry guide: dashed line down the mirror axis while mirror drawing is on
     if (mirrorX && (tool === 'brush' || tool === 'eraser')) {
       octx.strokeStyle = 'rgba(255, 204, 51, 0.7)'
-      octx.lineWidth = 1 / scale
-      octx.setLineDash([8 / scale, 6 / scale])
+      octx.lineWidth = 1 / effScale
+      octx.setLineDash([8 / effScale, 6 / effScale])
       octx.beginPath()
       octx.moveTo(dims.w / 2, 0)
       octx.lineTo(dims.w / 2, dims.h)
@@ -485,7 +505,7 @@ export function ImageEditor() {
       const corners = [tfMap(b.x, b.y), tfMap(b.x + b.w, b.y), tfMap(b.x + b.w, b.y + b.h), tfMap(b.x, b.y + b.h)]
       const rot = tfRotateHandle()
       const top = tfMap(b.x + b.w / 2, b.y)
-      octx.lineWidth = 1.4 / scale
+      octx.lineWidth = 1.4 / effScale
       octx.strokeStyle = '#5cf'
       octx.beginPath()
       octx.moveTo(corners[0].x, corners[0].y)
@@ -497,7 +517,7 @@ export function ImageEditor() {
       octx.moveTo(top.x, top.y)
       octx.lineTo(rot.x, rot.y)
       octx.stroke()
-      const hs = 5 / scale
+      const hs = 5 / effScale
       octx.fillStyle = '#fff'
       octx.strokeStyle = '#2b6cff'
       for (const c of [...corners, rot]) {
@@ -607,6 +627,35 @@ export function ImageEditor() {
       if (Math.abs(mx - x) > 0.5) dabAt(mx, y)
     }
     recomposite()
+  }
+
+  // select brush (quick mask): dabs paint INTO the selection mask instead of the layer.
+  // Alt at pointerdown subtracts from the selection for the whole stroke.
+  const paintMaskDab = (x: number, y: number, subtract: boolean) => {
+    let m = selMask.current
+    if (!m) {
+      m = makeCanvas(dims.w, dims.h)
+      selMask.current = m
+    }
+    const ctx = m.getContext('2d')!
+    const r = size / 2
+    const h = hardness / 100
+    ctx.save()
+    ctx.globalCompositeOperation = subtract ? 'destination-out' : 'source-over'
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, Math.PI * 2)
+    if (h >= 0.99) {
+      ctx.fillStyle = '#fff'
+    } else {
+      const g = ctx.createRadialGradient(x, y, Math.max(0.01, r * h), x, y, r)
+      g.addColorStop(0, 'rgba(255,255,255,1)')
+      g.addColorStop(1, 'rgba(255,255,255,0)')
+      ctx.fillStyle = g
+    }
+    ctx.fill()
+    ctx.restore()
+    setHasSel(true)
+    drawOverlay()
   }
 
   const cloneDab = (x: number, y: number) => {
@@ -970,6 +1019,14 @@ export function ImageEditor() {
       drawOverlay()
       return
     }
+    if (drawTool === 'maskpaint') {
+      // paint the selection itself — no layer snapshot, Alt subtracts for the whole stroke
+      maskSub.current = e.altKey
+      drawing.current = true
+      lastPt.current = p
+      paintMaskDab(p.x, p.y, maskSub.current)
+      return
+    }
     if (drawTool === 'clone') {
       if (e.altKey || !cloneSrc.current) {
         cloneSrc.current = { x: p.x, y: p.y }
@@ -1065,7 +1122,10 @@ export function ImageEditor() {
       return
     }
     const a = lastPt.current!
-    const dab = drawTool === 'clone' ? cloneDab : paintDab
+    const dab =
+      drawTool === 'clone' ? cloneDab
+      : drawTool === 'maskpaint' ? (x: number, y: number) => paintMaskDab(x, y, maskSub.current)
+      : paintDab
     const dist = Math.hypot(p.x - a.x, p.y - a.y)
     const steps = Math.max(1, Math.floor(dist / Math.max(1, size / 4)))
     for (let i = 1; i <= steps; i++) dab(a.x + ((p.x - a.x) * i) / steps, a.y + ((p.y - a.y) * i) / steps)
@@ -1135,6 +1195,37 @@ export function ImageEditor() {
     clearSel()
     recomposite()
   }
+  /** Copy (or cut) the selected pixels of the active layer onto a NEW layer above it. */
+  const selToLayer = (cut: boolean) => {
+    if (!selMask.current) return
+    snapshot()
+    const id = newId()
+    const cv = makeCanvas(dims.w, dims.h)
+    const c = cv.getContext('2d')!
+    c.drawImage(active(), 0, 0)
+    c.globalCompositeOperation = 'destination-in'
+    c.drawImage(selMask.current, 0, 0)
+    canvases.current.set(id, cv)
+    if (cut) {
+      const ctx = actx()
+      ctx.save()
+      ctx.globalCompositeOperation = 'destination-out'
+      ctx.drawImage(selMask.current, 0, 0)
+      ctx.restore()
+    }
+    const srcName = layers.find((l) => l.id === activeId)?.name ?? 'Layer'
+    setLayers((ls) => {
+      const i = ls.findIndex((l) => l.id === activeId)
+      const next = ls.slice()
+      next.splice(i + 1, 0, { id, name: `${srcName} ${cut ? 'cut' : 'copy'}`, visible: true, opacity: 1, mode: 'source-over' })
+      return next
+    })
+    setActiveId(id)
+    clearSel()
+    recomposite()
+    flashMsg(cut ? 'Selection cut to a new layer' : 'Selection copied to a new layer')
+  }
+  selToLayerRef.current = selToLayer
   // defringe the active layer: drop faint (<th) pixels, then erode `n` px off every edge that
   // borders transparency — removes a leftover anti-aliased halo without needing a selection.
   const cleanEdges = () => {
@@ -1688,7 +1779,8 @@ export function ImageEditor() {
           <button className={tool === 'magic' ? 'on' : ''} onClick={() => setTool('magic')} title="Magic erase — click a colour to flood-remove it (K)"><Icon name="magicErase" size={20} /></button>
           <button className={tool === 'wand' ? 'on' : ''} onClick={() => setTool('wand')} title="Magic wand — click to select a similar-colour region (W)"><Icon name="wand" size={20} /></button>
           <button className={tool === 'lasso' ? 'on' : ''} onClick={() => setTool('lasso')} title="Lasso — drag a freeform selection (L)"><Icon name="lasso" size={20} /></button>
-          <button className={tool === 'poly' ? 'on' : ''} onClick={() => setTool('poly')} title="Polygon lasso — click to place points; click the first point, double-click or press Enter to close; Esc cancels (P)"><Icon name="poly" size={20} /></button>
+          <button className={tool === 'poly' ? 'on' : ''} onClick={() => setTool('poly')} title="Polygon lasso — click to place points; click the first point, double-click or press Enter to close; Backspace removes the last point; Esc cancels (P)"><Icon name="poly" size={20} /></button>
+          <button className={tool === 'maskpaint' ? 'on' : ''} onClick={() => setTool('maskpaint')} title="Select brush — paint a selection with the brush; hold Alt to remove from it (Q)"><Icon name="maskbrush" size={20} /></button>
           <div className="ie-tools-sep" />
           <button className={tool === 'clone' ? 'on' : ''} onClick={() => setTool('clone')} title="Clone stamp — alt-click a source, then paint to copy (S)"><Icon name="clone" size={20} /></button>
           <button className={tool === 'pan' ? 'on' : ''} onClick={() => setTool('pan')} title="Pan / hand — drag to move when zoomed in (H, or hold Space)"><Icon name="pan" size={20} /></button>
@@ -1791,10 +1883,12 @@ export function ImageEditor() {
             {tool === 'clone' && (
               <div className="ie-hint">{hasCloneSrc ? 'Source set — paint to copy. Alt-click to move source.' : 'Alt-click (or click) to set the clone source.'}</div>
             )}
-            {(tool === 'lasso' || tool === 'wand') && (
+            {(tool === 'lasso' || tool === 'poly' || tool === 'wand' || tool === 'maskpaint') && (
               <div className="ie-group">
                 <button className="mini" disabled={!hasSel} onClick={() => deleteSel(true)}>Delete in</button>
                 <button className="mini" disabled={!hasSel} onClick={() => deleteSel(false)}>Keep only</button>
+                <button className="mini" disabled={!hasSel} onClick={() => selToLayer(false)} title="Copy the selected pixels to a new layer (Ctrl+J)">⧉ Copy → layer</button>
+                <button className="mini" disabled={!hasSel} onClick={() => selToLayer(true)} title="Cut the selected pixels to a new layer (Ctrl+Shift+J)">✂ Cut → layer</button>
                 <button className="mini" disabled={!hasSel} onClick={clearSel}>Clear</button>
               </div>
             )}

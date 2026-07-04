@@ -305,8 +305,10 @@ const SECTIONS: DocSection[] = [
       ] },
       { t: 'sub', text: 'Image editor (full-screen)' },
       { t: 'keys', items: [
-        { k: 'V B E G W K S L P I H', d: 'Move · Brush · Eraser · Fill · Wand · Magic · Clone · Lasso · Polygon lasso · Eyedropper · Pan' },
-        { k: 'Enter / Esc', d: 'Close / cancel a polygon-lasso outline' },
+        { k: 'V B E G W K S L P Q I H', d: 'Move · Brush · Eraser · Fill · Wand · Magic · Clone · Lasso · Polygon lasso · Select brush · Eyedropper · Pan' },
+        { k: 'Enter / Backspace / Esc', d: 'Close / remove last point / cancel a polygon-lasso outline' },
+        { k: 'Q + drag', d: 'Select brush — paint a selection (Alt removes from it)' },
+        { k: 'Ctrl/⌘ + J', d: 'Copy the selection to a new layer (Shift = cut)' },
         { k: '[ / ]', d: 'Brush size down / up' },
         { k: 'X', d: 'Swap foreground / background colour' },
         { k: 'D', d: 'Reset to default black / white' },

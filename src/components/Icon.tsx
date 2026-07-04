@@ -13,6 +13,7 @@ import magicEraseRaw from '../assets/icons/magic_erase_icon.svg?raw'
 import lassoRaw from '../assets/icons/lasso_icon.svg?raw'
 import polyRaw from '../assets/icons/poly_lasso_icon.svg?raw'
 import stampRaw from '../assets/icons/stamp_icon.svg?raw'
+import maskBrushRaw from '../assets/icons/mask_brush_icon.svg?raw'
 import panRaw from '../assets/icons/pan_icon.svg?raw'
 
 // Inline the SVG markup (not a CSS mask / <img>): a mask-image referencing an inlined
@@ -50,6 +51,7 @@ const SVGS = {
   magicErase: prep(magicEraseRaw),
   lasso: prep(lassoRaw),
   poly: prep(polyRaw),
+  maskbrush: prep(maskBrushRaw),
   clone: prep(stampRaw),
   pan: prep(panRaw),
 } as const
