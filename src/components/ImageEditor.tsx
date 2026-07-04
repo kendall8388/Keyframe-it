@@ -3,7 +3,7 @@ import { useStore } from '../store'
 import { ColorPicker } from './ColorPicker'
 import { Icon } from './Icon'
 
-type Tool = 'move' | 'brush' | 'eraser' | 'magic' | 'wand' | 'fill' | 'clone' | 'lasso' | 'eyedropper' | 'pan'
+type Tool = 'move' | 'brush' | 'eraser' | 'magic' | 'wand' | 'fill' | 'clone' | 'lasso' | 'poly' | 'eyedropper' | 'pan'
 const NAV = 150
 const TOOL_LABELS: Record<Tool, string> = {
   move: '✥ Move layer',
@@ -14,10 +14,12 @@ const TOOL_LABELS: Record<Tool, string> = {
   wand: '🪄 Magic wand (select)',
   clone: '🅒 Clone stamp',
   lasso: '🪢 Lasso select',
+  poly: '⬠ Polygon lasso',
   eyedropper: '💧 Eyedropper',
   pan: '🖐 Pan',
 }
 type Pt2 = { x: number; y: number }
+const clampN = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 const MAX_W = 760
 const MAX_H = 600
 
@@ -109,7 +111,9 @@ export function ImageEditor() {
   const selMask = useRef<HTMLCanvasElement | null>(null) // raster selection mask (white=selected), null=whole image
   const scratchRef = useRef<HTMLCanvasElement | null>(null) // reused buffer for masked paint ops
   const lassoPts = useRef<Pt[]>([])
-  const moveRef = useRef<{ x: number; y: number; src: HTMLCanvasElement } | null>(null) // move-tool drag
+  const polyHover = useRef<Pt | null>(null) // polygon lasso: live rubber-band endpoint
+  const lassoPix = useRef<ImageData | null>(null) // composite pixels cached for magnetic edge-snap
+  const moveRef = useRef<{ x: number; y: number; src: HTMLCanvasElement; layerId: string } | null>(null) // move-tool drag
   // free-transform of the active layer
   const tfSrc = useRef<HTMLCanvasElement | null>(null)
   const tfBox = useRef<{ x: number; y: number; w: number; h: number }>({ x: 0, y: 0, w: 1, h: 1 })
@@ -122,6 +126,8 @@ export function ImageEditor() {
   const [size, setSize] = useState(18)
   const [hardness, setHardness] = useState(85)
   const [mirrorX, setMirrorX] = useState(false) // symmetry: mirror brush/eraser dabs across the vertical centre
+  const [magnet, setMagnet] = useState(false) // lasso/poly: snap points to the nearest strong edge
+  const [autoSelect, setAutoSelect] = useState(true) // move: clicking a part selects its layer first
   const [color, setColor] = useState('#ffffff') // foreground colour
   const [bgColor, setBgColor] = useState('#000000') // background colour
   const [tol, setTol] = useState(40)
@@ -304,8 +310,13 @@ export function ImageEditor() {
     }
   }, [session?.src, editorView])
 
-  // keep the symmetry guide in sync with the mirror toggle / active tool
+  // keep the symmetry guide in sync with the mirror toggle / active tool, and abandon any
+  // half-built polygon outline when switching tools
   useEffect(() => {
+    if (tool !== 'poly' && !drawing.current && lassoPts.current.length) {
+      lassoPts.current = []
+      polyHover.current = null
+    }
     if (session && editorView) drawOverlayRef.current()
   }, [mirrorX, tool, session, editorView])
 
@@ -331,6 +342,9 @@ export function ImageEditor() {
       }
       if (e.code === 'Space') { e.preventDefault(); setSpacePan(true); return }
       if (e.key === 't' || e.key === 'T') { if (transformingRef.current) tfActions.current.apply(); else tfActions.current.enter(); return }
+      // polygon lasso: Enter closes the outline, Escape abandons it (before the generic Escape)
+      if (e.key === 'Enter' && lassoPts.current.length >= 3) { e.preventDefault(); commitLasso(); drawOverlayRef.current(); return }
+      if (e.key === 'Escape' && lassoPts.current.length) { e.preventDefault(); lassoPts.current = []; polyHover.current = null; drawOverlayRef.current(); return }
       if (e.key === 'Escape') { e.preventDefault(); if (selMask.current) clearSel(); else setEditorView(false); return }
       if (e.key === '[') { setSize((s) => Math.max(1, s - Math.max(1, Math.round(s * 0.18)))); return }
       if (e.key === ']') { setSize((s) => Math.min(200, s + Math.max(1, Math.round(s * 0.18)))); return }
@@ -338,7 +352,7 @@ export function ImageEditor() {
       if (e.key === '-' || e.key === '_') { zoomCentered(zoom / 1.3); return }
       if (e.key === 'x' || e.key === 'X') { const c = color; setColor(bgColor); setBgColor(c); return } // swap fg/bg
       if (e.key === 'd' || e.key === 'D') { setColor('#000000'); setBgColor('#ffffff'); return } // default colours
-      const map: Record<string, Tool> = { v: 'move', b: 'brush', e: 'eraser', g: 'fill', w: 'wand', k: 'magic', s: 'clone', l: 'lasso', i: 'eyedropper', h: 'pan' }
+      const map: Record<string, Tool> = { v: 'move', b: 'brush', e: 'eraser', g: 'fill', w: 'wand', k: 'magic', s: 'clone', l: 'lasso', p: 'poly', i: 'eyedropper', h: 'pan' }
       const t = map[e.key.toLowerCase()]
       if (t) setTool(t)
     }
@@ -352,7 +366,7 @@ export function ImageEditor() {
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
     }
-  }, [session, editorView, zoom, pan, color, bgColor])
+  }, [session, editorView, zoom, pan, color, bgColor, dims])
 
   if (!session) return null
 
@@ -431,6 +445,29 @@ export function ImageEditor() {
       octx.moveTo(c.x, c.y - 6 / scale)
       octx.lineTo(c.x, c.y + 6 / scale)
       octx.stroke()
+    }
+    // polygon lasso: vertex dots, a rubber-band to the cursor, and a "click to close" ring
+    if (tool === 'poly' && lassoPts.current.length) {
+      const pts = lassoPts.current
+      if (polyHover.current) {
+        octx.beginPath()
+        octx.moveTo(pts[pts.length - 1].x, pts[pts.length - 1].y)
+        octx.lineTo(polyHover.current.x, polyHover.current.y)
+        octx.lineWidth = 1.5 / scale
+        octx.setLineDash([4 / scale, 4 / scale])
+        octx.strokeStyle = '#5cf'
+        octx.stroke()
+        octx.setLineDash([])
+      }
+      for (let i = 0; i < pts.length; i++) {
+        octx.beginPath()
+        octx.arc(pts[i].x, pts[i].y, (i === 0 ? 5 : 3) / scale, 0, Math.PI * 2)
+        octx.fillStyle = i === 0 ? '#ffcc33' : '#fff'
+        octx.strokeStyle = '#0b1118'
+        octx.lineWidth = 1 / scale
+        octx.fill()
+        octx.stroke()
+      }
     }
     // symmetry guide: dashed line down the mirror axis while mirror drawing is on
     if (mirrorX && (tool === 'brush' || tool === 'eraser')) {
@@ -737,7 +774,47 @@ export function ImageEditor() {
   }
 
   // rasterise the lasso polygon into the selection mask
+  // ---- magnetic edge-snap for the lasso tools ----
+  // Cache the composite's pixels once per gesture (reading the display canvas is cheap — it's
+  // created with willReadFrequently).
+  const captureLassoPix = () => {
+    const disp = dispRef.current
+    lassoPix.current = disp ? disp.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, dims.w, dims.h) : null
+  }
+  /** Snap a point to the strongest nearby edge (alpha silhouette first, luminance second).
+   *  Perfect for cutout art: the lasso hugs the sprite's outline instead of your shaky hand. */
+  const snapToEdge = (p: Pt): Pt => {
+    const pix = lassoPix.current
+    if (!magnet || !pix) return p
+    const { width: w, height: h, data: d } = pix
+    const R = 10 // search radius in source px
+    const cx = Math.round(p.x)
+    const cy = Math.round(p.y)
+    const at = (x: number, y: number, ch: number) => d[(clampN(y, 0, h - 1) * w + clampN(x, 0, w - 1)) * 4 + ch]
+    const lum = (x: number, y: number) => at(x, y, 0) * 0.3 + at(x, y, 1) * 0.59 + at(x, y, 2) * 0.11
+    let best = p
+    let bestScore = 24 // threshold: below this, no snapping (keeps flat areas free-hand)
+    for (let dy = -R; dy <= R; dy++) {
+      for (let dx = -R; dx <= R; dx++) {
+        const x = cx + dx
+        const y = cy + dy
+        if (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) continue
+        const ga = Math.abs(at(x + 1, y, 3) - at(x - 1, y, 3)) + Math.abs(at(x, y + 1, 3) - at(x, y - 1, 3))
+        const gl = Math.abs(lum(x + 1, y) - lum(x - 1, y)) + Math.abs(lum(x, y + 1) - lum(x, y - 1))
+        // alpha edges (the sprite silhouette) dominate; distance falloff keeps the snap local
+        const score = (ga * 2 + gl * 0.5) * (1 - Math.hypot(dx, dy) / (R * 1.5))
+        if (score > bestScore) {
+          bestScore = score
+          best = { x, y }
+        }
+      }
+    }
+    return best
+  }
+
   const commitLasso = () => {
+    polyHover.current = null
+    lassoPix.current = null
     if (lassoPts.current.length < 3) {
       lassoPts.current = []
       return
@@ -826,10 +903,31 @@ export function ImageEditor() {
     }
     const p = toPx(e)
     if (drawTool === 'move') {
+      // smart move: pick the TOPMOST visible layer with opaque pixels under the cursor
+      let targetId = activeId
+      if (autoSelect) {
+        const px = Math.round(clampN(p.x, 0, dims.w - 1))
+        const py = Math.round(clampN(p.y, 0, dims.h - 1))
+        for (let i = layers.length - 1; i >= 0; i--) {
+          const L = layers[i]
+          if (!L.visible) continue
+          const cv = canvases.current.get(L.id)
+          if (!cv) continue
+          const a = cv.getContext('2d', { willReadFrequently: true })!.getImageData(px, py, 1, 1).data[3]
+          if (a > 8) {
+            targetId = L.id
+            break
+          }
+        }
+        if (targetId !== activeId) {
+          setActiveId(targetId)
+          flashMsg(`Layer: ${layers.find((l) => l.id === targetId)?.name ?? ''}`)
+        }
+      }
       snapshot()
       const src = makeCanvas(dims.w, dims.h)
-      src.getContext('2d')!.drawImage(active(), 0, 0)
-      moveRef.current = { x: p.x, y: p.y, src }
+      src.getContext('2d')!.drawImage(canvases.current.get(targetId)!, 0, 0)
+      moveRef.current = { x: p.x, y: p.y, src, layerId: targetId }
       drawing.current = true
       return
     }
@@ -852,8 +950,24 @@ export function ImageEditor() {
       return
     }
     if (drawTool === 'lasso') {
-      lassoPts.current = [p]
+      if (magnet) captureLassoPix()
+      lassoPts.current = [snapToEdge(p)]
       drawing.current = true
+      return
+    }
+    if (drawTool === 'poly') {
+      // click to place vertices; close by clicking the first point, double-clicking, or Enter
+      const pts = lassoPts.current
+      if (pts.length === 0 && magnet) captureLassoPix()
+      const closeR = 8 / effScale
+      if (pts.length >= 3 && (e.detail >= 2 || Math.hypot(p.x - pts[0].x, p.y - pts[0].y) < closeR)) {
+        commitLasso()
+        drawOverlay()
+        return
+      }
+      pts.push(snapToEdge(p))
+      polyHover.current = p
+      drawOverlay()
       return
     }
     if (drawTool === 'clone') {
@@ -921,10 +1035,22 @@ export function ImageEditor() {
     if (drawTool === 'move') {
       if (moveRef.current) {
         const m = moveRef.current
-        const ctx = actx()
+        // write into the layer the drag STARTED on (smart move may have just switched activeId,
+        // and state updates lag the pointer stream)
+        const cv = canvases.current.get(m.layerId)
+        if (!cv) return
+        const ctx = cv.getContext('2d', { willReadFrequently: true })!
         ctx.clearRect(0, 0, dims.w, dims.h)
         ctx.drawImage(m.src, p.x - m.x, p.y - m.y)
         recomposite()
+      }
+      return
+    }
+    if (drawTool === 'poly') {
+      // rubber-band preview from the last placed vertex to the cursor
+      if (lassoPts.current.length) {
+        polyHover.current = p
+        drawOverlay()
       }
       return
     }
@@ -934,7 +1060,7 @@ export function ImageEditor() {
     }
     if (!drawing.current) return
     if (drawTool === 'lasso') {
-      lassoPts.current.push(p)
+      lassoPts.current.push(snapToEdge(p))
       drawOverlay()
       return
     }
@@ -1562,6 +1688,7 @@ export function ImageEditor() {
           <button className={tool === 'magic' ? 'on' : ''} onClick={() => setTool('magic')} title="Magic erase — click a colour to flood-remove it (K)">✨</button>
           <button className={tool === 'wand' ? 'on' : ''} onClick={() => setTool('wand')} title="Magic wand — click to select a similar-colour region (W)">🪄</button>
           <button className={tool === 'lasso' ? 'on' : ''} onClick={() => setTool('lasso')} title="Lasso — drag a freeform selection (L)">🪢</button>
+          <button className={tool === 'poly' ? 'on' : ''} onClick={() => setTool('poly')} title="Polygon lasso — click to place points; click the first point, double-click or press Enter to close; Esc cancels (P)">⬠</button>
           <div className="ie-tools-sep" />
           <button className={tool === 'clone' ? 'on' : ''} onClick={() => setTool('clone')} title="Clone stamp — alt-click a source, then paint to copy (S)">🅒</button>
           <button className={tool === 'pan' ? 'on' : ''} onClick={() => setTool('pan')} title="Pan / hand — drag to move when zoomed in (H, or hold Space)">🖐</button>
@@ -1630,6 +1757,18 @@ export function ImageEditor() {
 
             {(tool === 'brush' || tool === 'eraser' || tool === 'clone') && (
               <label className="field"><span>size</span><input type="range" min={1} max={200} value={size} onChange={(e) => setSize(+e.target.value)} /><span className="range-val">{size}</span></label>
+            )}
+            {tool === 'move' && (
+              <label className="onion-toggle" title="Click a part and its layer is selected automatically before the move — no hunting in the layer list">
+                <input type="checkbox" checked={autoSelect} onChange={(e) => setAutoSelect(e.target.checked)} />
+                auto-select layer
+              </label>
+            )}
+            {(tool === 'lasso' || tool === 'poly') && (
+              <label className="onion-toggle" title="Snap lasso points to the nearest strong edge (the art's silhouette) — the selection hugs the outline instead of your freehand path">
+                <input type="checkbox" checked={magnet} onChange={(e) => setMagnet(e.target.checked)} />
+                🧲 snap to edges
+              </label>
             )}
             {(tool === 'brush' || tool === 'eraser') && (
               <>
