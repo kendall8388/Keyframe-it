@@ -86,6 +86,11 @@ export function ImageEditor() {
   const stageRef = useRef<HTMLDivElement | null>(null)
   const onWheelRef = useRef<(e: WheelEvent) => void>(() => {})
   const drawOverlayRef = useRef<() => void>(() => {}) // latest drawOverlay (declared below the early return)
+  // stroke-time redraws are batched to one per animation frame: pointer events fire far more
+  // often than the screen refreshes, and each dab used to trigger a full-document recomposite
+  const recompositeRef = useRef<() => void>(() => {})
+  const compositePending = useRef(false)
+  const overlayPending = useRef(false)
   // stable wheel handler (reads the latest onWheel via the ref) attached NON-passive via a
   // callback ref, so preventDefault() works (React's onWheel is passive → it can't, and floods
   // the console). The callback ref fires when the stage node mounts/unmounts.
@@ -262,10 +267,11 @@ export function ImageEditor() {
     if (!disp) return
     if (disp.width !== dims.w) disp.width = dims.w
     if (disp.height !== dims.h) disp.height = dims.h
-    // read-frequently: the magic wand / eyedropper read this canvas back with getImageData; a
-    // CPU-backed context makes those instant instead of stalling on a GPU readback. This runs on
-    // mount (before any tool), so it sets the attribute for the canvas's lifetime.
-    const ctx = disp.getContext('2d', { willReadFrequently: true })!
+    // GPU-backed on purpose: this full-canvas composite runs every animation frame during a
+    // brush stroke, and a CPU-backed context makes large documents lag badly. The eyedropper /
+    // wand / magnet-capture reads are single-click actions — an occasional GPU readback there
+    // costs a few ms once, not every frame.
+    const ctx = disp.getContext('2d')!
     ctx.clearRect(0, 0, disp.width, disp.height)
     for (const L of layers) {
       if (!L.visible) continue
@@ -286,7 +292,25 @@ export function ImageEditor() {
     ctx.globalAlpha = 1
     ctx.globalCompositeOperation = 'source-over'
     ctx.filter = 'none'
-    updateNav()
+    if (!drawing.current) updateNav() // the thumbnail can wait until the stroke ends
+  }
+  recompositeRef.current = recomposite
+  // coalesce stroke redraws: any number of dabs between two frames → one composite / overlay pass
+  const scheduleRecomposite = () => {
+    if (compositePending.current) return
+    compositePending.current = true
+    requestAnimationFrame(() => {
+      compositePending.current = false
+      recompositeRef.current()
+    })
+  }
+  const scheduleOverlay = () => {
+    if (overlayPending.current) return
+    overlayPending.current = true
+    requestAnimationFrame(() => {
+      overlayPending.current = false
+      drawOverlayRef.current()
+    })
   }
   useEffect(recomposite, [layers, activeId, dims, bri, con, sat, transforming])
   // mirror the live canvas size into the size inputs whenever it changes
@@ -639,7 +663,7 @@ export function ImageEditor() {
       const mx = dims.w - x
       if (Math.abs(mx - x) > 0.5) dabAt(mx, y)
     }
-    recomposite()
+    scheduleRecomposite()
   }
 
   // select brush (quick mask): dabs paint INTO the selection mask instead of the layer.
@@ -668,7 +692,7 @@ export function ImageEditor() {
     ctx.fill()
     ctx.restore()
     setHasSel(true)
-    drawOverlay()
+    scheduleOverlay()
   }
 
   const cloneDab = (x: number, y: number) => {
@@ -682,7 +706,7 @@ export function ImageEditor() {
       ctx.drawImage(snap, off.x, off.y)
       ctx.restore()
     }, false)
-    recomposite()
+    scheduleRecomposite()
   }
 
   const magicErase = (px: number, py: number) => {
@@ -841,7 +865,7 @@ export function ImageEditor() {
   // created with willReadFrequently).
   const captureLassoPix = () => {
     const disp = dispRef.current
-    lassoPix.current = disp ? disp.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, dims.w, dims.h) : null
+    lassoPix.current = disp ? disp.getContext('2d')!.getImageData(0, 0, dims.w, dims.h) : null
   }
   /** Snap a point to the strongest nearby edge (alpha silhouette first, luminance second).
    *  Perfect for cutout art: the lasso hugs the sprite's outline instead of your shaky hand. */
@@ -1112,7 +1136,7 @@ export function ImageEditor() {
         const ctx = cv.getContext('2d', { willReadFrequently: true })!
         ctx.clearRect(0, 0, dims.w, dims.h)
         ctx.drawImage(m.src, p.x - m.x, p.y - m.y)
-        recomposite()
+        scheduleRecomposite()
       }
       return
     }
@@ -1120,7 +1144,7 @@ export function ImageEditor() {
       // rubber-band preview from the last placed vertex to the cursor
       if (lassoPts.current.length) {
         polyHover.current = p
-        drawOverlay()
+        scheduleOverlay()
       }
       return
     }
@@ -1131,7 +1155,7 @@ export function ImageEditor() {
     if (!drawing.current) return
     if (drawTool === 'lasso') {
       lassoPts.current.push(snapToEdge(p))
-      drawOverlay()
+      scheduleOverlay()
       return
     }
     const a = lastPt.current!
@@ -1146,6 +1170,9 @@ export function ImageEditor() {
   }
 
   const onUp = () => {
+    // one final composite after the stroke — refreshes the navigator thumbnail too, since
+    // the rAF callback runs after drawing.current is cleared below
+    if (drawing.current) scheduleRecomposite()
     if (transforming) {
       tfDrag.current = null
       drawing.current = false
