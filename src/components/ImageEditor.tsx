@@ -1678,20 +1678,20 @@ export function ImageEditor() {
       </div>
       <div className="ie-body">
         <div className="ie-tools">
-          <button className={tool === 'move' ? 'on' : ''} onClick={() => setTool('move')} title="Move — drag to reposition the active layer (V)">✥</button>
+          <button className={tool === 'move' ? 'on' : ''} onClick={() => setTool('move')} title="Move — drag to reposition the active layer (V)"><Icon name="move" size={20} /></button>
           <div className="ie-tools-sep" />
-          <button className={tool === 'brush' ? 'on' : ''} onClick={() => setTool('brush')} title="Brush (B)">🖌</button>
-          <button className={tool === 'eraser' ? 'on' : ''} onClick={() => setTool('eraser')} title="Eraser (E)">🧽</button>
-          <button className={tool === 'fill' ? 'on' : ''} onClick={() => setTool('fill')} title="Fill — flood-fill a region with the colour (G)">🪣</button>
-          <button className={tool === 'eyedropper' ? 'on' : ''} onClick={() => setTool('eyedropper')} title="Eyedropper — pick a colour from the image (I)">💧</button>
+          <button className={tool === 'brush' ? 'on' : ''} onClick={() => setTool('brush')} title="Brush (B)"><Icon name="brush" size={20} /></button>
+          <button className={tool === 'eraser' ? 'on' : ''} onClick={() => setTool('eraser')} title="Eraser (E)"><Icon name="eraser" size={20} /></button>
+          <button className={tool === 'fill' ? 'on' : ''} onClick={() => setTool('fill')} title="Fill — flood-fill a region with the colour (G)"><Icon name="fill" size={20} /></button>
+          <button className={tool === 'eyedropper' ? 'on' : ''} onClick={() => setTool('eyedropper')} title="Eyedropper — pick a colour from the image (I)"><Icon name="eyedropper" size={20} /></button>
           <div className="ie-tools-sep" />
-          <button className={tool === 'magic' ? 'on' : ''} onClick={() => setTool('magic')} title="Magic erase — click a colour to flood-remove it (K)">✨</button>
-          <button className={tool === 'wand' ? 'on' : ''} onClick={() => setTool('wand')} title="Magic wand — click to select a similar-colour region (W)">🪄</button>
-          <button className={tool === 'lasso' ? 'on' : ''} onClick={() => setTool('lasso')} title="Lasso — drag a freeform selection (L)">🪢</button>
-          <button className={tool === 'poly' ? 'on' : ''} onClick={() => setTool('poly')} title="Polygon lasso — click to place points; click the first point, double-click or press Enter to close; Esc cancels (P)">⬠</button>
+          <button className={tool === 'magic' ? 'on' : ''} onClick={() => setTool('magic')} title="Magic erase — click a colour to flood-remove it (K)"><Icon name="magicErase" size={20} /></button>
+          <button className={tool === 'wand' ? 'on' : ''} onClick={() => setTool('wand')} title="Magic wand — click to select a similar-colour region (W)"><Icon name="wand" size={20} /></button>
+          <button className={tool === 'lasso' ? 'on' : ''} onClick={() => setTool('lasso')} title="Lasso — drag a freeform selection (L)"><Icon name="lasso" size={20} /></button>
+          <button className={tool === 'poly' ? 'on' : ''} onClick={() => setTool('poly')} title="Polygon lasso — click to place points; click the first point, double-click or press Enter to close; Esc cancels (P)"><Icon name="poly" size={20} /></button>
           <div className="ie-tools-sep" />
-          <button className={tool === 'clone' ? 'on' : ''} onClick={() => setTool('clone')} title="Clone stamp — alt-click a source, then paint to copy (S)">🅒</button>
-          <button className={tool === 'pan' ? 'on' : ''} onClick={() => setTool('pan')} title="Pan / hand — drag to move when zoomed in (H, or hold Space)">🖐</button>
+          <button className={tool === 'clone' ? 'on' : ''} onClick={() => setTool('clone')} title="Clone stamp — alt-click a source, then paint to copy (S)"><Icon name="clone" size={20} /></button>
+          <button className={tool === 'pan' ? 'on' : ''} onClick={() => setTool('pan')} title="Pan / hand — drag to move when zoomed in (H, or hold Space)"><Icon name="pan" size={20} /></button>
           <div className="ie-tools-sep" />
           <div className="ie-swatches" title="Foreground / background colours — click to pick, X swaps, D resets">
             <button
