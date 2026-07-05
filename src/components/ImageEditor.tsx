@@ -975,6 +975,7 @@ export function ImageEditor() {
       const o = out.getContext('2d')!
       applyTf(o)
       o.drawImage(tfSrc.current, 0, 0)
+      o.resetTransform() // contexts persist with their canvas — a leftover transform breaks all later painting
       canvases.current.set(activeId, out)
     }
     tfSrc.current = null
@@ -1361,6 +1362,7 @@ export function ImageEditor() {
       o.translate(horizontal ? w : 0, horizontal ? 0 : h)
       o.scale(horizontal ? -1 : 1, horizontal ? 1 : -1)
       o.drawImage(src, 0, 0)
+      o.resetTransform() // contexts persist with their canvas — a leftover transform breaks all later painting
       return out
     })
     recomposite()
@@ -1378,6 +1380,7 @@ export function ImageEditor() {
       o.translate(h / 2, w / 2)
       o.rotate(((cw ? 90 : -90) * Math.PI) / 180)
       o.drawImage(src, -w / 2, -h / 2)
+      o.resetTransform() // contexts persist with their canvas — a leftover transform breaks all later painting
       return out
     })
     selMask.current = null
@@ -1602,6 +1605,7 @@ export function ImageEditor() {
     o.translate(horizontal ? w : 0, horizontal ? 0 : h)
     o.scale(horizontal ? -1 : 1, horizontal ? 1 : -1)
     o.drawImage(active(), 0, 0)
+    o.resetTransform() // contexts persist with their canvas — a leftover transform breaks all later painting
     canvases.current.set(activeId, out)
     recomposite()
     setLayers((ls) => [...ls])
