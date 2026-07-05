@@ -46,6 +46,17 @@ every page load, no setup):
 - `screenFromWorld(x, y)` / `worldFromScreen(clientX, clientY)` — convert between
   world and viewport coordinates for the rare click the API doesn't cover. (In the
   UI, Alt-dragging a bone's joint/tip in setup mode moves just that endpoint too.)
+- Assets: `listAssets()`; `getAssetPng(name, maxSize?)` returns the art as a PNG
+  data URL so you can LOOK at it directly; `cleanAsset(name, {removeBg?, tolerance?,
+  cleanEdges?, trim?})` removes solid backgrounds (flood from the corners, or pass
+  seed points), defringes halos and crops margins; `detectSprites(name)` previews
+  sprite bounding boxes in a sheet; `sliceAsset(name, {rects?, addToScene?})` cuts a
+  sheet into individual assets (auto-detects sprites when rects are omitted);
+  `addAsset(name, dataUrl)`; `openImageEditor(name)` hands control to the human editor.
+
+Typical sheet workflow: `getAssetPng(sheet)` to see it → `detectSprites(sheet)` →
+adjust/confirm rects → `sliceAsset(sheet, {addToScene: true})` → `cleanAsset(...)`
+per piece if edges look fringed.
 - `window.keyframe.loadExample('monkey')` — load a demo rig to work with
 - `await window.keyframe.exportSpineJson('4.2')` — the document as Spine JSON, to
   check work end-to-end

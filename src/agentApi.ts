@@ -44,6 +44,13 @@ const HELP: Record<string, string> = {
   'exportSpineJson(version?)': "async — the current doc as Spine JSON ('4.2' default or '3.8'); verify your work numerically",
   'screenFromWorld(x, y)': 'world coords → viewport clientX/clientY — for the rare click the API does not cover',
   'worldFromScreen(clientX, clientY)': 'viewport client coords → world x/y (e.g. convert a screenshot location)',
+  'listAssets()': 'the image library: names, sizes, which slots use each asset',
+  'getAssetPng(name, maxSize?)': 'async — an asset as a PNG data URL (downscaled to maxSize, default 512) — LOOK at art without screenshots',
+  'addAsset(name, dataUrl, {addToScene?})': 'async — import an image from a data URL; optionally add it to the scene as a part',
+  'cleanAsset(name, {removeBg?, tolerance?, cleanEdges?, trim?})': 'async — remove a solid background (flood from corners or given points), defringe halos, crop transparent margins. Undoable',
+  'sliceAsset(name, {rects?, minSize?, gap?, addToScene?, deleteSheet?})': 'async — cut a sprite sheet into assets. Omit rects to auto-detect sprites; returns the pieces (name + rect each)',
+  'detectSprites(name, {minSize?, gap?})': 'async — auto-detect sprite bounding rects in a sheet WITHOUT cutting (preview before sliceAsset)',
+  'openImageEditor(name)': 'open an asset in the full image editor (hand control to the human)',
 }
 
 const findBone = (name: string) => useStore.getState().doc.bones.find((b) => b.name === name)
@@ -336,6 +343,111 @@ export function installAgentApi() {
     async exportSpineJson(version: '3.8' | '4.2' = '4.2'): Promise<string> {
       const { buildSpineSkeleton } = await import('./spineExport')
       return JSON.stringify(buildSpineSkeleton(useStore.getState().doc, version), null, 1)
+    },
+
+    // ---- asset library: inspect, clean up, and slice art without driving the editor UI ----
+
+    listAssets() {
+      const s = useStore.getState()
+      return s.doc.images.map((img) => ({
+        name: img.name,
+        width: img.width,
+        height: img.height,
+        usedBy: s.doc.slots.filter((sl) => sl.imageId === img.id).map((sl) => sl.name),
+      }))
+    },
+
+    async getAssetPng(name: string, maxSize = 512) {
+      const img = useStore.getState().doc.images.find((i) => i.name === name)
+      if (!img) return err(`no asset named "${name}"`)
+      const { loadAssetCanvas } = await import('./engine/assetOps')
+      let c = await loadAssetCanvas(img.src)
+      const k = Math.min(1, maxSize / Math.max(c.width, c.height))
+      if (k < 1) {
+        const small = document.createElement('canvas')
+        small.width = Math.max(1, Math.round(c.width * k))
+        small.height = Math.max(1, Math.round(c.height * k))
+        small.getContext('2d')!.drawImage(c, 0, 0, small.width, small.height)
+        c = small
+      }
+      return { ok: true, name: img.name, width: img.width, height: img.height, previewScale: k, dataUrl: c.toDataURL('image/png') }
+    },
+
+    async addAsset(name: string, dataUrl: string, opts: { addToScene?: boolean } = {}) {
+      const s = useStore.getState()
+      if (s.doc.images.some((i) => i.name === name)) return err(`an asset named "${name}" already exists`)
+      const { loadAssetCanvas } = await import('./engine/assetOps')
+      let c: HTMLCanvasElement
+      try {
+        c = await loadAssetCanvas(dataUrl)
+      } catch {
+        return err('could not decode that data URL as an image')
+      }
+      const id = 'img-' + Math.random().toString(36).slice(2, 9)
+      s.addImage({ id, name, src: c.toDataURL('image/png'), width: c.width, height: c.height })
+      if (opts.addToScene) useStore.getState().addSlot('root', id, name)
+      return { ok: true, name, width: c.width, height: c.height }
+    },
+
+    async cleanAsset(
+      name: string,
+      opts: { removeBg?: boolean | { x: number; y: number }[]; tolerance?: number; cleanEdges?: number; trim?: boolean } = { removeBg: true, cleanEdges: 1, trim: false },
+    ) {
+      const s = useStore.getState()
+      const img = s.doc.images.find((i) => i.name === name)
+      if (!img) return err(`no asset named "${name}"`)
+      const ops = await import('./engine/assetOps')
+      let c = await ops.loadAssetCanvas(img.src)
+      let removedPx = 0
+      if (opts.removeBg) {
+        removedPx = ops.removeBackground(c, {
+          points: Array.isArray(opts.removeBg) ? opts.removeBg : undefined,
+          tolerance: opts.tolerance ?? 40,
+        })
+      }
+      if (opts.cleanEdges) ops.cleanEdges(c, opts.cleanEdges)
+      if (opts.trim) c = ops.trimCanvas(c, 1)
+      useStore.getState().updateImageAsset(img.id, c.toDataURL('image/png'), c.width, c.height)
+      return { ok: true, name, removedPx, width: c.width, height: c.height }
+    },
+
+    async detectSprites(name: string, opts: { minSize?: number; gap?: number } = {}) {
+      const img = useStore.getState().doc.images.find((i) => i.name === name)
+      if (!img) return err(`no asset named "${name}"`)
+      const ops = await import('./engine/assetOps')
+      const c = await ops.loadAssetCanvas(img.src)
+      return { ok: true, name, rects: ops.detectSpriteRects(c, opts) }
+    },
+
+    async sliceAsset(
+      name: string,
+      opts: { rects?: { x: number; y: number; w: number; h: number }[]; minSize?: number; gap?: number; addToScene?: boolean; deleteSheet?: boolean } = {},
+    ) {
+      const s = useStore.getState()
+      const img = s.doc.images.find((i) => i.name === name)
+      if (!img) return err(`no asset named "${name}"`)
+      const ops = await import('./engine/assetOps')
+      const c = await ops.loadAssetCanvas(img.src)
+      const rects = opts.rects?.length ? opts.rects : ops.detectSpriteRects(c, { minSize: opts.minSize, gap: opts.gap })
+      if (!rects.length) return err('no sprites found (try a smaller minSize, or pass explicit rects)')
+      const pieces = ops.sliceRects(c, rects)
+      const made: { name: string; rect: { x: number; y: number; w: number; h: number }; width: number; height: number }[] = []
+      for (let i = 0; i < pieces.length; i++) {
+        const pieceName = `${img.name}-${i + 1}`
+        const id = 'img-' + Math.random().toString(36).slice(2, 9)
+        useStore.getState().addImage({ id, name: pieceName, src: pieces[i].toDataURL('image/png'), width: pieces[i].width, height: pieces[i].height })
+        if (opts.addToScene) useStore.getState().addSlot('root', id, pieceName)
+        made.push({ name: pieceName, rect: rects[i], width: pieces[i].width, height: pieces[i].height })
+      }
+      if (opts.deleteSheet) useStore.getState().deleteImage(img.id)
+      return { ok: true, pieces: made }
+    },
+
+    openImageEditor(name: string): Result {
+      const img = useStore.getState().doc.images.find((i) => i.name === name)
+      if (!img) return err(`no asset named "${name}"`)
+      useStore.getState().openImageEditor(img.id)
+      return OK
     },
 
     // world ↔ viewport coordinate conversion — for the rare interaction the API doesn't cover
