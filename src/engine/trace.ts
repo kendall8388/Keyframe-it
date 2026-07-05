@@ -156,23 +156,27 @@ function rdpClosed(pts: Pt[], tol: number): Pt[] {
   return arc1.slice(0, -1).concat(arc2.slice(0, -1))
 }
 
-/** Resample a closed polyline to roughly even arc-length spacing (smooth, sliver-free mesh). */
-function resampleClosed(poly: Pt[], spacing: number): Pt[] {
+/** Subdivide a closed polyline's LONG edges to `spacing` while KEEPING every original vertex —
+ *  corners survive exactly (uniform resampling would replace curves with chords, cutting them
+ *  off). Inserted midpoints get a deterministic sub-pixel jitter: exactly-collinear/cocircular
+ *  runs (straight edges) break Bowyer–Watson's circumcircle test and leave HOLES in the mesh. */
+function subdivideClosed(poly: Pt[], spacing: number): Pt[] {
   if (poly.length < 3 || spacing <= 0) return poly
   const out: Pt[] = []
-  let carry = 0
+  const jitter = (n: number) => ((((n * 2654435761) >>> 0) % 1000) / 1000 - 0.5) * 0.6
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i]
     const b = poly[(i + 1) % poly.length]
     const seg = Math.hypot(b.x - a.x, b.y - a.y)
-    if (seg < 1e-6) continue
-    let d = carry
-    while (d < seg) {
-      const t = d / seg
-      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })
-      d += spacing
+    out.push(a)
+    const splits = Math.floor(seg / spacing)
+    for (let k = 1; k <= splits; k++) {
+      const t = k / (splits + 1)
+      out.push({
+        x: a.x + (b.x - a.x) * t + jitter(i * 131 + k * 7),
+        y: a.y + (b.y - a.y) * t + jitter(i * 173 + k * 11 + 5),
+      })
     }
-    carry = d - seg
   }
   return out.length >= 3 ? out : poly
 }
@@ -266,9 +270,10 @@ export function traceMeshFromImage(img: CanvasImageSource, asset: ImageAsset, op
   const minS = Math.max(6, diag / 42)
   const maxS = Math.max(minS + 4, diag / 13)
   const step = maxS - (maxS - minS) * (uniform / 100) // higher uniform → smaller spacing → denser
-  // outline coverage margin: RDP tolerance + resampling chord error + anti-alias fringe.
+  // outline coverage margin: RDP tolerance + anti-alias fringe. Subdivision keeps every
+  // traced corner, so no chord error to cover — the outline hugs the art snugly.
   // Padding outward NEVER crops (triangles over transparency draw nothing).
-  const pad = tol + step * 0.2 + 1.5
+  const pad = tol + 2
 
   const pts: Pt[] = []
   const tris: number[] = []
@@ -278,7 +283,7 @@ export function traceMeshFromImage(img: CanvasImageSource, asset: ImageAsset, op
     let bound = rdpClosed(raw, tol)
     if (bound.length < 3) bound = rdpClosed(raw, tol / 2)
     if (bound.length < 3) continue
-    bound = resampleClosed(bound, step)
+    bound = subdivideClosed(bound, step)
     bound = padOutward(bound, pad)
 
     const base = pts.length
@@ -306,6 +311,7 @@ export function traceMeshFromImage(img: CanvasImageSource, asset: ImageAsset, op
     }
 
     // interior fill at the same spacing as the boundary, on a staggered grid for even triangles
+    const fixed = local.length // boundary + guide points never move during relaxation
     {
       const margin = step * 0.5
       let row = 0
@@ -314,6 +320,27 @@ export function traceMeshFromImage(img: CanvasImageSource, asset: ImageAsset, op
         for (let x = step * 0.5 + off; x < w; x += step) {
           if (pointInPoly(x, y, bound) && !tooClose(x, y, margin)) local.push({ x, y })
         }
+      }
+    }
+
+    // Lloyd relaxation: pull each interior point toward its Delaunay neighbours' centroid —
+    // evens out triangle sizes and kills slivers where the grid meets the outline
+    for (let iter = 0; iter < 2 && local.length > fixed; iter++) {
+      const t0 = delaunay(local)
+      const sumX = new Float64Array(local.length)
+      const sumY = new Float64Array(local.length)
+      const cnt = new Int32Array(local.length)
+      const acc = (a: number, b: number) => { sumX[a] += local[b].x; sumY[a] += local[b].y; cnt[a]++ }
+      for (let t = 0; t < t0.length; t += 3) {
+        acc(t0[t], t0[t + 1]); acc(t0[t], t0[t + 2])
+        acc(t0[t + 1], t0[t]); acc(t0[t + 1], t0[t + 2])
+        acc(t0[t + 2], t0[t]); acc(t0[t + 2], t0[t + 1])
+      }
+      for (let i = fixed; i < local.length; i++) {
+        if (!cnt[i]) continue
+        const nx = local[i].x + (sumX[i] / cnt[i] - local[i].x) * 0.7
+        const ny = local[i].y + (sumY[i] / cnt[i] - local[i].y) * 0.7
+        if (pointInPoly(nx, ny, bound)) local[i] = { x: nx, y: ny }
       }
     }
 
