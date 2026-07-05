@@ -42,6 +42,8 @@ const HELP: Record<string, string> = {
   'undo() / redo()': 'history',
   "loadExample('monkey'|'cat'|'gem'|'coin'|'seven'|'bell'|'cherry')": 'load a demo project (replaces the current tab)',
   'exportSpineJson(version?)': "async — the current doc as Spine JSON ('4.2' default or '3.8'); verify your work numerically",
+  'screenFromWorld(x, y)': 'world coords → viewport clientX/clientY — for the rare click the API does not cover',
+  'worldFromScreen(clientX, clientY)': 'viewport client coords → world x/y (e.g. convert a screenshot location)',
 }
 
 const findBone = (name: string) => useStore.getState().doc.bones.find((b) => b.name === name)
@@ -334,6 +336,24 @@ export function installAgentApi() {
     async exportSpineJson(version: '3.8' | '4.2' = '4.2'): Promise<string> {
       const { buildSpineSkeleton } = await import('./spineExport')
       return JSON.stringify(buildSpineSkeleton(useStore.getState().doc, version), null, 1)
+    },
+
+    // world ↔ viewport coordinate conversion — for the rare interaction the API doesn't cover
+    // (screen = world·zoom + pan, in CSS pixels relative to the stage canvas)
+    screenFromWorld(x: number, y: number) {
+      const cv = document.getElementById('kf-stage')
+      if (!cv) return err('stage canvas not found (is the animator view open?)')
+      const r = cv.getBoundingClientRect()
+      const v = useStore.getState().view
+      return { ok: true, clientX: r.left + x * v.zoom + v.panX, clientY: r.top + y * v.zoom + v.panY }
+    },
+
+    worldFromScreen(clientX: number, clientY: number) {
+      const cv = document.getElementById('kf-stage')
+      if (!cv) return err('stage canvas not found (is the animator view open?)')
+      const r = cv.getBoundingClientRect()
+      const v = useStore.getState().view
+      return { ok: true, x: (clientX - r.left - v.panX) / v.zoom, y: (clientY - r.top - v.panY) / v.zoom }
     },
   }
 

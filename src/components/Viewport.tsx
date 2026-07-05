@@ -44,6 +44,8 @@ type DragKind =
   | 'rotateRing'
   | 'moveBone'
   | 'scaleBone'
+  | 'endpointStart' // Alt-drag a bone joint (setup): move the bone's START, children stay world-pinned
+  | 'endpointEnd' // Alt-drag a bone tip (setup): move the bone's END (rotation+length), children stay world-pinned
   | 'moveAxis'
   | 'ikTarget'
   | 'ctrlKnob'
@@ -175,6 +177,11 @@ export function Viewport() {
         return '⌖ Point — click to drop an anchor point (muzzle, spawn, trail origin) on the selected bone; drag to reposition. Set its facing in the Inspector. Exported to Spine.'
       case 'ik':
         return '⛓ IK — drag the tip of a 2-bone limb and the chain bends. Add a persistent IK target from a bone’s Inspector.'
+      case 'select':
+        // endpoint editing is setup-mode rig surgery — surface it only there
+        return s.mode === 'setup' && s.selectedBoneId && s.selectedBoneId !== 'root'
+          ? '↖ Drag a joint to move the bone, its tip to rotate. Alt-drag a joint/tip to move JUST that endpoint — children stay put. ✂ Split bone is in the Inspector.'
+          : null
       default:
         return null
     }
@@ -2050,6 +2057,17 @@ export function Viewport() {
     // a specific (non-root) bone joint/tip under the cursor → select & pose that bone
     if (hit && hit.id !== 'root') {
       s.selectBone(hit.id)
+      // Alt in setup mode = ENDPOINT editing: reposition the joint/tip itself while children
+      // keep their world placement (rig surgery, not posing)
+      if (s.mode === 'setup' && e.altKey) {
+        drag.current = {
+          kind: hit.onTip ? 'endpointEnd' : 'endpointStart',
+          startX: sx,
+          startY: sy,
+          boneId: hit.id,
+        }
+        return
+      }
       drag.current = {
         kind: hit.onTip ? 'rotate' : 'translate',
         startX: sx,
@@ -2458,6 +2476,12 @@ export function Viewport() {
     const bone = s.doc.bones.find((b) => b.id === boneId)
     if (!bone) return
     const world = worldMatrices()
+    // Alt endpoint drags: move the bone's start/end WORLD point, children stay world-pinned
+    if (d.kind === 'endpointStart' || d.kind === 'endpointEnd') {
+      const [ex, ey] = screenToWorld(sx, sy)
+      s.setBoneEndpoints(boneId, d.kind === 'endpointStart' ? { start: { x: ex, y: ey } } : { end: { x: ex, y: ey } })
+      return
+    }
     // edits to x/y/rotation are expressed in the bone's PARENT space (IDENTITY for root)
     const pinv = invert(bone.parentId ? world.get(bone.parentId)! : IDENTITY)
     const [wx, wy] = screenToWorld(sx, sy)
@@ -2623,6 +2647,7 @@ export function Viewport() {
     <div className="viewport-wrap">
       <canvas
         ref={canvasRef}
+        id="kf-stage"
         className="viewport"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

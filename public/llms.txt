@@ -43,6 +43,9 @@ every page load, no setup):
   `splitBone(name, t?)` (insert a joint mid-bone), `setBoneEndpoints(name, {start?,
   end?})` (reposition by WORLD start/end points — children keep their placement),
   `reparentBone(name, newParent)`, `renameBone`, `setBoneLength`, `deleteBone`
+- `screenFromWorld(x, y)` / `worldFromScreen(clientX, clientY)` — convert between
+  world and viewport coordinates for the rare click the API doesn't cover. (In the
+  UI, Alt-dragging a bone's joint/tip in setup mode moves just that endpoint too.)
 - `window.keyframe.loadExample('monkey')` — load a demo rig to work with
 - `await window.keyframe.exportSpineJson('4.2')` — the document as Spine JSON, to
   check work end-to-end
