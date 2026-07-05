@@ -49,6 +49,14 @@ const HELP: Record<string, string> = {
   'exportSpineJson(version?)': "async — the current doc as Spine JSON ('4.2' default or '3.8'); verify your work numerically",
   'screenFromWorld(x, y)': 'world coords → viewport clientX/clientY — for the rare click the API does not cover',
   'worldFromScreen(clientX, clientY)': 'viewport client coords → world x/y (e.g. convert a screenshot location)',
+  'autoMesh(slotNames?, {detail?, uniform?})': 'async — auto-trace deform meshes for parts (default: every part with an image)',
+  'bindWeights(slotNames?, maxInfluences?)': 'bind mesh vertices to nearby bones + smooth — parts bend at joints instead of staying rigid',
+  'listIk()': 'IK constraints: name, effector bone, target x/y, chain length, mix',
+  'addIk(boneName)': 'add an IK constraint whose chain ends at the bone; then setIkTarget to aim it',
+  'setIkTarget(ikName, x, y)': 'move an IK target (world coords). Setup mode edits the rig; animate mode KEYS it at the playhead',
+  'setIkMix(ikName, mix)': 'IK influence 0..1 (0 = pure FK)',
+  'setKeyEasing(boneName, time, easing, bezier?)': "easing for an existing key: 'linear'|'step'|'easeIn'|'easeOut'|'easeInOut'|'bezier' (+ [x1,y1,x2,y2])",
+  'validate()': "lint the document — the editor's Problems list as JSON. Run before declaring work done",
   'listAssets()': 'the image library: names, sizes, which slots use each asset',
   'getAssetPng(name, maxSize?)': 'async — an asset as a PNG data URL (downscaled to maxSize, default 512) — LOOK at art without screenshots',
   'addAsset(name, dataUrl, {addToScene?})': 'async — import an image from a data URL; optionally add it to the scene as a part',
@@ -435,6 +443,113 @@ export function installAgentApi() {
     async exportSpineJson(version: '3.8' | '4.2' = '4.2'): Promise<string> {
       const { buildSpineSkeleton } = await import('./spineExport')
       return JSON.stringify(buildSpineSkeleton(useStore.getState().doc, version), null, 1)
+    },
+
+    // ---- meshes & weights: make parts bend instead of staying rigid ----
+
+    async autoMesh(slotNames?: string[], opts: { detail?: number; uniform?: number } = {}) {
+      const s = useStore.getState()
+      const targets = slotNames?.length
+        ? slotNames.map((n) => s.doc.slots.find((sl) => sl.name === n))
+        : s.doc.slots.filter((sl) => sl.imageId)
+      const missing = slotNames?.filter((n) => !s.doc.slots.some((sl) => sl.name === n)) ?? []
+      const ids = targets.filter((sl): sl is NonNullable<typeof sl> => !!sl && !!sl.imageId).map((sl) => sl.id)
+      if (!ids.length) return err(missing.length ? `no slots named: ${missing.join(', ')}` : 'no parts with images to mesh')
+      await s.autoTraceMeshes(ids, { detail: opts.detail ?? 60, uniform: opts.uniform ?? 40 })
+      const after = useStore.getState().doc
+      const meshed = ids
+        .map((id) => after.slots.find((sl) => sl.id === id)!)
+        .filter((sl) => sl.mesh)
+        .map((sl) => ({ slot: sl.name, vertices: sl.mesh!.vertices.length, triangles: sl.mesh!.triangles.length / 3 }))
+      return { ok: true, meshed, ...(missing.length ? { errors: missing.map((n) => `no slot named "${n}"`) } : {}) }
+    },
+
+    bindWeights(slotNames?: string[], maxInfluences = 2) {
+      const s = useStore.getState()
+      const targets = slotNames?.length
+        ? slotNames.map((n) => s.doc.slots.find((sl) => sl.name === n)).filter((sl): sl is NonNullable<typeof sl> => !!sl)
+        : s.doc.slots.filter((sl) => sl.mesh)
+      const ids = targets.filter((sl) => sl.mesh).map((sl) => sl.id)
+      if (!ids.length) return err('no meshed parts to bind (run autoMesh first)')
+      s.bindMeshWeightsMany(ids, maxInfluences)
+      useStore.getState().smoothAllWeightsMany(ids, 2)
+      const after = useStore.getState().doc
+      const bound = ids.map((id) => after.slots.find((sl) => sl.id === id)!).filter((sl) => sl.mesh?.weights).map((sl) => sl.name)
+      return { ok: true, bound }
+    },
+
+    // ---- IK: aim limbs at targets instead of solving FK angles ----
+
+    listIk() {
+      const s = useStore.getState()
+      const byId = new Map(s.doc.bones.map((b) => [b.id, b]))
+      return (s.doc.ikConstraints ?? []).map((c) => ({
+        name: c.name,
+        bone: byId.get(c.boneId)?.name ?? '?',
+        x: r2(c.x), y: r2(c.y),
+        chain: c.chain ?? null,
+        mix: c.mix ?? 1,
+        flip: !!c.flip,
+        stretch: !!c.stretch,
+      }))
+    },
+
+    addIk(boneName: string) {
+      const s = useStore.getState()
+      const b = findBone(boneName)
+      if (!b) return err(`no bone named "${boneName}"`)
+      const before = new Set((s.doc.ikConstraints ?? []).map((c) => c.id))
+      s.addIkConstraint(b.id)
+      const made = (useStore.getState().doc.ikConstraints ?? []).find((c) => !before.has(c.id))
+      if (!made) return err('could not add the IK constraint')
+      return { ok: true, name: made.name, x: r2(made.x), y: r2(made.y) }
+    },
+
+    setIkTarget(ikName: string, x: number, y: number): Result {
+      const s = useStore.getState()
+      const con = (s.doc.ikConstraints ?? []).find((c) => c.name === ikName)
+      if (!con) return err(`no IK constraint named "${ikName}" (have: ${(s.doc.ikConstraints ?? []).map((c) => c.name).join(', ') || 'none'})`)
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return err('x and y must be numbers (world coordinates)')
+      withRecording(() => useStore.getState().setIkTarget(con.id, x, y))
+      return OK
+    },
+
+    setIkMix(ikName: string, mix: number): Result {
+      const s = useStore.getState()
+      const con = (s.doc.ikConstraints ?? []).find((c) => c.name === ikName)
+      if (!con) return err(`no IK constraint named "${ikName}"`)
+      if (!Number.isFinite(mix) || mix < 0 || mix > 1) return err('mix must be 0..1')
+      s.setIkMix(con.id, mix)
+      return OK
+    },
+
+    // ---- curves & linting ----
+
+    setKeyEasing(boneName: string, time: number, easing: 'linear' | 'step' | 'easeIn' | 'easeOut' | 'easeInOut' | 'bezier', bezier?: [number, number, number, number]): Result {
+      const s = useStore.getState()
+      const b = findBone(boneName)
+      if (!b) return err(`no bone named "${boneName}"`)
+      const anim = activeAnim()
+      if (!anim) return err('no active animation')
+      const key = anim.tracks[b.id]?.keys.find((k) => Math.abs(k.time - time) < 1e-3)
+      if (!key) return err(`"${boneName}" has no key at t=${time} (see getKeys())`)
+      const valid = ['linear', 'step', 'easeIn', 'easeOut', 'easeInOut', 'bezier']
+      if (!valid.includes(easing)) return err(`easing must be one of: ${valid.join(', ')}`)
+      if (easing === 'bezier' && (!bezier || bezier.length !== 4)) return err('bezier easing needs [x1,y1,x2,y2] control points')
+      s.setKeyEasing(b.id, key.time, easing)
+      if (easing === 'bezier' && bezier) useStore.getState().setKeyBezier(b.id, key.time, bezier)
+      return OK
+    },
+
+    /** Lint the document — same checks as the editor's Problems panel. */
+    async validate() {
+      const { findProblems } = await import('./engine/problems')
+      const problems = findProblems(useStore.getState().doc)
+      return {
+        ok: true,
+        problems: problems.map((p) => ({ severity: p.severity, title: p.title, detail: p.detail })),
+        summary: problems.length ? `${problems.length} issue(s) — fix errors before exporting` : 'no problems found',
+      }
     },
 
     // ---- asset library: inspect, clean up, and slice art without driving the editor UI ----

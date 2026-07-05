@@ -54,6 +54,16 @@ every page load, no setup):
 - `screenFromWorld(x, y)` / `worldFromScreen(clientX, clientY)` — convert between
   world and viewport coordinates for the rare click the API doesn't cover. (In the
   UI, Alt-dragging a bone's joint/tip in setup mode moves just that endpoint too.)
+- Meshes: `await autoMesh(slotNames?)` traces deform meshes for parts, then
+  `bindWeights(slotNames?)` binds them to nearby bones — parts bend at joints
+  instead of staying rigid. Do this after rigging, before animating.
+- IK: `listIk()`, `addIk(boneName)`, `setIkTarget(name, x, y)` (world coords —
+  setup edits the rig, animate KEYS it at the playhead), `setIkMix(name, 0..1)`.
+  Plant feet / aim hands with IK targets instead of solving FK angles.
+- Curves: `setKeyEasing(bone, time, easing, bezier?)` — vary easing deliberately;
+  uniform easeInOut everywhere reads as floaty.
+- `await validate()` — the editor's Problems lint as JSON. Run it before saying
+  you're done, and fix what it reports.
 - Assets: `listAssets()`; `getAssetPng(name, maxSize?)` returns the art as a PNG
   data URL so you can LOOK at it directly; `cleanAsset(name, {removeBg?, tolerance?,
   cleanEdges?, trim?})` removes solid backgrounds (flood from the corners, or pass
