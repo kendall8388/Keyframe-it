@@ -13,7 +13,7 @@ import {
   transformToMatrix,
   type Mat,
 } from '../math'
-import { samplePath } from './path'
+import { samplePath, type PathSample } from './path'
 import { solveFabrik, type Pt } from './ik'
 
 /** Evaluate a CSS-style cubic-bezier easing y for a given progress x (0..1). */
@@ -652,33 +652,65 @@ function applyTransformPass(doc: SkeletonDoc, anim: Animation | null, time: numb
   return { curLocals, world }
 }
 
-/** Path-constraint pass (snaps each constrained bone onto its path). */
+/** A path's control points in WORLD space — each point may bind to its own bone (skinned
+ *  paths from Spine imports deform as those bones move). */
+export function pathWorldPoints(path: { boneId: string; points: { x: number; y: number; boneId?: string }[] }, world: Map<string, Mat>): { x: number; y: number }[] | null {
+  const out: { x: number; y: number }[] = []
+  for (const p of path.points) {
+    const m = world.get(p.boneId ?? path.boneId)
+    if (!m) return null
+    const [x, y] = applyToPoint(m, p.x, p.y)
+    out.push({ x, y })
+  }
+  return out
+}
+
+/** Path-constraint pass (snaps each constrained bone onto its path). Applies SEQUENTIALLY:
+ *  chained beads are each other's children, so every constraint must convert its world target
+ *  through the parent world left by the previous one. */
 function applyPathPass(doc: SkeletonDoc, anim: Animation | null, time: number, curLocals: Map<string, Transform>, world: Map<string, Mat>): Pass {
   const cons = doc.pathConstraints
   if (!cons || !cons.length) return { curLocals, world }
   const byId = new Map(doc.bones.map((b) => [b.id, b]))
-  const newLocals = new Map(curLocals)
+  let locals = curLocals
+  let w = world
   let changed = false
   for (const con of cons) {
     const path = doc.paths?.find((p) => p.id === con.pathId)
     const bone = byId.get(con.boneId)
     if (!path || !bone || path.points.length < 2) continue
-    const pathBoneWorld = world.get(path.boneId)
-    if (!pathBoneWorld) continue
+    // sample in WORLD space so per-point bone bindings (and the path bone's own pose) apply
+    const pts = pathWorldPoints(path, w)
+    if (!pts) continue
     const pos = resolveConstraintPosition(anim, con.id, time, con.position)
-    const s = samplePath(path.points, pos)
-    const [wx, wy] = applyToPoint(pathBoneWorld, s.x, s.y)
-    const local = curLocals.get(bone.id) ?? IDENTITY_TRANSFORM
-    const angleDeg = con.rotateToTangent
-      ? (s.angle + Math.atan2(pathBoneWorld[1], pathBoneWorld[0])) * RAD2DEG
-      : Math.atan2(world.get(bone.id)![1], world.get(bone.id)![0]) * RAD2DEG
-    const targetWorld = transformToMatrix({ x: wx, y: wy, rotation: angleDeg, scaleX: local.scaleX, scaleY: local.scaleY })
-    const parentWorld = bone.parentId ? world.get(bone.parentId)! : transformToMatrix(IDENTITY_TRANSFORM)
+    const s = samplePath(pts, pos)
+    const local = locals.get(bone.id) ?? IDENTITY_TRANSFORM
+    // bead-chain: aim at (and optionally stretch to) the NEXT bead instead of the tangent
+    let next: PathSample | null = null
+    if (con.spanToNext !== undefined) next = samplePath(pts, pos + (con.spanToNext - con.position))
+    let angleDeg: number
+    if (con.rotateToTangent) {
+      angleDeg =
+        next && (Math.abs(next.x - s.x) > 1e-6 || Math.abs(next.y - s.y) > 1e-6)
+          ? Math.atan2(next.y - s.y, next.x - s.x) * RAD2DEG
+          : s.angle * RAD2DEG
+    } else {
+      angleDeg = Math.atan2(w.get(bone.id)![1], w.get(bone.id)![0]) * RAD2DEG
+    }
+    let scaleX = local.scaleX
+    if (con.scaleToGap && next && bone.length > 1e-3) {
+      scaleX = Math.hypot(next.x - s.x, next.y - s.y) / bone.length || local.scaleX
+    }
+    const targetWorld = transformToMatrix({ x: s.x, y: s.y, rotation: angleDeg, scaleX, scaleY: local.scaleY })
+    const parentWorld = bone.parentId ? w.get(bone.parentId)! : transformToMatrix(IDENTITY_TRANSFORM)
     const newLocal = decompose(multiply(invert(parentWorld), targetWorld))
-    newLocals.set(bone.id, { ...local, ...newLocal })
+    const next2 = new Map(locals)
+    next2.set(bone.id, { ...local, ...newLocal })
+    locals = next2
+    w = computeWorldMatrices(doc.bones, locals)
     changed = true
   }
-  return changed ? { curLocals: newLocals, world: computeWorldMatrices(doc.bones, newLocals) } : { curLocals, world }
+  return changed ? { curLocals: locals, world: w } : { curLocals, world }
 }
 
 /** IK pass (skipped when this clip turns IK off). Constraints apply SEQUENTIALLY: each one
@@ -842,7 +874,28 @@ function solveIkInto(
       tgy = by + (dy / td) * eff
     }
   }
-  const solved = solveFabrik(joints, lengths, tgx, tgy)
+  let solved = solveFabrik(joints, lengths, tgx, tgy)
+
+  // 2-segment chains: replace FABRIK's approximation with the EXACT two-circle solution —
+  // near full extension FABRIK under-bends the knee/elbow noticeably (matches Spine's apply2)
+  if (segs === 2) {
+    const bx = joints[0].x, by = joints[0].y
+    let dx = tgx - bx, dy = tgy - by
+    let d = Math.hypot(dx, dy)
+    if (d < 1e-6) { dx = 1e-6; dy = 0; d = 1e-6 }
+    const L1 = lengths[0], L2 = lengths[1]
+    const dc = Math.max(Math.abs(L1 - L2) + 1e-6, Math.min(L1 + L2 - 1e-6, d))
+    const ux = dx / d, uy = dy / d
+    const a = (L1 * L1 - L2 * L2 + dc * dc) / (2 * dc)
+    const h = Math.sqrt(Math.max(0, L1 * L1 - a * a))
+    const s = con.flip ? -1 : 1
+    const tipOnTarget = d >= Math.abs(L1 - L2) && d <= L1 + L2
+    solved = [
+      { x: bx, y: by },
+      { x: bx + ux * a - uy * h * s, y: by + uy * a + ux * h * s },
+      tipOnTarget ? { x: tgx, y: tgy } : { x: bx + ux * dc, y: by + uy * dc },
+    ]
+  }
 
   // bend-direction flip: reflect interior joints across the base→effector line
   if (segs >= 2) {

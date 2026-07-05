@@ -13,17 +13,19 @@
 // springs. IK constraints import as world-position targets (pinned to the target bone's world
 // position, sampled across each animation that moves it, with mix timelines). Transform
 // constraints import as property-mapping constraints (identity rows + offsets, split per
-// distinct per-property mix, with mix timelines). Mesh attachments import as flat regions
-// (their FFD/weights are dropped, mirroring the exporter), and clipping / path constraints
-// are not reconstructed.
+// distinct per-property mix, with mix timelines). Path attachments (incl. skinned ones)
+// sample into bone-bound spline points, and path constraints become bead chains with
+// chain/chainScale rotation + gap scaling and position timelines. Mesh attachments import as
+// flat regions (their FFD/weights are dropped, mirroring the exporter), and clipping is not
+// reconstructed.
 
 import type {
-  Animation, AnimEvent, Bone, BoneTrack, ColorTrack, AttachmentTrack, DrawOrderTrack,
-  Easing, IkConstraint, IkMixTrack, ImageAsset, Keyframe, PointAttachment, SkeletonDoc, Slot, SpringConfig,
-  Transform, TransformConstraint, TransformTrack,
+  Animation, AnimEvent, Bone, BoneTrack, ColorTrack, AttachmentTrack, ConstraintTrack, DrawOrderTrack,
+  Easing, IkConstraint, IkMixTrack, ImageAsset, Keyframe, Path, PathConstraint, PointAttachment,
+  SkeletonDoc, Slot, SpringConfig, Transform, TransformConstraint, TransformTrack,
 } from './types'
 import { IDENTITY_TRANSFORM } from './types'
-import { computeWorldMatrices, resolveLocals } from './engine/pose'
+import { computeWorldMatrices, poseWorld, resolveLocals } from './engine/pose'
 import { applyToPoint, invert } from './math'
 
 const uid = () =>
@@ -365,8 +367,6 @@ export function spineToDoc(
   const regionByName = new Map(atlas.regions.map((r) => [r.name, r]))
   // 4.x stores bezier control points as absolute time/value pairs; 3.x already normalized
   const absoluteCurves = !(((skel.skeleton as { spine?: string })?.spine ?? '4').startsWith('3'))
-  const nPathCons = ((skel.path as unknown[]) ?? []).length
-  if (nPathCons) warnings.push(`${nPathCons} path constraint${nPathCons === 1 ? '' : 's'} not imported (v1).`)
 
   // images are sliced lazily from atlas regions, deduped by region name
   const images: ImageAsset[] = []
@@ -557,6 +557,188 @@ export function spineToDoc(
     }
   }
 
+  // ---- IK constraints (setup) — pin each to its target bone's world position (the animated
+  // target tracks are sampled after the animations are built) ----
+  const ikConstraints: IkConstraint[] = []
+  for (const def of ikDefs) {
+    const tw = setupWorld().get(boneIdByName.get(def.targetName)!)
+    ikConstraints.push({
+      id: def.id, name: def.name, boneId: def.boneId,
+      x: tw?.[4] ?? 0, y: tw?.[5] ?? 0,
+      chain: def.chain, flip: def.flip,
+      ...(def.mix !== undefined ? { mix: def.mix } : {}),
+      ...(def.stretch ? { stretch: true } : {}),
+      ...(def.softness !== undefined ? { softness: def.softness } : {}),
+    })
+  }
+
+  // Spine applies constraints interleaved by per-constraint `order`; our engine runs whole
+  // pass KINDS — order the passes by each kind's average declared order.
+  const importedConstraintOrder = (() => {
+    const mean = (arr: Record<string, unknown>[] | undefined) =>
+      arr?.length ? arr.reduce((s, c) => s + ((c.order as number) ?? 0), 0) / arr.length : null
+    const kinds: ('transform' | 'path' | 'ik')[] = ['transform', 'path', 'ik']
+    const means = {
+      transform: mean(skel.transform as Record<string, unknown>[]),
+      path: mean(skel.path as Record<string, unknown>[]),
+      ik: mean(skel.ik as Record<string, unknown>[]),
+    }
+    const order = [...kinds].sort((a, b) => (means[a] ?? -1) - (means[b] ?? -1))
+    return order.join() !== kinds.join() ? order : null
+  })()
+
+  // the CONSTRAINED setup pose — path vertices/beads must bake against bones as the
+  // constraints leave them at setup (control bones are often IK/transform-adjusted)
+  const constrainedSetup = ikConstraints.length || transformConstraints.length
+    ? poseWorld(
+        {
+          version: 1, name: '', bones: bones as unknown as Bone[], slots: [], images: [], animations: [], fps: 30,
+          ...(ikConstraints.length ? { ikConstraints } : {}),
+          ...(transformConstraints.length ? { transformConstraints } : {}),
+          ...(importedConstraintOrder ? { constraintOrder: importedConstraintOrder } : {}),
+        } as SkeletonDoc,
+        null,
+        0,
+      )
+    : setupWorld()
+
+  // ---- paths — Spine path attachments are bezier splines, often SKINNED to control bones.
+  // Sample each into control points for our Catmull-Rom paths, binding every sample to its
+  // dominant bone so the curve deforms with the rig. Layout per anchor: [inHandle, anchor,
+  // outHandle]; curve i runs anchor_i → anchor_{i+1}. ----
+  const paths: Path[] = []
+  const pathBySlotName = new Map<string, { path: Path; totalLen: number }>()
+  {
+    const rawSlotList = (skel.slots as Record<string, unknown>[]) ?? []
+    for (const [slotName, atts] of Object.entries(defaultAttachments)) {
+      for (const [attName, att] of Object.entries(atts)) {
+        if ((att.type as string) !== 'path') continue
+        const slotRaw = rawSlotList.find((s) => s.name === slotName)
+        const slotBoneId = slotRaw ? boneIdByName.get(slotRaw.bone as string) : undefined
+        const vc = (att.vertexCount as number) ?? 0
+        const verts = (att.vertices as number[]) ?? []
+        if (!slotBoneId || vc < 3) continue
+        const world = constrainedSetup
+        // logical points → doc-world position + dominant bone (weighted paths skin at setup)
+        const logical: { x: number; y: number; boneId: string }[] = []
+        if (verts.length === vc * 2) {
+          const m = world.get(slotBoneId)!
+          for (let k = 0; k < vc; k++) {
+            const [x, y] = applyToPoint(m, verts[k * 2], -verts[k * 2 + 1])
+            logical.push({ x, y, boneId: slotBoneId })
+          }
+        } else {
+          let i = 0
+          for (let k = 0; k < vc; k++) {
+            const n = verts[i++]
+            let wx = 0, wy = 0, bestW = -1, bestBone = slotBoneId
+            for (let j = 0; j < n; j++) {
+              const bi = verts[i++], bx = verts[i++], by = verts[i++], w = verts[i++]
+              const bm = world.get(boneIdByIndex[bi])
+              if (!bm) continue
+              const [px, py] = applyToPoint(bm, bx, -by)
+              wx += px * w
+              wy += py * w
+              if (w > bestW) { bestW = w; bestBone = boneIdByIndex[bi] }
+            }
+            logical.push({ x: wx, y: wy, boneId: bestBone })
+          }
+        }
+        const anchors = Math.floor(vc / 3)
+        const closed = att.closed === true
+        const curveCount = closed ? anchors : anchors - 1
+        if (curveCount < 1) continue
+        const at = (k: number) => logical[((k % vc) + vc) % vc]
+        const STEPS = 16
+        const samples: { x: number; y: number; boneId: string }[] = []
+        for (let c = 0; c < curveCount; c++) {
+          const a0 = at(c * 3 + 1), h0 = at(c * 3 + 2), h1 = at(c * 3 + 3), a1 = at(c * 3 + 4)
+          for (let sIdx = c === 0 ? 0 : 1; sIdx <= STEPS; sIdx++) {
+            const t = sIdx / STEPS
+            const u = 1 - t
+            samples.push({
+              x: u * u * u * a0.x + 3 * u * u * t * h0.x + 3 * u * t * t * h1.x + t * t * t * a1.x,
+              y: u * u * u * a0.y + 3 * u * u * t * h0.y + 3 * u * t * t * h1.y + t * t * t * a1.y,
+              boneId: t < 0.5 ? a0.boneId : a1.boneId, // bind to the nearest anchor's bone
+            })
+          }
+        }
+        let totalLen = 0
+        for (let k = 1; k < samples.length; k++) totalLen += Math.hypot(samples[k].x - samples[k - 1].x, samples[k].y - samples[k - 1].y)
+        // express every sample in ITS bone's local space
+        const points = samples.map((p) => {
+          const [lx, ly] = applyToPoint(invert(world.get(p.boneId)!), p.x, p.y)
+          return { x: lx, y: ly, ...(p.boneId !== slotBoneId ? { boneId: p.boneId } : {}) }
+        })
+        const docPath: Path = { id: uid(), name: attName, boneId: slotBoneId, points }
+        paths.push(docPath)
+        pathBySlotName.set(slotName, { path: docPath, totalLen: Math.max(1e-3, totalLen) })
+      }
+    }
+  }
+
+  // ---- path constraints — bones become beads spaced along the path; chain/chainScale modes
+  // aim each bead at the next one (and stretch scaleX to span the gap) ----
+  const pathConstraints: PathConstraint[] = []
+  const pcGroups = new Map<string, { ids: string[]; offsets: number[]; percent: boolean; totalLen: number }>()
+  {
+    const rawPcs = [...(((skel.path as Record<string, unknown>[]) ?? []))].sort(
+      (a, b) => ((a.order as number) ?? 0) - ((b.order as number) ?? 0),
+    )
+    for (const pc of rawPcs) {
+      const name = (pc.name as string) ?? 'path'
+      const entry = pathBySlotName.get(pc.target as string)
+      const boneNames = (pc.bones as string[]) ?? []
+      if (!entry || !boneNames.length) {
+        warnings.push(`Path constraint "${name}" skipped — its target path/bones were not found.`)
+        continue
+      }
+      const { path: docPath, totalLen } = entry
+      const posMode = (pc.positionMode as string) ?? 'percent'
+      const spacingMode = (pc.spacingMode as string) ?? 'length'
+      const rotateMode = (pc.rotateMode as string) ?? 'tangent'
+      const spacing = (pc.spacing as number) ?? 0
+      const boneLenOf = (bn: string) => ((rawBones.find((b) => b.name === bn)?.length as number) ?? 0)
+      // Spine's spaces array: gap BEFORE bead i uses bone i-1's length (length mode)
+      const gap = (prevBoneIdx: number): number => {
+        if (spacingMode === 'percent') return spacing
+        if (spacingMode === 'proportional') return 1 / boneNames.length
+        if (spacingMode === 'length') return (boneLenOf(boneNames[prevBoneIdx]) + spacing) / totalLen
+        return spacing / totalLen // 'fixed'
+      }
+      const mixR = (pc.mixRotate as number) ?? 1
+      const mixXY = (pc.mixX as number) ?? 1
+      if (mixR !== 1 || mixXY !== 1) warnings.push(`Path constraint "${name}": partial mixes apply fully (approximation).`)
+      if (pc.rotation) warnings.push(`Path constraint "${name}": rotation offset ignored.`)
+      const basePos = posMode === 'percent' ? ((pc.position as number) ?? 0) : (((pc.position as number) ?? 0) / totalLen)
+      const positions: number[] = []
+      let acc = basePos
+      for (let i = 0; i < boneNames.length; i++) {
+        if (i > 0) acc += gap(i - 1)
+        positions.push(acc)
+      }
+      const chainMode = rotateMode === 'chain' || rotateMode === 'chainScale'
+      const ids: string[] = []
+      for (let i = 0; i < boneNames.length; i++) {
+        const boneId = boneIdByName.get(boneNames[i])
+        if (!boneId) continue
+        const id = uid()
+        pathConstraints.push({
+          id,
+          name: boneNames.length > 1 ? `${name} · ${boneNames[i]}` : name,
+          boneId,
+          pathId: docPath.id,
+          position: positions[i],
+          rotateToTangent: true,
+          ...(chainMode ? { spanToNext: positions[i] + gap(i) } : {}),
+          ...(rotateMode === 'chainScale' ? { scaleToGap: true } : {}),
+        })
+        ids.push(id)
+      }
+      pcGroups.set(name, { ids, offsets: positions.map((p) => p - basePos), percent: posMode === 'percent', totalLen })
+    }
+  }
+
   // mesh → flat region: fit an affine map from the mesh's UV↔vertex pairs to recover where the
   // flat image sits in the slot's bone space (position/rotation/scale, incl. atlas scale + mirror)
   const fitMeshOffset = (att: Record<string, unknown>, regionName: string, slotBoneName: string | undefined): Transform | null => {
@@ -620,6 +802,7 @@ export function spineToDoc(
     const type = (att.type as string) ?? 'region'
     const regionName = (att.path as string) ?? attName
     if (type === 'point') return { imageId: null, offset: T({}) } // handled separately into doc.points
+    if (type === 'path') return { imageId: null, offset: T({}) } // handled separately into doc.paths
     if (type !== 'region') {
       // mesh → flat region, fitted from its UV↔vertex pairs where possible
       if (type === 'mesh' || type === 'linkedmesh') {
@@ -789,6 +972,38 @@ export function spineToDoc(
       }
     }
 
+    // path-constraint position timelines — one track per bead, shifted by its spacing offset
+    const constraintTracks: Record<string, ConstraintTrack> = {}
+    for (const [pcName, tls] of Object.entries((body.path as Record<string, Record<string, ({ time?: number; value?: number; position?: number; curve?: SpineCurve })[]>>) ?? {})) {
+      const grp = pcGroups.get(pcName)
+      if (!grp) continue
+      const posKeys = tls.position ?? []
+      if (posKeys.length) {
+        const frac = (v: number) => (grp.percent ? v : v / grp.totalLen)
+        grp.ids.forEach((cid, bi) => {
+          constraintTracks[cid] = {
+            constraintId: cid,
+            keys: posKeys.map((k, ki) => {
+              noteTime(k.time ?? 0)
+              const v = frac(k.value ?? k.position ?? 0)
+              const n = posKeys[ki + 1]
+              const bz = Array.isArray(k.curve) && n
+                ? normBezier((k.curve as number[]).slice(0, 4), k.time ?? 0, k.value ?? k.position ?? 0, n.time ?? 0, n.value ?? n.position ?? 0, absoluteCurves)
+                : undefined
+              return {
+                time: k.time ?? 0,
+                position: v + grp.offsets[bi],
+                easing: (k.curve === 'stepped' ? 'step' : bz ? 'bezier' : 'linear') as Easing,
+                ...(bz ? { bezier: bz } : {}),
+              }
+            }),
+          }
+        })
+      }
+      if (tls.spacing?.length) warnings.push(`Path constraint "${pcName}": animated spacing not imported.`)
+      if (tls.mix?.length) warnings.push(`Path constraint "${pcName}": animated mix not imported.`)
+    }
+
     if (body.deform) warnings.push(`Animation "${animName}" has mesh deform timelines — not imported (v1).`)
 
     let events: AnimEvent[] | undefined
@@ -830,19 +1045,17 @@ export function spineToDoc(
       ...(drawOrderTrack ? { drawOrderTrack } : {}),
       ...(Object.keys(ikMixTracks).length ? { ikMixTracks } : {}),
       ...(Object.keys(transformTracks).length ? { transformTracks } : {}),
+      ...(Object.keys(constraintTracks).length ? { constraintTracks } : {}),
       ...(events ? { events } : {}),
     })
   }
 
-  // ---- IK: pin each constraint to its target bone's world position, and sample that position
-  // across every animation that moves the target (Spine animates the target BONE; we keep the
-  // bone too, but the constraint needs explicit target keys) ----
-  const ikConstraints: IkConstraint[] = []
+  // ---- IK target tracks: sample each constraint's target-bone world position across every
+  // animation that moves it (Spine animates the target BONE; the constraint needs explicit keys) ----
   if (ikDefs.length) {
     const docBones = bones as unknown as Bone[]
     const worldAt = (anim: Animation | null, t: number) =>
       computeWorldMatrices(docBones, anim ? resolveLocals(docBones, anim, t) : new Map(docBones.map((b) => [b.id, b.setup])))
-    const setupWorld = worldAt(null, 0)
     const boneById = new Map(docBones.map((b) => [b.id, b]))
     const selfAndAncestors = (boneId: string) => {
       const out = new Set<string>()
@@ -852,15 +1065,6 @@ export function spineToDoc(
     }
     for (const def of ikDefs) {
       const targetId = boneIdByName.get(def.targetName)!
-      const tw = setupWorld.get(targetId)
-      ikConstraints.push({
-        id: def.id, name: def.name, boneId: def.boneId,
-        x: tw?.[4] ?? 0, y: tw?.[5] ?? 0,
-        chain: def.chain, flip: def.flip,
-        ...(def.mix !== undefined ? { mix: def.mix } : {}),
-        ...(def.stretch ? { stretch: true } : {}),
-        ...(def.softness !== undefined ? { softness: def.softness } : {}),
-      })
       const moving = selfAndAncestors(targetId)
       for (const anim of animations) {
         // key times of the target bone or any of its ancestors — those are when the target moves
@@ -914,15 +1118,9 @@ export function spineToDoc(
     ...(points.length ? { points } : {}),
     ...(ikConstraints.length ? { ikConstraints } : {}),
     ...(transformConstraints.length ? { transformConstraints } : {}),
-    // Spine applies constraints interleaved by per-constraint `order`; our engine runs pass
-    // kinds. Pick the pass order that best matches the average declared orders.
-    ...(transformConstraints.length && ikConstraints.length && (() => {
-      const mean = (arr: Record<string, unknown>[]) =>
-        arr.length ? arr.reduce((s, c) => s + ((c.order as number) ?? 0), 0) / arr.length : 0
-      return mean((skel.transform as Record<string, unknown>[]) ?? []) > mean((skel.ik as Record<string, unknown>[]) ?? [])
-    })()
-      ? { constraintOrder: ['path', 'ik', 'transform'] as ('transform' | 'path' | 'ik')[] }
-      : {}),
+    ...(paths.length ? { paths } : {}),
+    ...(pathConstraints.length ? { pathConstraints } : {}),
+    ...(importedConstraintOrder ? { constraintOrder: importedConstraintOrder } : {}),
     fps: 30,
   }
   return { doc, warnings: [...new Set(warnings)] } // attachment keys re-resolve → dedupe

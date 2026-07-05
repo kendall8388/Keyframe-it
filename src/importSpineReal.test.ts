@@ -100,6 +100,9 @@ const SWEEP = [
   { dir: 'coin', json: 'coin-pro.json', atlas: 'coin.atlas', setupMax: 1, anim: 'animation', animMax: 2 },
   { dir: 'dragon', json: 'dragon-ess.json', atlas: 'dragon.atlas', setupMax: 1, anim: 'flying', animMax: 35 },
   { dir: 'owl', json: 'owl-pro.json', atlas: 'owl.atlas', setupMax: 1, anim: 'idle', animMax: 2 },
+  // stretchyman is ALL path constraints (skinned splines, chainScale) — residual is our
+  // single-dominant-bone binding of path points vs Spine's full multi-bone weights
+  { dir: 'stretchyman', json: 'stretchyman-pro.json', atlas: 'stretchyman.atlas', setupMax: 12, anim: 'idle', animMax: 12 },
   { dir: 'celestial-circus', json: 'celestial-circus-pro.json', atlas: 'celestial-circus.atlas', setupMax: 1, anim: 'eyeblink', animMax: 2 },
 ]
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore, resolveImageId } from '../store'
 import { getImage, onImageLoaded, fileToAsset } from '../engine/imageCache'
-import { computeWorldMatrices, constrainedLocals, deformTrackKey, meshForImage, meshGeometry, orderedSlots, poseWorld, resolveAttachmentLayers, resolveColor, resolveDarkColor, resolveDeform, resolveDeformPosed, resolveLocals, WHITE } from '../engine/pose'
+import { computeWorldMatrices, constrainedLocals, deformTrackKey, meshForImage, meshGeometry, orderedSlots, pathWorldPoints, poseWorld, resolveAttachmentLayers, resolveColor, resolveDarkColor, resolveDeform, resolveDeformPosed, resolveLocals, WHITE } from '../engine/pose'
 import { blendOp, tintSource } from '../engine/tint'
 import { pathPolyline } from '../engine/path'
 import { solveFabrik, type Pt } from '../engine/ik'
@@ -601,10 +601,11 @@ export function Viewport() {
     // paths (editor overlay)
     if (!s.playing || s.mode === 'setup') {
       for (const path of s.doc.paths ?? []) {
-        const bw = world.get(path.boneId)
-        if (!bw || path.points.length < 2) continue
-        const m = multiply(viewMat, bw)
-        const poly = pathPolyline(path.points).map((p) => applyToPoint(m, p.x, p.y))
+        if (path.points.length < 2) continue
+        // world-space points (skinned path points may bind to their own bones)
+        const wpts = pathWorldPoints(path, world)
+        if (!wpts) continue
+        const poly = pathPolyline(wpts).map((p) => applyToPoint(viewMat, p.x, p.y))
         const sel = path.id === s.selectedPathId
         ctx.beginPath()
         ctx.moveTo(poly[0][0], poly[0][1])
@@ -613,8 +614,8 @@ export function Viewport() {
         ctx.lineWidth = sel ? 2.5 : 1.5
         ctx.stroke()
         if (s.tool === 'path') {
-          path.points.forEach((p, i) => {
-            const [px, py] = applyToPoint(m, p.x, p.y)
+          wpts.forEach((p, i) => {
+            const [px, py] = applyToPoint(viewMat, p.x, p.y)
             ctx.beginPath()
             ctx.arc(px, py, 4, 0, Math.PI * 2)
             ctx.fillStyle = i === 0 ? '#ff8a3d' : '#c08ce0'

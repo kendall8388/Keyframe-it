@@ -281,7 +281,10 @@ export interface Path {
   id: string
   name: string
   boneId: string
-  points: { x: number; y: number }[] // bone-local control points
+  // control points in `boneId`-local space. A point may bind to a DIFFERENT bone (skinned
+  // paths from Spine imports): its x/y are then local to that bone, and the curve deforms
+  // as those bones move.
+  points: { x: number; y: number; boneId?: string }[]
 }
 
 /** Constrains a bone to a position (0..1) along a path, oriented to the tangent. */
@@ -292,6 +295,11 @@ export interface PathConstraint {
   pathId: string
   position: number // 0..1 (setup)
   rotateToTangent: boolean
+  // bead-chain extras (Spine chain / chainScale imports): the NEXT bead's setup position.
+  // When set, tangent orientation aims at the next bead instead of the local tangent, and
+  // with `scaleToGap` the bone's scaleX stretches so its length spans the gap.
+  spanToNext?: number
+  scaleToGap?: boolean
 }
 
 /** A persistent IK target: the chain ending at `boneId` reaches toward (x,y) every frame. */
