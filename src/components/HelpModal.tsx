@@ -317,6 +317,8 @@ const SECTIONS: DocSection[] = [
         { k: 'Esc', d: 'Clear selection, or exit the image editor' },
       ] },
       { t: 'tip', text: 'Most buttons also show their shortcut in the tooltip when you hover them.' },
+      { t: 'sub', text: 'Scripting & AI agents' },
+      { t: 'tip', text: 'The editor exposes a scripting API on window.keyframe (open the browser console and run window.keyframe.help()). Read the document as JSON, pose and key bones by name, move the playhead, and export Spine JSON — handy for power users, test scripts, and AI browser agents like Claude. Edits are undoable and update the UI live.' },
     ],
   },
   {

@@ -22,6 +22,35 @@ Keyframe.it runs entirely in a modern web browser. It is aimed at game developer
 
 Free to use in the browser. Optional AI features use the user's own Anthropic API key (billed to them); donations are optional.
 
+## For AI agents driving the editor
+
+The stage is a canvas — there is no DOM to read, and dragging pixels is slow and
+error-prone. Instead use the scripting API exposed on `window.keyframe` (available on
+every page load, no setup):
+
+- `window.keyframe.help()` — one line per method; start here
+- `window.keyframe.describe()` — mode, active animation, playhead, counts
+- `window.keyframe.getState()` — the whole document as JSON: bones (with parents and
+  setup transforms), slots, animations with their keyed bones
+- `window.keyframe.getBone(name)` / `getWorldTransforms()` — numeric world positions
+  and rotations at the current playhead. Verify poses with numbers, not screenshots.
+- `window.keyframe.poseBone(name, {x?, y?, rotation?, scaleX?, scaleY?})` — set bone
+  values by name. Setup mode edits the rig; animate mode KEYS the pose at the playhead.
+- `window.keyframe.keyBone(name)`, `deleteKey(name, time)`, `setPlayhead(seconds)`,
+  `setMode('setup'|'animate')`, `setActiveAnimation(name)`, `createAnimation(name)`,
+  `play()`, `pause()`, `undo()`, `redo()`, `selectBone(name)`
+- `window.keyframe.loadExample('monkey')` — load a demo rig to work with
+- `await window.keyframe.exportSpineJson('4.2')` — the document as Spine JSON, to
+  check work end-to-end
+
+Mutations return `{ ok: true }` or `{ ok: false, error }`; errors name valid
+alternatives. Methods take bone/animation NAMES (from `getState()`), never internal
+ids. API edits are undoable and update the UI live.
+
+Typical loop: `getState()` → `setMode('animate')` → `setPlayhead(t)` →
+`poseBone(...)` per bone → `getWorldTransforms()` to verify → repeat at next time.
+
 ## Links
 
 - Web app: https://www.keyframe.it.com/
+- Live demo deep links: https://www.keyframe.it.com/?example=monkey (also: cat, gem, coin, seven, bell, cherry)

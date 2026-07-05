@@ -8,8 +8,10 @@ import { initAutosave } from './autosave'
 import { initTabs } from './tabs'
 import { useStore } from './store'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { installAgentApi } from './agentApi'
 
 initHistory()
+installAgentApi() // window.keyframe — scripting surface for AI agents & power users (see public/llms.txt)
 
 // Shareable demo deep links: ?example=monkey|cat|mesh-swap|gem|coin|seven|bell|cherry|blank
 // opens that example animating immediately — so a shared link lands in a live demo, not an

@@ -1,0 +1,253 @@
+// window.keyframe — a small, stable scripting surface for AI agents (Claude-in-Chrome,
+// Cowork, Playwright scripts, power users). Canvas apps are opaque to browser agents: there is
+// no DOM to read and dragging pixels is slow and error-prone. This API lets an agent read the
+// document as JSON and pose/key bones numerically instead.
+//
+// Design rules: name-based (no internal ids), every method returns plain JSON-safe data,
+// mutations return { ok } / { ok:false, error } instead of throwing, and `help()` makes the
+// whole surface discoverable from the console. Also described in public/llms.txt.
+import { useStore } from './store'
+import { undo as historyUndo, redo as historyRedo } from './history'
+import { poseWorld, resolveLocals } from './engine/pose'
+import type { SkeletonDoc, Transform } from './types'
+
+type Result = { ok: true } | { ok: false; error: string }
+const OK: Result = { ok: true }
+const err = (error: string): Result => ({ ok: false, error })
+const r2 = (n: number) => Math.round(n * 100) / 100
+
+const HELP: Record<string, string> = {
+  'help()': 'this list',
+  'describe()': 'app + project overview: mode, animation, playhead, counts',
+  'getState()': 'full document as JSON: bones, slots, animations, selection',
+  'getBone(name)': "one bone's setup values, current local pose and world position/rotation",
+  'getWorldTransforms()': 'every bone\'s world x/y/rotation at the current mode+playhead — verify poses without screenshots',
+  'selectBone(name)': 'select a bone (shows it in the Inspector)',
+  'poseBone(name, {x?,y?,rotation?,scaleX?,scaleY?})': 'set bone values. Setup mode edits the rig; animate mode KEYS the pose at the playhead',
+  'keyBone(name)': 'insert a keyframe for the bone at the playhead (current pose)',
+  'deleteKey(name, time)': 'remove that bone keyframe',
+  "setMode('setup'|'animate')": 'switch editor mode',
+  'setActiveAnimation(name)': 'switch clip by name',
+  'createAnimation(name)': 'new empty clip (returns its name)',
+  'setPlayhead(seconds)': 'move the playhead',
+  'play() / pause()': 'toggle playback',
+  'undo() / redo()': 'history',
+  "loadExample('monkey'|'cat'|'gem'|'coin'|'seven'|'bell'|'cherry')": 'load a demo project (replaces the current tab)',
+  'exportSpineJson(version?)': "async — the current doc as Spine JSON ('4.2' default or '3.8'); verify your work numerically",
+}
+
+const findBone = (name: string) => useStore.getState().doc.bones.find((b) => b.name === name)
+const activeAnim = () => {
+  const s = useStore.getState()
+  return s.doc.animations.find((a) => a.id === s.activeAnimationId) ?? null
+}
+
+/** Current local transform for a bone (animated when in animate mode). */
+function currentLocal(doc: SkeletonDoc, boneId: string): Transform {
+  const s = useStore.getState()
+  const anim = s.mode === 'animate' ? activeAnim() : null
+  const locals = resolveLocals(doc.bones, anim, s.playhead)
+  return locals.get(boneId) ?? doc.bones.find((b) => b.id === boneId)!.setup
+}
+
+export function installAgentApi() {
+  const api = {
+    version: 1,
+
+    help: () => Object.entries(HELP).map(([k, v]) => `${k} — ${v}`).join('\n'),
+
+    describe() {
+      const s = useStore.getState()
+      const anim = activeAnim()
+      return {
+        app: 'Keyframe.it — 2D skeletal animation editor (Spine-compatible)',
+        project: s.projectName,
+        mode: s.mode,
+        playhead: r2(s.playhead),
+        playing: s.playing,
+        recording: s.recording,
+        activeAnimation: anim ? { name: anim.name, duration: anim.duration, fps: s.doc.fps } : null,
+        counts: {
+          bones: s.doc.bones.length,
+          slots: s.doc.slots.length,
+          images: s.doc.images.length,
+          animations: s.doc.animations.length,
+          ikConstraints: s.doc.ikConstraints?.length ?? 0,
+        },
+        tip: 'window.keyframe.help() lists every method. Prefer poseBone/getWorldTransforms over canvas drags.',
+      }
+    },
+
+    getState() {
+      const s = useStore.getState()
+      const byId = new Map(s.doc.bones.map((b) => [b.id, b]))
+      return {
+        mode: s.mode,
+        playhead: r2(s.playhead),
+        selection: { bone: byId.get(s.selectedBoneId ?? '')?.name ?? null },
+        bones: s.doc.bones.map((b) => ({
+          name: b.name,
+          parent: b.parentId ? byId.get(b.parentId)?.name ?? null : null,
+          length: r2(b.length),
+          setup: { x: r2(b.setup.x), y: r2(b.setup.y), rotation: r2(b.setup.rotation), scaleX: r2(b.setup.scaleX), scaleY: r2(b.setup.scaleY) },
+        })),
+        slots: s.doc.slots.map((sl) => ({
+          name: sl.name,
+          bone: byId.get(sl.boneId)?.name ?? null,
+          image: s.doc.images.find((i) => i.id === sl.imageId)?.name ?? null,
+          order: sl.order,
+          hidden: !!sl.hidden,
+          hasMesh: !!sl.mesh,
+        })),
+        animations: s.doc.animations.map((a) => ({
+          name: a.name,
+          duration: a.duration,
+          keyedBones: Object.keys(a.tracks).map((id) => byId.get(id)?.name ?? '?'),
+          active: a.id === s.activeAnimationId,
+        })),
+      }
+    },
+
+    getBone(name: string) {
+      const s = useStore.getState()
+      const b = findBone(name)
+      if (!b) return err(`no bone named "${name}"`)
+      const local = currentLocal(s.doc, b.id)
+      const anim = s.mode === 'animate' ? activeAnim() : null
+      const world = poseWorld(s.doc, anim, s.playhead)
+      const m = world.get(b.id)
+      return {
+        ok: true,
+        name: b.name,
+        setup: { x: r2(b.setup.x), y: r2(b.setup.y), rotation: r2(b.setup.rotation), scaleX: r2(b.setup.scaleX), scaleY: r2(b.setup.scaleY) },
+        local: { x: r2(local.x), y: r2(local.y), rotation: r2(local.rotation), scaleX: r2(local.scaleX), scaleY: r2(local.scaleY) },
+        world: m ? { x: r2(m[4]), y: r2(m[5]), rotation: r2(Math.atan2(m[1], m[0]) * (180 / Math.PI)) } : null,
+      }
+    },
+
+    getWorldTransforms() {
+      const s = useStore.getState()
+      const anim = s.mode === 'animate' ? activeAnim() : null
+      const world = poseWorld(s.doc, anim, s.playhead)
+      const out: Record<string, { x: number; y: number; rotation: number }> = {}
+      for (const b of s.doc.bones) {
+        const m = world.get(b.id)
+        if (m) out[b.name] = { x: r2(m[4]), y: r2(m[5]), rotation: r2(Math.atan2(m[1], m[0]) * (180 / Math.PI)) }
+      }
+      return out
+    },
+
+    selectBone(name: string): Result {
+      const b = findBone(name)
+      if (!b) return err(`no bone named "${name}"`)
+      useStore.getState().selectBone(b.id)
+      return OK
+    },
+
+    poseBone(name: string, patch: Partial<Pick<Transform, 'x' | 'y' | 'rotation' | 'scaleX' | 'scaleY' | 'shearX' | 'shearY'>>): Result {
+      const s = useStore.getState()
+      const b = findBone(name)
+      if (!b) return err(`no bone named "${name}"`)
+      if (!patch || typeof patch !== 'object') return err('patch must be an object like {rotation: 15}')
+      const base = s.mode === 'animate' ? currentLocal(s.doc, b.id) : b.setup
+      const value: Transform = { ...base, ...patch }
+      if (s.mode === 'animate') {
+        // an agent posing in animate mode means "key this" — briefly force recording on
+        const wasRecording = s.recording
+        if (!wasRecording) useStore.setState({ recording: true })
+        useStore.getState().applyTransformEdit(b.id, value)
+        if (!wasRecording) useStore.setState({ recording: false })
+      } else {
+        useStore.getState().applyTransformEdit(b.id, value)
+      }
+      return OK
+    },
+
+    keyBone(name: string): Result {
+      const s = useStore.getState()
+      if (s.mode !== 'animate') return err('keyBone needs animate mode (setMode("animate"))')
+      const b = findBone(name)
+      if (!b) return err(`no bone named "${name}"`)
+      s.insertKeyframe(b.id, s.playhead)
+      return OK
+    },
+
+    deleteKey(name: string, time: number): Result {
+      const b = findBone(name)
+      if (!b) return err(`no bone named "${name}"`)
+      useStore.getState().deleteKeyframe(b.id, time)
+      return OK
+    },
+
+    setMode(mode: 'setup' | 'animate'): Result {
+      if (mode !== 'setup' && mode !== 'animate') return err("mode must be 'setup' or 'animate'")
+      useStore.getState().setMode(mode)
+      return OK
+    },
+
+    setActiveAnimation(name: string): Result {
+      const s = useStore.getState()
+      const a = s.doc.animations.find((x) => x.name === name)
+      if (!a) return err(`no animation named "${name}" (have: ${s.doc.animations.map((x) => x.name).join(', ') || 'none'})`)
+      s.setActiveAnimation(a.id)
+      if (s.mode !== 'animate') s.setMode('animate')
+      return OK
+    },
+
+    createAnimation(name?: string): { ok: true; name: string } {
+      const id = useStore.getState().createAnimation(name)
+      const a = useStore.getState().doc.animations.find((x) => x.id === id)!
+      return { ok: true, name: a.name }
+    },
+
+    setPlayhead(t: number): Result {
+      if (!Number.isFinite(t)) return err('playhead must be a number (seconds)')
+      useStore.getState().setPlayhead(t)
+      return OK
+    },
+
+    play(): Result {
+      const s = useStore.getState()
+      if (s.mode !== 'animate') s.setMode('animate')
+      useStore.setState({ playing: true })
+      return OK
+    },
+    pause(): Result {
+      useStore.setState({ playing: false })
+      return OK
+    },
+
+    undo(): Result {
+      historyUndo()
+      return OK
+    },
+    redo(): Result {
+      historyRedo()
+      return OK
+    },
+
+    loadExample(name: string): Result {
+      const s = useStore.getState()
+      const map: Record<string, () => void> = {
+        monkey: () => s.loadMonkeyExample(),
+        cat: () => s.loadExample(),
+        gem: () => s.loadSlotSymbol('gem'),
+        coin: () => s.loadSlotSymbol('coin'),
+        seven: () => s.loadSlotSymbol('seven'),
+        bell: () => s.loadSlotSymbol('bell'),
+        cherry: () => s.loadSlotSymbol('cherry'),
+      }
+      const load = map[name?.toLowerCase?.() ?? '']
+      if (!load) return err(`unknown example "${name}" (have: ${Object.keys(map).join(', ')})`)
+      load()
+      return OK
+    },
+
+    async exportSpineJson(version: '3.8' | '4.2' = '4.2'): Promise<string> {
+      const { buildSpineSkeleton } = await import('./spineExport')
+      return JSON.stringify(buildSpineSkeleton(useStore.getState().doc, version), null, 1)
+    },
+  }
+
+  ;(globalThis as unknown as { keyframe: typeof api }).keyframe = api
+}
