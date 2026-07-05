@@ -331,8 +331,10 @@ export function traceMeshFromImage(img: CanvasImageSource, asset: ImageAsset, op
   }
   if (pts.length < 3 || !tris.length) return { vertices: [], uvs: [], triangles: [], cols: 0, rows: 0 }
 
-  // to centred local space + UVs (UVs clamp: padded points just outside the image sample its edge)
+  // to centred local space + UVs. Padded points just outside the image keep RAW uvs (may leave
+  // [0,1]): the renderer's affine mapping stays well-conditioned and pixels beyond the bitmap
+  // are simply transparent. Clamping instead degenerates edge triangles → they vanish (crops).
   const vertices = pts.map((p) => ({ x: p.x - w / 2, y: p.y - h / 2 }))
-  const uvs = pts.map((p) => ({ u: Math.max(0, Math.min(1, p.x / w)), v: Math.max(0, Math.min(1, p.y / h)) }))
+  const uvs = pts.map((p) => ({ u: p.x / w, v: p.y / h }))
   return { vertices, uvs, triangles: tris, cols: 0, rows: 0 }
 }

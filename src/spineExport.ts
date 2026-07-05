@@ -25,8 +25,10 @@ const hex6 = (c: { r: number; g: number; b: number }) => hex2(c.r) + hex2(c.g) +
  *  position in bone-local space (bindX/bindY) — which is exactly Spine's weighted format, per bone:
  *  `boneCount, [boneIndex, x, y, weight]…`. Y is flipped to Spine's +y-up space; uvs pass through. */
 function weightedMeshAttachment(mesh: Mesh, asset: { width: number; height: number }, boneIndex: Map<string, number>): Record<string, unknown> {
+  // clamp: auto-mesh padding can push uvs past [0,1]; in a packed atlas that would bleed
+  // neighbouring regions, so exports pin them to the region edge
   const uvs: number[] = []
-  for (const uv of mesh.uvs) uvs.push(r3(uv.u), r3(uv.v))
+  for (const uv of mesh.uvs) uvs.push(r3(Math.max(0, Math.min(1, uv.u))), r3(Math.max(0, Math.min(1, uv.v))))
   const vertices: number[] = []
   for (let i = 0; i < mesh.vertices.length; i++) {
     const infl = mesh.weights![i] ?? []
@@ -41,8 +43,9 @@ function weightedMeshAttachment(mesh: Mesh, asset: { width: number; height: numb
  *  into the positions (Y-flipped). Same flip used by `deformTimeline` for the per-frame deltas. */
 function unweightedMeshAttachment(mesh: Mesh, asset: { width: number; height: number }, offset: Transform): Record<string, unknown> {
   const M = transformToMatrix(offset)
+  // clamp: see weightedMeshAttachment — padded uvs must not bleed atlas neighbours
   const uvs: number[] = []
-  for (const uv of mesh.uvs) uvs.push(r3(uv.u), r3(uv.v))
+  for (const uv of mesh.uvs) uvs.push(r3(Math.max(0, Math.min(1, uv.u))), r3(Math.max(0, Math.min(1, uv.v))))
   const vertices: number[] = []
   for (const v of mesh.vertices) {
     const [px, py] = applyToPoint(M, v.x, v.y)
