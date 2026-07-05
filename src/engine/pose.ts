@@ -679,22 +679,30 @@ function applyPathPass(doc: SkeletonDoc, anim: Animation | null, time: number, c
   return changed ? { curLocals: newLocals, world: computeWorldMatrices(doc.bones, newLocals) } : { curLocals, world }
 }
 
-/** IK pass (skipped when this clip turns IK off). */
+/** IK pass (skipped when this clip turns IK off). Constraints apply SEQUENTIALLY: each one
+ *  solves against the world pose left by the previous, so dependent constraints (e.g. a foot
+ *  aim after its leg's reach) see the already-IK'd chain — like Spine's ordered update cache. */
 function applyIkPass(doc: SkeletonDoc, anim: Animation | null, time: number, curLocals: Map<string, Transform>, world: Map<string, Mat>): Pass {
   const iks = doc.ikConstraints
   if (!iks || !iks.length || anim?.ikEnabled === false) return { curLocals, world }
   const byId = new Map(doc.bones.map((b) => [b.id, b]))
   const childCount = new Map<string, number>()
   for (const b of doc.bones) if (b.parentId) childCount.set(b.parentId, (childCount.get(b.parentId) ?? 0) + 1)
-  const newLocals = new Map(curLocals)
+  let locals = curLocals
+  let w = world
   let changed = false
   for (const con of iks) {
     const target = resolveIkTarget(anim, con.id, time, con.x, con.y)
     const mix = resolveIkMix(anim, con.id, time, con.mix ?? 1)
     if (mix <= 1e-3) continue // no IK influence at this time — leave the FK pose
-    if (solveIkInto(byId, childCount, world, curLocals, newLocals, { ...con, ...target, mix })) changed = true
+    const next = new Map(locals)
+    if (solveIkInto(byId, childCount, w, locals, next, { ...con, ...target, mix })) {
+      changed = true
+      locals = next
+      w = computeWorldMatrices(doc.bones, locals)
+    }
   }
-  return changed ? { curLocals: newLocals, world: computeWorldMatrices(doc.bones, newLocals) } : { curLocals, world }
+  return changed ? { curLocals: locals, world: w } : { curLocals, world }
 }
 
 const DEFAULT_CONSTRAINT_ORDER = ['transform', 'path', 'ik'] as const

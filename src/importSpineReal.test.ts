@@ -77,3 +77,48 @@ describe.skipIf(!have)('spine import vs real runtime (spineboy 4.2)', () => {
     expect(bySlot('gun').offset.scaleX).toBeGreaterThan(1.8)
   })
 })
+
+// A second real-world export: an all-mesh knight rig with four 2-bone IK chains (arms + legs)
+// and bone-timeline-only animations. Same ground-truth comparison against spine-core.
+const KDIR = `${DIR}/knight`
+const haveKnight = existsSync(`${KDIR}/CharacterSpineAnimation_01.json`)
+
+describe.skipIf(!haveKnight)('spine import vs real runtime (knight 4.2)', () => {
+  const skelJson = haveKnight ? JSON.parse(readFileSync(`${KDIR}/CharacterSpineAnimation_01.json`, 'utf8')) : {}
+  const atlasText = haveKnight ? readFileSync(`${KDIR}/CharacterAnimation_01.atlas.txt`, 'utf8') : ''
+  const sd = haveKnight
+    ? new core.SkeletonJson(new core.AtlasAttachmentLoader(makeAtlasFromText(atlasText))).readSkeletonData(skelJson)
+    : null!
+  const skeleton = haveKnight ? new core.Skeleton(sd) : null!
+  const { doc } = haveKnight ? spineToDoc(skelJson, parseAtlas(atlasText), new Map(), 'knight') : { doc: null! }
+  const boneIdByName = haveKnight ? new Map(doc.bones.map((b) => [b.name, b.id])) : new Map()
+  // IK chain bones: arms bone9/10 + bone4/5, legs bone13/14 + bone16/17, plus torso/hands/feet
+  const CHECK = ['bone', 'bone9', 'bone10', 'bone4', 'bone5', 'bone13', 'bone14', 'bone16', 'bone17']
+
+  const drift = (world: Map<string, unknown>, name: string) => {
+    const gt = skeleton.findBone(name)!
+    const m = world.get(boneIdByName.get(name)!) as number[]
+    return Math.hypot(m[4] - gt.worldX, m[5] - -gt.worldY)
+  }
+
+  it('reproduces the setup pose (FK + 4 IK chains)', () => {
+    skeleton.setToSetupPose()
+    skeleton.updateWorldTransform(core.Physics.update)
+    const world = poseWorld(doc, null, 0)
+    for (const name of CHECK) expect(drift(world, name), `${name} drift`).toBeLessThan(2)
+  })
+
+  it.each(['SwordAttak01', 'Walk', 'Run'])('tracks the runtime through %s', (animName) => {
+    const state = new core.AnimationState(new core.AnimationStateData(sd))
+    skeleton.setToSetupPose()
+    state.setAnimation(0, animName, true)
+    state.update(0.3)
+    state.apply(skeleton)
+    skeleton.updateWorldTransform(core.Physics.update)
+    const anim = doc.animations.find((a) => a.name === animName)!
+    const world = poseWorld(doc, anim, 0.3)
+    // our keyframes carry ONE easing for the whole transform (Spine curves each channel
+    // separately), so fast multi-channel moves (the sword swing) drift ~7 units mid-segment
+    for (const name of CHECK) expect(drift(world, name), `${animName} ${name} drift`).toBeLessThan(10)
+  })
+})

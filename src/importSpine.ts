@@ -40,7 +40,7 @@ export interface AtlasRegion {
 }
 
 export interface AtlasData {
-  pages: { name: string; width: number; height: number }[]
+  pages: { name: string; width: number; height: number; pma?: boolean }[]
   regions: AtlasRegion[]
 }
 
@@ -53,7 +53,7 @@ export function parseAtlas(text: string): AtlasData {
   const lines = text.split(/\r?\n/)
   const pages: AtlasData['pages'] = []
   const regions: AtlasRegion[] = []
-  let page: { name: string; width: number; height: number } | null = null
+  let page: AtlasData['pages'][number] | null = null
   let region: AtlasRegion | null = null
 
   const flush = () => { if (region) { regions.push(region); region = null } }
@@ -83,6 +83,7 @@ export function parseAtlas(text: string): AtlasData {
     const val = line.slice(colon + 1).trim()
     if (!indented && page && !region) {
       if (key === 'size') { const [w, h] = nums(val); page.width = w; page.height = h }
+      if (key === 'pma') page.pma = val === 'true' // texture RGB is premultiplied by alpha
       continue
     }
     if (region) {
@@ -103,13 +104,13 @@ export function parseAtlas(text: string): AtlasData {
   return { pages, regions }
 }
 
-/** Crop one atlas region out of its page image into its own (orig-sized) canvas, undoing rotation
- *  and whitespace trim, and return a PNG data URL + logical size. */
-export function sliceRegion(pageImg: HTMLImageElement, r: AtlasRegion): { src: string; width: number; height: number } {
+/** Crop one atlas region out of its page image into its own (orig-sized) canvas, undoing rotation,
+ *  whitespace trim and (optionally) premultiplied alpha, and return a PNG data URL + logical size. */
+export function sliceRegion(pageImg: HTMLImageElement, r: AtlasRegion, pma = false): { src: string; width: number; height: number } {
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, r.ow)
   canvas.height = Math.max(1, r.oh)
-  const ctx = canvas.getContext('2d')!
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
   // libgdx offset is from the bottom-left of the orig box; canvas is top-left y-down.
   const dx = r.ox
   const dy = r.oh - r.oy - r.h
@@ -123,6 +124,21 @@ export function sliceRegion(pageImg: HTMLImageElement, r: AtlasRegion): { src: s
     ctx.rotate(-Math.PI / 2)
     ctx.drawImage(pageImg, r.x, r.y, r.h, r.w, -r.w / 2, -r.h / 2, r.w, r.h)
     ctx.restore()
+  }
+  // pma pages store rgb ALREADY multiplied by alpha — divide it back out or soft edges go dark
+  if (pma) {
+    const id = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    const d = id.data
+    for (let i = 0; i < d.length; i += 4) {
+      const a = d[i + 3]
+      if (a > 0 && a < 255) {
+        const f = 255 / a
+        d[i] = Math.min(255, Math.round(d[i] * f))
+        d[i + 1] = Math.min(255, Math.round(d[i + 1] * f))
+        d[i + 2] = Math.min(255, Math.round(d[i + 2] * f))
+      }
+    }
+    ctx.putImageData(id, 0, 0)
   }
   return { src: canvas.toDataURL('image/png'), width: r.ow, height: r.oh }
 }
@@ -345,7 +361,7 @@ export function spineToDoc(
     if (!r) { warnings.push(`Atlas region "${regionName}" not found — its part will be empty.`); return null }
     const pageImg = pageImages.get(r.page) ?? (pageImages.size === 1 ? [...pageImages.values()][0] : undefined)
     if (!pageImg) { warnings.push(`Page image "${r.page}" not provided — "${regionName}" will be empty.`); return null }
-    const { src, width, height } = sliceRegion(pageImg, r)
+    const { src, width, height } = sliceRegion(pageImg, r, atlas.pages.find((p) => p.name === r.page)?.pma)
     const id = uid()
     images.push({ id, name: regionName, src, width, height })
     imageIdByRegion.set(regionName, id)
@@ -408,7 +424,11 @@ export function spineToDoc(
     flip: boolean; mix?: number; stretch?: boolean; softness?: number
   }
   const ikDefs: IkDef[] = []
-  for (const ik of (skel.ik as Record<string, unknown>[]) ?? []) {
+  // Spine applies constraints by their `order` field, not their JSON position — keep that order
+  const rawIks = [...(((skel.ik as Record<string, unknown>[]) ?? []))].sort(
+    (a, b) => ((a.order as number) ?? 0) - ((b.order as number) ?? 0),
+  )
+  for (const ik of rawIks) {
     const chainNames = (ik.bones as string[]) ?? []
     const effId = chainNames.length ? boneIdByName.get(chainNames[chainNames.length - 1]) : undefined
     const targetName = ik.target as string
