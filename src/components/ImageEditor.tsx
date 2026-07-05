@@ -133,6 +133,10 @@ export function ImageEditor() {
   const [tool, setTool] = useState<Tool>('eraser')
   const [size, setSize] = useState(18)
   const [hardness, setHardness] = useState(85)
+  const [strokeOpacity, setStrokeOpacity] = useState(100) // brush/eraser: per-STROKE opacity
+  // active reduced-opacity stroke: dabs accumulate at FULL alpha in `buf`, and the layer is
+  // rebuilt each frame as snap + buf@opacity — so one stroke is uniformly faint (no dab stacking)
+  const strokeBuf = useRef<{ snap: HTMLCanvasElement; buf: HTMLCanvasElement; erase: boolean; opacity: number } | null>(null)
   const [mirrorX, setMirrorX] = useState(false) // symmetry: mirror brush/eraser dabs across the vertical centre
   const [magnet, setMagnet] = useState(false) // lasso/poly: snap points to the nearest strong edge
   const [autoSelect, setAutoSelect] = useState(true) // move: clicking a part selects its layer first
@@ -272,6 +276,7 @@ export function ImageEditor() {
     // wand / magnet-capture reads are single-click actions — an occasional GPU readback there
     // costs a few ms once, not every frame.
     const ctx = disp.getContext('2d')!
+    applyStrokeBuffer() // live reduced-opacity stroke: rebuild its layer once per frame
     ctx.clearRect(0, 0, disp.width, disp.height)
     for (const L of layers) {
       if (!L.visible) continue
@@ -644,26 +649,56 @@ export function ImageEditor() {
     const col = erase ? '#000000' : color
     const r = size / 2
     const h = hardness / 100
-    const dabAt = (cx: number, cy: number) =>
-      composeMasked((ctx) => {
-        ctx.beginPath()
-        ctx.arc(cx, cy, r, 0, Math.PI * 2)
-        if (h >= 0.99) {
-          ctx.fillStyle = col
-        } else {
-          const g = ctx.createRadialGradient(cx, cy, Math.max(0.01, r * h), cx, cy, r)
-          g.addColorStop(0, hexToRgba(col, 1))
-          g.addColorStop(1, hexToRgba(col, 0))
-          ctx.fillStyle = g
-        }
-        ctx.fill()
-      }, erase)
+    const shape = (ctx: CanvasRenderingContext2D, cx: number, cy: number) => {
+      ctx.beginPath()
+      ctx.arc(cx, cy, r, 0, Math.PI * 2)
+      if (h >= 0.99) {
+        ctx.fillStyle = col
+      } else {
+        const g = ctx.createRadialGradient(cx, cy, Math.max(0.01, r * h), cx, cy, r)
+        g.addColorStop(0, hexToRgba(col, 1))
+        g.addColorStop(1, hexToRgba(col, 0))
+        ctx.fillStyle = g
+      }
+      ctx.fill()
+    }
+    const sb = strokeBuf.current
+    const dabAt = sb
+      ? (cx: number, cy: number) => shape(sb.buf.getContext('2d')!, cx, cy) // full alpha into the buffer
+      : (cx: number, cy: number) => composeMasked((ctx) => shape(ctx, cx, cy), erase)
     dabAt(x, y)
     if (mirrorX) {
       const mx = dims.w - x
       if (Math.abs(mx - x) > 0.5) dabAt(mx, y)
     }
     scheduleRecomposite()
+  }
+
+  // rebuild the active layer from the stroke buffer: original pixels, then the whole stroke
+  // applied ONCE at the stroke opacity (respecting the selection mask). Runs per composite
+  // frame while a reduced-opacity stroke is live, and finally on pointer-up.
+  const applyStrokeBuffer = () => {
+    const sb = strokeBuf.current
+    if (!sb) return
+    const cv = canvases.current.get(activeId)
+    if (!cv) return
+    let src: HTMLCanvasElement = sb.buf
+    if (selMask.current) {
+      const tmp = makeCanvas(dims.w, dims.h)
+      const tc = tmp.getContext('2d')!
+      tc.drawImage(sb.buf, 0, 0)
+      tc.globalCompositeOperation = 'destination-in'
+      tc.drawImage(selMask.current, 0, 0)
+      src = tmp
+    }
+    const ctx = cv.getContext('2d', { willReadFrequently: true })!
+    ctx.clearRect(0, 0, dims.w, dims.h)
+    ctx.drawImage(sb.snap, 0, 0)
+    ctx.save()
+    ctx.globalAlpha = sb.opacity
+    ctx.globalCompositeOperation = sb.erase ? 'destination-out' : 'source-over'
+    ctx.drawImage(src, 0, 0)
+    ctx.restore()
   }
 
   // select brush (quick mask): dabs paint INTO the selection mask instead of the layer.
@@ -1088,6 +1123,11 @@ export function ImageEditor() {
     }
     // brush / eraser
     snapshot()
+    if (strokeOpacity < 100) {
+      const snap = makeCanvas(dims.w, dims.h)
+      snap.getContext('2d')!.drawImage(active(), 0, 0)
+      strokeBuf.current = { snap, buf: makeCanvas(dims.w, dims.h), erase: drawTool === 'eraser', opacity: strokeOpacity / 100 }
+    }
     drawing.current = true
     if (e.shiftKey && lastEnd.current) {
       // Shift+click strokes a STRAIGHT LINE from the previous stroke's endpoint (Photoshop-style)
@@ -1201,6 +1241,12 @@ export function ImageEditor() {
     // remember where this stroke ended so Shift+click can stroke a straight line from it
     if (drawing.current && lastPt.current && (drawTool === 'brush' || drawTool === 'eraser')) {
       lastEnd.current = lastPt.current
+    }
+    // finish a reduced-opacity stroke: bake the buffer into the layer one last time
+    if (strokeBuf.current) {
+      applyStrokeBuffer()
+      strokeBuf.current = null
+      scheduleRecomposite()
     }
     drawing.current = false
     lastPt.current = null
@@ -1911,6 +1957,7 @@ export function ImageEditor() {
             {(tool === 'brush' || tool === 'eraser') && (
               <>
                 <label className="field"><span>hardness</span><input type="range" min={0} max={100} value={hardness} onChange={(e) => setHardness(+e.target.value)} /><span className="range-val">{hardness}</span></label>
+                <label className="field" title="Per-stroke opacity — one pass erases/paints this faintly, no matter how much the stroke overlaps itself"><span>opacity</span><input type="range" min={5} max={100} value={strokeOpacity} onChange={(e) => setStrokeOpacity(+e.target.value)} /><span className="range-val">{strokeOpacity}</span></label>
                 <button
                   className={'mini' + (mirrorX ? ' on' : '')}
                   onClick={() => setMirrorX(!mirrorX)}
