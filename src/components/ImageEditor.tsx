@@ -931,6 +931,11 @@ export function ImageEditor() {
   const applyTransform = () => {
     if (tfSrc.current) {
       snapshot()
+      // a PURE translation must land on whole pixels — fractional offsets resample the whole
+      // layer into permanent blur. Rotation/scale resample inherently, so leave those exact.
+      if (tf.current.rot === 0 && tf.current.s === 1) {
+        tf.current = { ...tf.current, tx: Math.round(tf.current.tx), ty: Math.round(tf.current.ty) }
+      }
       const out = makeCanvas(dims.w, dims.h)
       const o = out.getContext('2d')!
       applyTf(o)
@@ -1135,7 +1140,8 @@ export function ImageEditor() {
         if (!cv) return
         const ctx = cv.getContext('2d', { willReadFrequently: true })!
         ctx.clearRect(0, 0, dims.w, dims.h)
-        ctx.drawImage(m.src, p.x - m.x, p.y - m.y)
+        // integer offsets only — a fractional drawImage resamples the whole layer (permanent blur)
+        ctx.drawImage(m.src, Math.round(p.x - m.x), Math.round(p.y - m.y))
         scheduleRecomposite()
       }
       return
