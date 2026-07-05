@@ -518,7 +518,8 @@ export function applyTransformConstraints(
   let changed = false
   for (const con of cons) {
     const mix = resolveTransformMix(anim, con, time)
-    if (mix <= 0 || !con.mappings.length) continue
+    // NEGATIVE mixes are valid (inverse-follow, e.g. a head that counter-rotates) — only 0 is a no-op
+    if (mix === 0 || !con.mappings.length) continue
     const srcLocal = out.get(con.sourceId)
     const tgtLocal = out.get(con.targetId)
     if (!srcLocal || !tgtLocal) continue
@@ -772,13 +773,17 @@ function solveIkInto(
   const mix = con.mix ?? 1
   const eff = byId.get(con.boneId)
   if (!eff) return false
-  const maxChain = con.chain && con.chain > 0 ? con.chain : 8
+  // an EXPLICIT chain length (imports, or a user-set count) walks exactly that many bones even
+  // across hierarchy branches — Spine constraints declare their chain outright. Without one,
+  // auto-build the chain but stop at branches so we don't grab unrelated limbs.
+  const explicit = !!con.chain && con.chain > 0
+  const maxChain = explicit ? con.chain! : 8
   const chain: Bone[] = [eff]
   let cur = eff
   while (
     cur.parentId &&
     cur.parentId !== 'root' &&
-    (childCount.get(cur.parentId) ?? 0) === 1 &&
+    (explicit || (childCount.get(cur.parentId) ?? 0) === 1) &&
     chain.length < maxChain
   ) {
     const par = byId.get(cur.parentId)
@@ -971,20 +976,26 @@ export function computeWorldMatrices(
     if (!bone.parentId) {
       mat = localMat
     } else {
-      let pm = resolve(bone.parentId)
-      // transform inheritance: a bone can ignore its parent's rotation and/or scale
-      // (Spine-style) — keep the parent's position but neutralise the opted-out parts.
+      const pm = resolve(bone.parentId)
+      // transform inheritance: a bone can ignore its parent's rotation and/or scale. Spine
+      // semantics: the bone's POSITION always inherits the full parent transform (the local
+      // x/y offset rotates/scales with the parent); only the bone's own AXES drop the
+      // opted-out parts.
       if (bone.inheritRotation === false || bone.inheritScale === false) {
+        const [wx, wy] = applyToPoint(pm, local.x, local.y)
         const d = decompose(pm)
-        pm = transformToMatrix({
-          x: d.x,
-          y: d.y,
+        const basis = transformToMatrix({
+          x: 0,
+          y: 0,
           rotation: bone.inheritRotation === false ? 0 : d.rotation,
           scaleX: bone.inheritScale === false ? 1 : d.scaleX,
           scaleY: bone.inheritScale === false ? 1 : d.scaleY,
         })
+        const axes = multiply(basis, transformToMatrix({ ...local, x: 0, y: 0 }))
+        mat = [axes[0], axes[1], axes[2], axes[3], wx, wy] as Mat
+      } else {
+        mat = multiply(pm, localMat)
       }
-      mat = multiply(pm, localMat)
     }
     world.set(boneId, mat)
     return mat

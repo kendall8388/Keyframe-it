@@ -88,6 +88,56 @@ describe.skipIf(!have)('spine import vs real runtime (spineboy 4.2)', () => {
   })
 })
 
+// Broad sweep across the official Spine example exports — each stresses different features.
+// Asserts the WORST bone drift at setup and in one animation frame. Known residuals:
+// stretchyman rides on unimported path constraints; celestial's swing and raptor's roar lean on
+// physics / animated IK softness (both approximated); dragon's flap hits the one-easing-per-key
+// limit on fast multi-channel moves.
+const SWEEP = [
+  // raptor's walk/roar animate IK softness (approximated) — jump exercises the leg IK without it
+  { dir: 'raptor', json: 'raptor-pro.json', atlas: 'raptor.atlas', setupMax: 2, anim: 'jump', animMax: 15 },
+  { dir: 'goblins', json: 'goblins-pro.json', atlas: 'goblins.atlas', setupMax: 1, anim: 'walk', animMax: 2 },
+  { dir: 'coin', json: 'coin-pro.json', atlas: 'coin.atlas', setupMax: 1, anim: 'animation', animMax: 2 },
+  { dir: 'dragon', json: 'dragon-ess.json', atlas: 'dragon.atlas', setupMax: 1, anim: 'flying', animMax: 35 },
+  { dir: 'owl', json: 'owl-pro.json', atlas: 'owl.atlas', setupMax: 1, anim: 'idle', animMax: 2 },
+  { dir: 'celestial-circus', json: 'celestial-circus-pro.json', atlas: 'celestial-circus.atlas', setupMax: 1, anim: 'eyeblink', animMax: 2 },
+]
+
+describe('spine import sweep vs real runtime', () => {
+  for (const c of SWEEP) {
+    const p = `${DIR}/${c.dir}`
+    it.skipIf(!existsSync(`${p}/${c.json}`))(`${c.dir}: setup ≤ ${c.setupMax}, ${c.anim} ≤ ${c.animMax}`, () => {
+      const skelJson = JSON.parse(readFileSync(`${p}/${c.json}`, 'utf8'))
+      const atlasText = readFileSync(`${p}/${c.atlas}`, 'utf8')
+      const sd = new core.SkeletonJson(new core.AtlasAttachmentLoader(makeAtlasFromText(atlasText))).readSkeletonData(skelJson)
+      const skeleton = new core.Skeleton(sd)
+      const { doc } = spineToDoc(skelJson, parseAtlas(atlasText), new Map(), c.dir)
+      const byName = new Map(doc.bones.map((b) => [b.name, b.id]))
+      const worst = (world: Map<string, unknown>) => {
+        let w = 0
+        for (const gt of skeleton.bones) {
+          const m = world.get(byName.get(gt.data.name) ?? '') as number[] | undefined
+          if (m) w = Math.max(w, Math.hypot(m[4] - gt.worldX, m[5] - -gt.worldY))
+        }
+        return w
+      }
+      skeleton.setToSetupPose()
+      skeleton.updateWorldTransform(core.Physics.update)
+      expect(worst(poseWorld(doc, null, 0)), 'setup').toBeLessThan(c.setupMax)
+
+      const anim = doc.animations.find((a) => a.name === c.anim)!
+      const t = anim.duration * 0.4
+      const state = new core.AnimationState(new core.AnimationStateData(sd))
+      skeleton.setToSetupPose()
+      state.setAnimation(0, c.anim, true)
+      state.update(t)
+      state.apply(skeleton)
+      skeleton.updateWorldTransform(core.Physics.update)
+      expect(worst(poseWorld(doc, anim, t)), c.anim).toBeLessThan(c.animMax)
+    })
+  }
+})
+
 // A second real-world export: an all-mesh knight rig with four 2-bone IK chains (arms + legs)
 // and bone-timeline-only animations. Same ground-truth comparison against spine-core.
 const KDIR = `${DIR}/knight`

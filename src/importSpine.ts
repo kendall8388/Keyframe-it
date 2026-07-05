@@ -11,13 +11,16 @@
 // region attachments, point attachments, and per-clip bone / color (incl. two-colour) / attachment /
 // draw-order timelines + named events with payloads. Spine 4.2 physics constraints import as bone
 // springs. IK constraints import as world-position targets (pinned to the target bone's world
-// position, sampled across each animation that moves it, with mix timelines). Mesh attachments
-// import as flat regions (their FFD/weights are dropped, mirroring the exporter), and
-// clipping / path / transform constraints are not reconstructed.
+// position, sampled across each animation that moves it, with mix timelines). Transform
+// constraints import as property-mapping constraints (identity rows + offsets, split per
+// distinct per-property mix, with mix timelines). Mesh attachments import as flat regions
+// (their FFD/weights are dropped, mirroring the exporter), and clipping / path constraints
+// are not reconstructed.
 
 import type {
   Animation, AnimEvent, Bone, BoneTrack, ColorTrack, AttachmentTrack, DrawOrderTrack,
-  Easing, IkConstraint, IkMixTrack, ImageAsset, Keyframe, PointAttachment, SkeletonDoc, Slot, SpringConfig, Transform,
+  Easing, IkConstraint, IkMixTrack, ImageAsset, Keyframe, PointAttachment, SkeletonDoc, Slot, SpringConfig,
+  Transform, TransformConstraint, TransformTrack,
 } from './types'
 import { IDENTITY_TRANSFORM } from './types'
 import { computeWorldMatrices, resolveLocals } from './engine/pose'
@@ -179,6 +182,21 @@ const easingOf = (curve: SpineCurve): Easing => (curve === 'stepped' ? 'step' : 
 
 const SOFTNESS_WARNING =
   'Animated IK softness is not supported (constraint softness stays fixed) — limbs may differ by a few pixels near full extension.'
+
+// Spine transform-constraint mixes, with the JSON's default rules: absent = 1,
+// mixY falls back to mixX, mixScaleY falls back to mixScaleX.
+type TcProp = 'rotation' | 'x' | 'y' | 'scaleX' | 'scaleY' | 'shearY'
+const TC_PROPS: TcProp[] = ['rotation', 'x', 'y', 'scaleX', 'scaleY', 'shearY']
+function tcMixOf(k: Record<string, unknown>, p: TcProp): number {
+  switch (p) {
+    case 'rotation': return (k.mixRotate as number) ?? 1
+    case 'x': return (k.mixX as number) ?? 1
+    case 'y': return (k.mixY as number) ?? ((k.mixX as number) ?? 1)
+    case 'scaleX': return (k.mixScaleX as number) ?? 1
+    case 'scaleY': return (k.mixScaleY as number) ?? ((k.mixScaleX as number) ?? 1)
+    case 'shearY': return (k.mixShearY as number) ?? 1
+  }
+}
 
 /** Normalize one channel's bezier handles to CSS-style [x1,y1,x2,y2] in 0..1 progress space.
  *  Spine 4.x stores ABSOLUTE control points (time/value); 3.8 stores them already normalized. */
@@ -347,8 +365,6 @@ export function spineToDoc(
   const regionByName = new Map(atlas.regions.map((r) => [r.name, r]))
   // 4.x stores bezier control points as absolute time/value pairs; 3.x already normalized
   const absoluteCurves = !(((skel.skeleton as { spine?: string })?.spine ?? '4').startsWith('3'))
-  const nTransformCons = ((skel.transform as unknown[]) ?? []).length
-  if (nTransformCons) warnings.push(`${nTransformCons} transform constraint${nTransformCons === 1 ? '' : 's'} not imported (v1) — some secondary motion may differ.`)
   const nPathCons = ((skel.path as unknown[]) ?? []).length
   if (nPathCons) warnings.push(`${nPathCons} path constraint${nPathCons === 1 ? '' : 's'} not imported (v1).`)
 
@@ -468,6 +484,78 @@ export function spineToDoc(
   let setupWorldMats: Map<string, ReturnType<typeof invert>> | null = null
   const setupWorld = () => (setupWorldMats ??= computeWorldMatrices(bones as unknown as Bone[], new Map(bones.map((b) => [b.id, b.setup]))))
   const boneIdByIndex = rawBones.map((b) => boneIdByName.get(b.name as string)!)
+
+  // ---- transform constraints — Spine blends each constrained bone toward a TARGET bone by
+  // per-property mixes. Our mapper model expresses that as identity property rows (+offset);
+  // properties with different mixes split into separate constraints (ours carries one mix). ----
+  const transformConstraints: TransformConstraint[] = []
+  const tcGroups = new Map<string, { id: string; prop: TcProp }[]>() // spine name -> our groups (for mix timelines)
+  {
+    const rawTcs = [...(((skel.transform as Record<string, unknown>[]) ?? []))].sort(
+      (a, b) => ((a.order as number) ?? 0) - ((b.order as number) ?? 0),
+    )
+    const rawAnimsAll = (skel.animations as Record<string, Record<string, unknown>>) ?? {}
+    for (const tc of rawTcs) {
+      const name = (tc.name as string) ?? 'transform'
+      const srcId = boneIdByName.get(tc.target as string)
+      const boneNames = (tc.bones as string[]) ?? []
+      if (!srcId || !boneNames.length) {
+        warnings.push(`Transform constraint "${name}" skipped — its bones/target were not found.`)
+        continue
+      }
+      const local = tc.local === true
+      const additive = tc.relative === true
+      // a property participates when its setup mix ≠ 0 OR any animation keys it away from 0
+      const animKeys = Object.values(rawAnimsAll)
+        .flatMap((b) => (((b.transform as Record<string, Record<string, unknown>[]>) ?? {})[name]) ?? [])
+      const active = TC_PROPS.filter((p) => tcMixOf(tc, p) !== 0 || animKeys.some((k) => tcMixOf(k, p) !== 0))
+      if (!active.length) continue
+      // offsets → doc space. Spine rotates world-mode x/y offsets with the target's live
+      // rotation; we pin them to the target's SETUP rotation (static approximation).
+      const offRotDoc = -((tc.rotation as number) ?? 0)
+      let offX = (tc.x as number) ?? 0
+      let offY = -((tc.y as number) ?? 0)
+      if (!local && (offX || offY)) {
+        const tw = setupWorld().get(srcId)
+        const th = tw ? Math.atan2(tw[1], tw[0]) : 0
+        const c = Math.cos(th), s = Math.sin(th)
+        ;[offX, offY] = [offX * c - offY * s, offX * s + offY * c]
+        warnings.push(`Transform constraint "${name}": translation offsets are pinned to the target's setup rotation (approximation).`)
+      }
+      const offsetOf = (p: TcProp): number =>
+        p === 'rotation' ? offRotDoc
+        : p === 'x' ? offX
+        : p === 'y' ? offY
+        : p === 'scaleX' ? ((tc.scaleX as number) ?? 0)
+        : p === 'scaleY' ? ((tc.scaleY as number) ?? 0)
+        : -((tc.shearY as number) ?? 0)
+      // group active properties by setup mix — each distinct mix becomes one of our constraints
+      const groups = new Map<number, TcProp[]>()
+      for (const p of active) groups.set(tcMixOf(tc, p), [...(groups.get(tcMixOf(tc, p)) ?? []), p])
+      const entry: { id: string; prop: TcProp }[] = []
+      for (const [mixVal, groupProps] of groups) {
+        for (const bName of boneNames) {
+          const tgtId = boneIdByName.get(bName)
+          if (!tgtId) continue
+          const id = uid()
+          const suffix = (groups.size > 1 ? ` (${groupProps.join('/')})` : '') + (boneNames.length > 1 ? ` · ${bName}` : '')
+          transformConstraints.push({
+            id,
+            name: name + suffix,
+            sourceId: srcId,
+            targetId: tgtId,
+            mix: mixVal,
+            mappings: groupProps.map((p) => ({ from: p, to: p, inMin: 0, inMax: 1, outMin: offsetOf(p), outMax: offsetOf(p) + 1 })),
+            sourceLocal: local,
+            targetLocal: local,
+            ...(additive ? { additive: true } : {}),
+          })
+          entry.push({ id, prop: groupProps[0] })
+        }
+      }
+      tcGroups.set(name, entry)
+    }
+  }
 
   // mesh → flat region: fit an affine map from the mesh's UV↔vertex pairs to recover where the
   // flat image sits in the slot's bone space (position/rotation/scale, incl. atlas scale + mirror)
@@ -676,6 +764,31 @@ export function spineToDoc(
       }
     }
 
+    // transform-constraint mix timelines — one track per imported group, sampling ITS property
+    const transformTracks: Record<string, TransformTrack> = {}
+    for (const [tcName, keys] of Object.entries((body.transform as Record<string, ({ time?: number; curve?: SpineCurve } & Record<string, unknown>)[]>) ?? {})) {
+      const entry = tcGroups.get(tcName)
+      if (!entry?.length || !keys?.length) continue
+      for (const g of entry) {
+        transformTracks[g.id] = {
+          constraintId: g.id,
+          keys: keys.map((k, i) => {
+            noteTime(k.time ?? 0)
+            const n = keys[i + 1]
+            const bz = Array.isArray(k.curve) && n
+              ? normBezier((k.curve as number[]).slice(0, 4), k.time ?? 0, tcMixOf(k, g.prop), n.time ?? 0, tcMixOf(n, g.prop), absoluteCurves)
+              : undefined
+            return {
+              time: k.time ?? 0,
+              mix: tcMixOf(k, g.prop),
+              easing: (k.curve === 'stepped' ? 'step' : bz ? 'bezier' : 'linear') as Easing,
+              ...(bz ? { bezier: bz } : {}),
+            }
+          }),
+        }
+      }
+    }
+
     if (body.deform) warnings.push(`Animation "${animName}" has mesh deform timelines — not imported (v1).`)
 
     let events: AnimEvent[] | undefined
@@ -716,6 +829,7 @@ export function spineToDoc(
       ...(Object.keys(attachmentTracks).length ? { attachmentTracks } : {}),
       ...(drawOrderTrack ? { drawOrderTrack } : {}),
       ...(Object.keys(ikMixTracks).length ? { ikMixTracks } : {}),
+      ...(Object.keys(transformTracks).length ? { transformTracks } : {}),
       ...(events ? { events } : {}),
     })
   }
@@ -799,6 +913,16 @@ export function spineToDoc(
     animations,
     ...(points.length ? { points } : {}),
     ...(ikConstraints.length ? { ikConstraints } : {}),
+    ...(transformConstraints.length ? { transformConstraints } : {}),
+    // Spine applies constraints interleaved by per-constraint `order`; our engine runs pass
+    // kinds. Pick the pass order that best matches the average declared orders.
+    ...(transformConstraints.length && ikConstraints.length && (() => {
+      const mean = (arr: Record<string, unknown>[]) =>
+        arr.length ? arr.reduce((s, c) => s + ((c.order as number) ?? 0), 0) / arr.length : 0
+      return mean((skel.transform as Record<string, unknown>[]) ?? []) > mean((skel.ik as Record<string, unknown>[]) ?? [])
+    })()
+      ? { constraintOrder: ['path', 'ik', 'transform'] as ('transform' | 'path' | 'ik')[] }
+      : {}),
     fps: 30,
   }
   return { doc, warnings: [...new Set(warnings)] } // attachment keys re-resolve → dedupe
