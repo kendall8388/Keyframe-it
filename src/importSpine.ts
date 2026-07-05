@@ -161,6 +161,30 @@ function fitAffine(uvs: number[], pts: { x: number; y: number }[]): { a: number;
 type SpineCurve = 'stepped' | undefined | number | number[]
 const easingOf = (curve: SpineCurve): Easing => (curve === 'stepped' ? 'step' : 'linear')
 
+const SOFTNESS_WARNING =
+  'Animated IK softness is not supported (constraint softness stays fixed) — limbs may differ by a few pixels near full extension.'
+
+/** Normalize one channel's bezier handles to CSS-style [x1,y1,x2,y2] in 0..1 progress space.
+ *  Spine 4.x stores ABSOLUTE control points (time/value); 3.8 stores them already normalized. */
+function normBezier(
+  arr: number[], t0: number, v0: number, t1: number, v1: number, absolute: boolean,
+): [number, number, number, number] | undefined {
+  if (arr.length < 4) return undefined
+  let [x1, y1, x2, y2] = arr
+  if (absolute) {
+    const dt = t1 - t0
+    if (dt <= 1e-9) return undefined
+    x1 = (x1 - t0) / dt
+    x2 = (x2 - t0) / dt
+    const dv = v1 - v0
+    if (Math.abs(dv) < 1e-9) { y1 = x1; y2 = x2 } // flat channel — identity shaping
+    else { y1 = (y1 - v0) / dv; y2 = (y2 - v0) / dv }
+  }
+  if (![x1, y1, x2, y2].every(Number.isFinite)) return undefined
+  const cl = (v: number) => Math.max(0, Math.min(1, v))
+  return [cl(x1), y1, cl(x2), y2] // y may overshoot 0..1 (that's a valid ease)
+}
+
 const hexChannel = (s: string, i: number) => parseInt(s.slice(i, i + 2) || 'ff', 16) / 255
 const parseColor = (hex: string) => ({
   r: hexChannel(hex, 0), g: hexChannel(hex, 2), b: hexChannel(hex, 4), a: hex.length >= 8 ? hexChannel(hex, 6) : 1,
@@ -179,50 +203,86 @@ function sampleChannel(keys: { time: number; v: number }[], t: number, dflt: num
   return last.v
 }
 
+interface SpineKeyCurve { curve?: SpineCurve; c2?: number; c3?: number; c4?: number }
 interface SpineBoneTimeline {
-  rotate?: { time?: number; angle?: number; value?: number; curve?: SpineCurve }[]
-  translate?: { time?: number; x?: number; y?: number; curve?: SpineCurve }[]
-  scale?: { time?: number; x?: number; y?: number; curve?: SpineCurve }[]
-  shear?: { time?: number; x?: number; y?: number; curve?: SpineCurve }[]
+  rotate?: ({ time?: number; angle?: number; value?: number } & SpineKeyCurve)[]
+  translate?: ({ time?: number; x?: number; y?: number } & SpineKeyCurve)[]
+  scale?: ({ time?: number; x?: number; y?: number } & SpineKeyCurve)[]
+  shear?: ({ time?: number; x?: number; y?: number } & SpineKeyCurve)[]
 }
 
-/** Rebuild one bone's absolute-transform track from Spine's relative rotate/translate/scale/shear lists. */
-function boneTrackFromSpine(boneId: string, setup: Transform, tl: SpineBoneTimeline): BoneTrack | null {
+// 3.8 sometimes splits handles across fields: curve = cx1, c2/c3/c4 the rest
+const asCurve = (k: SpineKeyCurve): SpineCurve =>
+  typeof k.curve === 'number' ? [k.curve, k.c2 ?? 0, k.c3 ?? 1, k.c4 ?? 1] : k.curve
+
+type Chan = { time: number; v: number; curve?: SpineCurve }[]
+
+/** Rebuild one bone's absolute-transform track from Spine's relative rotate/translate/scale/shear
+ *  lists, keeping stepped/bezier easing. `absoluteCurves` = 4.x (absolute control points). */
+function boneTrackFromSpine(boneId: string, setup: Transform, tl: SpineBoneTimeline, absoluteCurves: boolean): BoneTrack | null {
   // 3.8 rotate keys use `angle`, 4.2 uses `value` — accept either
-  const rot = (tl.rotate ?? []).map((k) => ({ time: k.time ?? 0, v: k.angle ?? k.value ?? 0, curve: k.curve }))
-  const tx = (tl.translate ?? []).map((k) => ({ time: k.time ?? 0, v: k.x ?? 0, curve: k.curve }))
-  const ty = (tl.translate ?? []).map((k) => ({ time: k.time ?? 0, v: k.y ?? 0 }))
-  const sx = (tl.scale ?? []).map((k) => ({ time: k.time ?? 0, v: k.x ?? 1, curve: k.curve }))
-  const sy = (tl.scale ?? []).map((k) => ({ time: k.time ?? 0, v: k.y ?? 1 }))
-  const shx = (tl.shear ?? []).map((k) => ({ time: k.time ?? 0, v: k.x ?? 0, curve: k.curve }))
-  const shy = (tl.shear ?? []).map((k) => ({ time: k.time ?? 0, v: k.y ?? 0 }))
+  const rot: Chan = (tl.rotate ?? []).map((k) => ({ time: k.time ?? 0, v: k.angle ?? k.value ?? 0, curve: asCurve(k) }))
+  const tx: Chan = (tl.translate ?? []).map((k) => ({ time: k.time ?? 0, v: k.x ?? 0, curve: asCurve(k) }))
+  const ty: Chan = (tl.translate ?? []).map((k) => ({ time: k.time ?? 0, v: k.y ?? 0, curve: asCurve(k) }))
+  const sx: Chan = (tl.scale ?? []).map((k) => ({ time: k.time ?? 0, v: k.x ?? 1, curve: asCurve(k) }))
+  const sy: Chan = (tl.scale ?? []).map((k) => ({ time: k.time ?? 0, v: k.y ?? 1, curve: asCurve(k) }))
+  const shx: Chan = (tl.shear ?? []).map((k) => ({ time: k.time ?? 0, v: k.x ?? 0, curve: asCurve(k) }))
+  const shy: Chan = (tl.shear ?? []).map((k) => ({ time: k.time ?? 0, v: k.y ?? 0, curve: asCurve(k) }))
   if (!rot.length && !tx.length && !sx.length && !shx.length) return null
   const hasShear = shx.length > 0 || !!setup.shearX || !!setup.shearY
 
-  // union of all key times across channels, with the easing/curve seen at that exact time
-  const times = new Map<number, Easing>()
-  const note = (t: number, c: SpineCurve) => { const e = easingOf(c); if (e === 'step' || !times.has(t)) times.set(t, e) }
-  for (const k of rot) note(k.time, k.curve)
-  for (const k of tx) note(k.time, k.curve)
-  for (const k of sx) note(k.time, k.curve)
-  for (const k of shx) note(k.time, k.curve)
+  // union of all key times across channels. Each merged key carries ONE easing, so pick the
+  // best candidate seen at that time: stepped wins, else the bezier of the channel that moves
+  // the most (its shaping matters most), else linear.
+  const times = new Map<number, { e: Easing; bz?: [number, number, number, number]; w: number }>()
+  const noteChan = (chan: Chan, off: number) => {
+    for (let i = 0; i < chan.length; i++) {
+      const k = chan[i], n = chan[i + 1]
+      let e: Easing = 'linear'
+      let bz: [number, number, number, number] | undefined
+      let w = 0
+      if (k.curve === 'stepped') e = 'step'
+      else if (Array.isArray(k.curve) && n) {
+        // 4.x packs one 4-tuple per channel (translate/scale/shear: x at 0, y at 4);
+        // 3.8 shares one normalized 4-tuple across the whole timeline
+        const arr = absoluteCurves
+          ? (k.curve.length >= off + 4 ? k.curve.slice(off, off + 4) : undefined)
+          : k.curve.slice(0, 4)
+        const b = arr && normBezier(arr, k.time, k.v, n.time, n.v, absoluteCurves)
+        if (b) { e = 'bezier'; bz = b; w = Math.abs(n.v - k.v) }
+      }
+      const prev = times.get(k.time)
+      const wins = !prev
+        || (prev.e !== 'step' && (e === 'step'
+          || (e === 'bezier' && (prev.e !== 'bezier' || w > prev.w))))
+      if (wins) times.set(k.time, { e, bz, w })
+    }
+  }
+  noteChan(rot, 0)
+  noteChan(tx, 0); noteChan(ty, 4)
+  noteChan(sx, 0); noteChan(sy, 4)
+  noteChan(shx, 0); noteChan(shy, 4)
 
-  const keys: Keyframe[] = [...times.keys()].sort((a, b) => a - b).map((t) => ({
-    time: t,
-    easing: times.get(t)!,
-    value: {
-      // Spine: doc delta = -angle (CCW→CW); x same; y flipped; scale is a ratio; shear CCW like rotation
-      x: setup.x + sampleChannel(tx, t, 0),
-      y: setup.y - sampleChannel(ty, t, 0),
-      rotation: setup.rotation - sampleChannel(rot, t, 0),
-      scaleX: setup.scaleX * sampleChannel(sx, t, 1),
-      scaleY: setup.scaleY * sampleChannel(sy, t, 1),
-      ...(hasShear ? {
-        shearX: (setup.shearX ?? 0) - sampleChannel(shx, t, 0),
-        shearY: (setup.shearY ?? 0) - sampleChannel(shy, t, 0),
-      } : {}),
-    },
-  }))
+  const keys: Keyframe[] = [...times.keys()].sort((a, b) => a - b).map((t) => {
+    const ent = times.get(t)!
+    return {
+      time: t,
+      easing: ent.e,
+      ...(ent.bz ? { bezier: ent.bz } : {}),
+      value: {
+        // Spine: doc delta = -angle (CCW→CW); x same; y flipped; scale is a ratio; shear CCW like rotation
+        x: setup.x + sampleChannel(tx, t, 0),
+        y: setup.y - sampleChannel(ty, t, 0),
+        rotation: setup.rotation - sampleChannel(rot, t, 0),
+        scaleX: setup.scaleX * sampleChannel(sx, t, 1),
+        scaleY: setup.scaleY * sampleChannel(sy, t, 1),
+        ...(hasShear ? {
+          shearX: (setup.shearX ?? 0) - sampleChannel(shx, t, 0),
+          shearY: (setup.shearY ?? 0) - sampleChannel(shy, t, 0),
+        } : {}),
+      },
+    }
+  })
   return keys.length ? { boneId, keys } : null
 }
 
@@ -269,6 +329,12 @@ export function spineToDoc(
 ): SpineImportResult {
   const warnings: string[] = []
   const regionByName = new Map(atlas.regions.map((r) => [r.name, r]))
+  // 4.x stores bezier control points as absolute time/value pairs; 3.x already normalized
+  const absoluteCurves = !(((skel.skeleton as { spine?: string })?.spine ?? '4').startsWith('3'))
+  const nTransformCons = ((skel.transform as unknown[]) ?? []).length
+  if (nTransformCons) warnings.push(`${nTransformCons} transform constraint${nTransformCons === 1 ? '' : 's'} not imported (v1) — some secondary motion may differ.`)
+  const nPathCons = ((skel.path as unknown[]) ?? []).length
+  if (nPathCons) warnings.push(`${nPathCons} path constraint${nPathCons === 1 ? '' : 's'} not imported (v1).`)
 
   // images are sliced lazily from atlas regions, deduped by region name
   const images: ImageAsset[] = []
@@ -424,12 +490,18 @@ export function spineToDoc(
     if (!fit) return null
     const { a, b, c, d, e, f } = fit
     const cross = a * d - c * b
+    // UVs span the PACKED (whitespace-trimmed) rect, but our renderer centres the ORIG-sized
+    // sliced image — so the image centre sits at the orig-box centre expressed in trimmed UVs
+    const trimLeft = reg.ox
+    const trimTop = reg.oh - reg.oy - reg.h // libgdx offset is from the bottom-left
+    const uC = (reg.ow / 2 - trimLeft) / Math.max(1, reg.w)
+    const vC = (reg.oh / 2 - trimTop) / Math.max(1, reg.h)
     return T({
-      x: a * 0.5 + b * 0.5 + e,
-      y: c * 0.5 + d * 0.5 + f,
+      x: a * uC + b * vC + e,
+      y: c * uC + d * vC + f,
       rotation: Math.atan2(c, a) * (180 / Math.PI),
-      scaleX: Math.hypot(a, c) / Math.max(1, reg.ow),
-      scaleY: (Math.hypot(b, d) / Math.max(1, reg.oh)) * (cross < 0 ? -1 : 1),
+      scaleX: Math.hypot(a, c) / Math.max(1, reg.w),
+      scaleY: (Math.hypot(b, d) / Math.max(1, reg.h)) * (cross < 0 ? -1 : 1),
     })
   }
 
@@ -513,7 +585,7 @@ export function spineToDoc(
     for (const [bName, tl] of Object.entries((body.bones as Record<string, SpineBoneTimeline>) ?? {})) {
       const bid = boneIdByName.get(bName)
       if (!bid) continue
-      const track = boneTrackFromSpine(bid, boneSetup.get(bid)!, tl)
+      const track = boneTrackFromSpine(bid, boneSetup.get(bid)!, tl, absoluteCurves)
       if (track) { tracks[bid] = track; for (const k of track.keys) noteTime(k.time) }
     }
 
@@ -551,12 +623,25 @@ export function spineToDoc(
 
     // IK mix timelines (per-constraint influence over time)
     const ikMixTracks: Record<string, IkMixTrack> = {}
-    for (const [ikName, keys] of Object.entries((body.ik as Record<string, { time?: number; mix?: number; curve?: SpineCurve }[]>) ?? {})) {
+    for (const [ikName, keys] of Object.entries((body.ik as Record<string, { time?: number; mix?: number; softness?: number; curve?: SpineCurve }[]>) ?? {})) {
+      if (keys?.some((k) => k.softness !== undefined) && !warnings.includes(SOFTNESS_WARNING)) warnings.push(SOFTNESS_WARNING)
       const def = ikDefs.find((d) => d.name === ikName)
       if (!def || !keys?.length) continue
       ikMixTracks[def.id] = {
         ikId: def.id,
-        keys: keys.map((k) => { noteTime(k.time ?? 0); return { time: k.time ?? 0, mix: k.mix ?? 1, easing: easingOf(k.curve) } }),
+        keys: keys.map((k, i) => {
+          noteTime(k.time ?? 0)
+          const n = keys[i + 1]
+          const bz = Array.isArray(k.curve) && n
+            ? normBezier(k.curve.slice(0, 4), k.time ?? 0, k.mix ?? 1, n.time ?? 0, n.mix ?? 1, absoluteCurves)
+            : undefined
+          return {
+            time: k.time ?? 0,
+            mix: k.mix ?? 1,
+            easing: (k.curve === 'stepped' ? 'step' : bz ? 'bezier' : 'linear') as Easing,
+            ...(bz ? { bezier: bz } : {}),
+          }
+        }),
       }
     }
 
@@ -638,12 +723,11 @@ export function spineToDoc(
         for (const bid of moving) for (const k of anim.tracks[bid]?.keys ?? []) times.add(k.time)
         if (!times.size) continue
         times.add(0)
-        const sorted = [...times].sort((a, b) => a - b)
-        const sample: number[] = []
-        for (let i = 0; i < sorted.length; i++) {
-          sample.push(sorted[i])
-          if (i < sorted.length - 1) sample.push((sorted[i] + sorted[i + 1]) / 2) // midpoints catch eased motion
-        }
+        // densify to frame rate — eased motion between keys needs more than key-time samples
+        const last = Math.max(...times, anim.duration)
+        for (let t = 0; t < last; t += 1 / 30) times.add(Math.round(t * 1e4) / 1e4)
+        times.add(last)
+        const sample = [...times].sort((a, b) => a - b)
         const keys = sample.map((t) => {
           const w = worldAt(anim, t).get(targetId)
           return { time: t, x: w?.[4] ?? 0, y: w?.[5] ?? 0, easing: 'linear' as Easing }

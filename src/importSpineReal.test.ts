@@ -56,12 +56,13 @@ describe.skipIf(!have)('spine import vs real runtime (spineboy 4.2)', () => {
 
     const walk = doc.animations.find((a) => a.name === 'walk')!
     const world = poseWorld(doc, walk, 0.3)
-    // curves import as linear and IK targets are sampled, so allow a loose tolerance — this
-    // catches gross breakage (wrong bend direction / axis flips are off by 100+ units)
+    // bezier curves import exactly and IK targets are frame-rate sampled; the residual is
+    // spineboy's ANIMATED IK softness (unsupported — static per constraint), which eases the
+    // knee near full extension: worst case ~10 units on a ~700-unit character (~1%)
     for (const name of ['hip', 'front-foot', 'rear-foot', 'front-shin', 'rear-shin']) {
       const gt = skeleton.findBone(name)!
       const m = world.get(boneIdByName.get(name)!)!
-      expect(Math.hypot(m[4] - gt.worldX, m[5] - -gt.worldY), `${name} drift`).toBeLessThan(25)
+      expect(Math.hypot(m[4] - gt.worldX, m[5] - -gt.worldY), `${name} drift`).toBeLessThan(12)
     }
   })
 
