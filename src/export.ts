@@ -183,6 +183,44 @@ function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+/** Render ONE posed frame to a PNG data URL (no UI chrome) — the agent API's eyes. */
+export async function renderFramePng(doc: SkeletonDoc, anim: Animation | null, time: number, size = 512, skinId: string | null = null): Promise<{ dataUrl: string; width: number; height: number }> {
+  await preloadImages(doc)
+  const { cellW, cellH, center } = framing(doc, anim, size, skinId)
+  const canvas = document.createElement('canvas')
+  canvas.width = cellW
+  canvas.height = cellH
+  const ctx = canvas.getContext('2d')!
+  drawPose(ctx, doc, anim, time, center(cellW, cellH), skinId, anim ? springSequence(doc, anim, [time])[0] : undefined)
+  return { dataUrl: canvas.toDataURL('image/png'), width: cellW, height: cellH }
+}
+
+/** Render a whole clip to an animated-GIF data URL — lets an agent judge MOTION. */
+export async function renderClipGif(doc: SkeletonDoc, anim: Animation, opts: { fps?: number; size?: number; skinId?: string | null } = {}): Promise<{ dataUrl: string; frames: number; width: number; height: number }> {
+  await preloadImages(doc)
+  const fps = opts.fps ?? 12
+  const { cellW, cellH, center } = framing(doc, anim, opts.size ?? 256, opts.skinId ?? null)
+  const times = frameTimes(anim, fps)
+  const canvas = document.createElement('canvas')
+  canvas.width = cellW
+  canvas.height = cellH
+  const ctx = canvas.getContext('2d')!
+  const seq = springSequence(doc, anim, times)
+  const frames: GifFrame[] = []
+  times.forEach((t, i) => {
+    ctx.clearRect(0, 0, cellW, cellH)
+    drawPose(ctx, doc, anim, t, center(cellW, cellH), opts.skinId ?? null, seq[i])
+    frames.push({ data: ctx.getImageData(0, 0, cellW, cellH).data, delayMs: 1000 / fps })
+  })
+  const blob = encodeGif(cellW, cellH, frames)
+  const dataUrl = await new Promise<string>((res) => {
+    const r = new FileReader()
+    r.onload = () => res(r.result as string)
+    r.readAsDataURL(blob)
+  })
+  return { dataUrl, frames: frames.length, width: cellW, height: cellH }
+}
+
 /** Export every frame tiled into one PNG sprite sheet. */
 export async function exportSpriteSheet(doc: SkeletonDoc, anim: Animation, opts: ExportOpts) {
   await preloadImages(doc)

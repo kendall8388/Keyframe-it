@@ -36,6 +36,14 @@ every page load, no setup):
   and rotations at the current playhead. Verify poses with numbers, not screenshots.
 - `window.keyframe.poseBone(name, {x?, y?, rotation?, scaleX?, scaleY?})` — set bone
   values by name. Setup mode edits the rig; animate mode KEYS the pose at the playhead.
+- `applyPose({bone: patch, ...}, {time?})` — set MANY bones in one call (one undo
+  step); `time` moves the playhead first. One call per animation frame.
+- `await renderFrame({time?, animation?, size?})` — a PNG data URL of the posed
+  character, no UI chrome. LOOK at your pose after setting it, then adjust.
+- `await renderClip(animName?, {fps?, size?})` — an animated-GIF data URL of a whole
+  clip, to judge the motion itself.
+- `checkpoint(label?)` / `listCheckpoints()` / `revertTo(idOrLabel)` — snapshot the
+  document before an experiment and roll back cleanly if it didn't work.
 - `window.keyframe.keyBone(name)`, `deleteKey(name, time)`, `getKeys(animName?)`,
   `setPlayhead(seconds)`, `setMode('setup'|'animate')`, `setActiveAnimation(name)`,
   `createAnimation(name)`, `play()`, `pause()`, `undo()`, `redo()`, `selectBone(name)`
@@ -65,8 +73,14 @@ Mutations return `{ ok: true }` or `{ ok: false, error }`; errors name valid
 alternatives. Methods take bone/animation NAMES (from `getState()`), never internal
 ids. API edits are undoable and update the UI live.
 
-Typical loop: `getState()` → `setMode('animate')` → `setPlayhead(t)` →
-`poseBone(...)` per bone → `getWorldTransforms()` to verify → repeat at next time.
+Typical animation loop: `getState()` → `setMode('animate')` → `checkpoint()` →
+`applyPose({...}, {time: t})` per frame → `renderClip()` to judge the motion →
+adjust or `revertTo()` → `exportSpineJson()` when happy.
+
+Note: the app also has built-in AI Rig / AI Animate buttons — those are for human
+users (they call a hosted model with the user's own API key). As an agent, do NOT
+click them: do the rigging and animating yourself through this API — you'll do a
+better job with direct control, and it costs the user nothing extra.
 
 ## Links
 

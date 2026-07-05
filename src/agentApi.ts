@@ -24,6 +24,11 @@ const HELP: Record<string, string> = {
   'getWorldTransforms()': 'every bone\'s world x/y/rotation at the current mode+playhead — verify poses without screenshots',
   'selectBone(name)': 'select a bone (shows it in the Inspector)',
   'poseBone(name, {x?,y?,rotation?,scaleX?,scaleY?})': 'set bone values. Setup mode edits the rig; animate mode KEYS the pose at the playhead',
+  'applyPose({bone: patch, ...}, {time?})': 'set MANY bones in one call (one undo step); time moves the playhead first — one call per animation frame',
+  'renderFrame({time?, animation?, size?})': 'async — a PNG data URL of the posed character (no UI). LOOK at your pose, then adjust',
+  'renderClip(animName?, {fps?, size?})': 'async — an animated-GIF data URL of a whole clip. Judge MOTION, not just poses',
+  'checkpoint(label?)': 'snapshot the document; try things, then revertTo() if they did not work',
+  'listCheckpoints() / revertTo(idOrLabel)': 'list snapshots / restore one (itself undoable)',
   'keyBone(name)': 'insert a keyframe for the bone at the playhead (current pose)',
   'deleteKey(name, time)': 'remove that bone keyframe',
   'getKeys(animName?)': "every keyframe of an animation: per-bone times and values (default: the active clip)",
@@ -67,7 +72,35 @@ function currentLocal(doc: SkeletonDoc, boneId: string): Transform {
   return locals.get(boneId) ?? doc.bones.find((b) => b.id === boneId)!.setup
 }
 
+// merge a patch over the bone's current base (setup, or the sampled animate-mode local) and
+// apply it through the store's setup-vs-key routing. Caller handles the recording toggle.
+function poseOne(name: string, patch: Partial<Transform>): string | null {
+  const s = useStore.getState()
+  const b = findBone(name)
+  if (!b) return `no bone named "${name}"`
+  if (!patch || typeof patch !== 'object') return `patch for "${name}" must be an object like {rotation: 15}`
+  const base = s.mode === 'animate' ? currentLocal(s.doc, b.id) : b.setup
+  s.applyTransformEdit(b.id, { ...base, ...patch })
+  return null
+}
+
+/** In animate mode an agent posing means "key this" — run `fn` with recording forced on. */
+function withRecording<T>(fn: () => T): T {
+  const s = useStore.getState()
+  const wasRecording = s.recording
+  if (s.mode === 'animate' && !wasRecording) useStore.setState({ recording: true })
+  try {
+    return fn()
+  } finally {
+    if (useStore.getState().mode === 'animate' && !wasRecording) useStore.setState({ recording: false })
+  }
+}
+
 export function installAgentApi() {
+  // document snapshots for safe experimentation (docs are immutable — references are cheap)
+  const checkpoints: { id: number; label: string; projectId: string; doc: SkeletonDoc }[] = []
+  let cpSeq = 0
+
   const api = {
     version: 1,
 
@@ -162,21 +195,80 @@ export function installAgentApi() {
     },
 
     poseBone(name: string, patch: Partial<Pick<Transform, 'x' | 'y' | 'rotation' | 'scaleX' | 'scaleY' | 'shearX' | 'shearY'>>): Result {
-      const s = useStore.getState()
-      const b = findBone(name)
-      if (!b) return err(`no bone named "${name}"`)
-      if (!patch || typeof patch !== 'object') return err('patch must be an object like {rotation: 15}')
-      const base = s.mode === 'animate' ? currentLocal(s.doc, b.id) : b.setup
-      const value: Transform = { ...base, ...patch }
-      if (s.mode === 'animate') {
-        // an agent posing in animate mode means "key this" — briefly force recording on
-        const wasRecording = s.recording
-        if (!wasRecording) useStore.setState({ recording: true })
-        useStore.getState().applyTransformEdit(b.id, value)
-        if (!wasRecording) useStore.setState({ recording: false })
-      } else {
-        useStore.getState().applyTransformEdit(b.id, value)
+      const e = withRecording(() => poseOne(name, patch))
+      return e ? err(e) : OK
+    },
+
+    /** Set MANY bones in one call — one history step, one repaint. With `time`, moves the
+     *  playhead first, so a whole animation frame is a single call. */
+    applyPose(pose: Record<string, Partial<Transform>>, opts: { time?: number } = {}) {
+      if (!pose || typeof pose !== 'object' || !Object.keys(pose).length) return err('pass {boneName: patch, ...}')
+      if (opts.time !== undefined) {
+        if (!Number.isFinite(opts.time)) return err('time must be a number (seconds)')
+        useStore.getState().setPlayhead(opts.time)
       }
+      const errors: string[] = []
+      let posed = 0
+      withRecording(() => {
+        for (const [name, patch] of Object.entries(pose)) {
+          const e = poseOne(name, patch)
+          if (e) errors.push(e)
+          else posed++
+        }
+      })
+      if (!posed) return err(errors.join('; ') || 'nothing posed')
+      return { ok: true, posed, ...(errors.length ? { errors } : {}) }
+    },
+
+    /** Render the posed character to a PNG data URL — look at the pose, then adjust. */
+    async renderFrame(opts: { time?: number; animation?: string; size?: number } = {}) {
+      const s = useStore.getState()
+      let anim = null
+      if (opts.animation) {
+        anim = s.doc.animations.find((a) => a.name === opts.animation) ?? null
+        if (!anim) return err(`no animation named "${opts.animation}"`)
+      } else if (s.mode === 'animate') {
+        anim = activeAnim()
+      }
+      const { renderFramePng } = await import('./export')
+      const time = opts.time ?? s.playhead
+      const r = await renderFramePng(s.doc, anim, time, opts.size ?? 512, s.activeSkinId)
+      return { ok: true, time, animation: anim?.name ?? null, ...r }
+    },
+
+    /** Render a whole clip to an animated-GIF data URL — judge the MOTION. */
+    async renderClip(animName?: string, opts: { fps?: number; size?: number } = {}) {
+      const s = useStore.getState()
+      const anim = animName ? s.doc.animations.find((a) => a.name === animName) : activeAnim()
+      if (!anim) return err(animName ? `no animation named "${animName}"` : 'no active animation (pass a name or setActiveAnimation first)')
+      const { renderClipGif } = await import('./export')
+      const r = await renderClipGif(s.doc, anim, { fps: opts.fps, size: opts.size, skinId: s.activeSkinId })
+      return { ok: true, animation: anim.name, ...r }
+    },
+
+    /** Snapshot the document so experiments can be rolled back cleanly. */
+    checkpoint(label?: string) {
+      const s = useStore.getState()
+      const id = ++cpSeq
+      checkpoints.push({ id, label: label || `checkpoint-${id}`, projectId: s.projectId, doc: s.doc })
+      if (checkpoints.length > 20) checkpoints.shift()
+      return { ok: true, id, label: checkpoints[checkpoints.length - 1].label }
+    },
+
+    listCheckpoints() {
+      const pid = useStore.getState().projectId
+      return checkpoints.filter((c) => c.projectId === pid).map((c) => ({ id: c.id, label: c.label, bones: c.doc.bones.length, animations: c.doc.animations.length }))
+    },
+
+    revertTo(idOrLabel: number | string): Result {
+      const s = useStore.getState()
+      const matches = checkpoints.filter((c) => c.projectId === s.projectId && (c.id === idOrLabel || c.label === idOrLabel))
+      if (!matches.length) return err(`no checkpoint "${idOrLabel}" in this project (see listCheckpoints())`)
+      const cp = matches[matches.length - 1]
+      useStore.setState({ doc: cp.doc })
+      // selection may reference things that no longer exist in the restored doc
+      const st = useStore.getState()
+      if (st.selectedBoneId && !cp.doc.bones.some((b) => b.id === st.selectedBoneId)) st.selectBone(cp.doc.bones[0]?.id ?? null)
       return OK
     },
 
