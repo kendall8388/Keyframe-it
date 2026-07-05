@@ -22,12 +22,62 @@ function alphaMask(img: CanvasImageSource, w: number, h: number, thr: number): U
   return mask
 }
 
-/** Moore-neighbour boundary trace of the connected shape containing the first opaque pixel. */
-function traceContour(mask: Uint8Array, w: number, h: number): Pt[] {
-  const inside = (x: number, y: number) => x >= 0 && x < w && y >= 0 && y < h && mask[y * w + x] === 1
-  let start: [number, number] | null = null
-  for (let y = 0; y < h && !start; y++) for (let x = 0; x < w; x++) if (mask[y * w + x]) { start = [x, y]; break }
-  if (!start) return []
+/** Label 8-connected components; returns labels (1-based) and each component's seed + size. */
+function findIslands(mask: Uint8Array, w: number, h: number): { labels: Int32Array; islands: { seed: number; count: number }[] } {
+  const labels = new Int32Array(w * h)
+  const islands: { seed: number; count: number }[] = []
+  const stack: number[] = []
+  for (let start = 0; start < w * h; start++) {
+    if (labels[start] || !mask[start]) continue
+    const id = islands.length + 1
+    let count = 0
+    stack.length = 0
+    stack.push(start)
+    labels[start] = id
+    while (stack.length) {
+      const p = stack.pop()!
+      count++
+      const x = p % w, y = (p / w) | 0
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue
+          const nx = x + dx, ny = y + dy
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue
+          const q = ny * w + nx
+          if (!labels[q] && mask[q]) { labels[q] = id; stack.push(q) }
+        }
+    }
+    islands.push({ seed: start, count })
+  }
+  return { labels, islands }
+}
+
+/** Offset a closed polygon OUTWARD by `pad` px (direction picked by which grows the area).
+ *  Covers everything the simplify/resample steps shaved off — triangles over transparent
+ *  pixels draw nothing, so over-covering is free while under-covering crops art. */
+function padOutward(poly: Pt[], pad: number): Pt[] {
+  if (poly.length < 3 || pad <= 0) return poly
+  const area = (ps: Pt[]) => {
+    let a = 0
+    for (let i = 0, j = ps.length - 1; i < ps.length; j = i++) a += (ps[j].x + ps[i].x) * (ps[j].y - ps[i].y)
+    return Math.abs(a / 2)
+  }
+  const offset = (sign: number) =>
+    poly.map((p, i) => {
+      const a = poly[(i - 1 + poly.length) % poly.length]
+      const b = poly[(i + 1) % poly.length]
+      const tx = b.x - a.x, ty = b.y - a.y
+      const L = Math.hypot(tx, ty) || 1
+      return { x: p.x + (ty / L) * pad * sign, y: p.y - (tx / L) * pad * sign }
+    })
+  const plus = offset(1)
+  return area(plus) >= area(poly) ? plus : offset(-1)
+}
+
+/** Moore-neighbour boundary trace of the connected shape with label `id` (starting at `seed`). */
+function traceContour(labels: Int32Array, w: number, h: number, id: number, seed: number): Pt[] {
+  const inside = (x: number, y: number) => x >= 0 && x < w && y >= 0 && y < h && labels[y * w + x] === id
+  const start: [number, number] = [seed % w, (seed / w) | 0]
   // 8 neighbours clockwise
   const N = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]]
   const out: Pt[] = []
@@ -197,74 +247,92 @@ export function traceMeshFromImage(img: CanvasImageSource, asset: ImageAsset, op
   const h = asset.height
   const detail = opts.detail ?? 60
   const uniform = opts.uniform ?? 40
-  const thr = opts.threshold ?? 12
+  // low default: soft glows/shadows must stay inside the mesh or they get cropped
+  const thr = opts.threshold ?? 3
 
   const mask = alphaMask(img, w, h, thr)
-  const raw = traceContour(mask, w, h)
-  if (raw.length < 3) return { vertices: [], uvs: [], triangles: [], cols: 0, rows: 0 }
+  const { labels, islands } = findIslands(mask, w, h)
+  // trace EVERY island (largest first) — a part image with disconnected pieces must keep all
+  // of them. Tiny specks are skipped; cap the count so sparkle dust can't explode the mesh.
+  const keep = islands
+    .map((isl, i) => ({ ...isl, id: i + 1 }))
+    .filter((isl) => isl.count >= 12)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 24)
+  if (!keep.length) return { vertices: [], uvs: [], triangles: [], cols: 0, rows: 0 }
 
-  // simplify the outline for shape fidelity (detail), then resample to even spacing
-  // (uniform) so boundary + interior have matching density → smooth Delaunay mesh.
   const diag = Math.hypot(w, h)
   const tol = Math.max(0.6, (diag / 90) * (1 - detail / 100) + 0.8)
-  let bound = rdpClosed(raw, tol)
-  if (bound.length < 3) bound = rdpClosed(raw, tol / 2)
-  if (bound.length < 3) return { vertices: [], uvs: [], triangles: [], cols: 0, rows: 0 }
   const minS = Math.max(6, diag / 42)
   const maxS = Math.max(minS + 4, diag / 13)
   const step = maxS - (maxS - minS) * (uniform / 100) // higher uniform → smaller spacing → denser
-  bound = resampleClosed(bound, step)
+  // outline coverage margin: RDP tolerance + resampling chord error + anti-alias fringe.
+  // Padding outward NEVER crops (triangles over transparency draw nothing).
+  const pad = tol + step * 0.2 + 1.5
 
-  // gather all vertices (image-pixel space): boundary, then guide strokes, then interior fill
-  const pts: Pt[] = bound.map((p) => ({ x: p.x, y: p.y }))
-  const tooClose = (x: number, y: number, r: number) => {
-    for (const p of pts) if (Math.hypot(p.x - x, p.y - y) < r) return true
-    return false
-  }
-
-  // guide strokes the mesh should follow — sample vertices along each
-  const guideStep = Math.max(5, diag / 34)
-  for (const stroke of opts.guides ?? []) {
-    for (let i = 0; i < stroke.length - 1; i++) {
-      const a = stroke[i]
-      const b = stroke[i + 1]
-      const segLen = Math.hypot(b.x - a.x, b.y - a.y)
-      const steps = Math.max(1, Math.round(segLen / guideStep))
-      for (let k = i === 0 ? 0 : 1; k <= steps; k++) {
-        const t = k / steps
-        const gx = a.x + (b.x - a.x) * t
-        const gy = a.y + (b.y - a.y) * t
-        if (pointInPoly(gx, gy, bound) && !tooClose(gx, gy, guideStep * 0.55)) pts.push({ x: gx, y: gy })
-      }
-    }
-  }
-
-  // interior fill at the same spacing as the boundary, on a staggered grid for even triangles
-  {
-    const margin = step * 0.5
-    let row = 0
-    for (let y = step * 0.7; y < h; y += step * 0.87, row++) {
-      const off = row % 2 ? step / 2 : 0
-      for (let x = step * 0.5 + off; x < w; x += step) {
-        if (pointInPoly(x, y, bound) && !tooClose(x, y, margin)) pts.push({ x, y })
-      }
-    }
-  }
-
-  // Delaunay triangulate, keeping only triangles whose centroid lies inside the outline
-  const rawTris = delaunay(pts)
+  const pts: Pt[] = []
   const tris: number[] = []
-  for (let t = 0; t < rawTris.length; t += 3) {
-    const a = pts[rawTris[t]]
-    const b = pts[rawTris[t + 1]]
-    const c = pts[rawTris[t + 2]]
-    if (pointInPoly((a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, bound)) {
-      tris.push(rawTris[t], rawTris[t + 1], rawTris[t + 2])
-    }
-  }
+  for (const isl of keep) {
+    const raw = traceContour(labels, w, h, isl.id, isl.seed)
+    if (raw.length < 3) continue
+    let bound = rdpClosed(raw, tol)
+    if (bound.length < 3) bound = rdpClosed(raw, tol / 2)
+    if (bound.length < 3) continue
+    bound = resampleClosed(bound, step)
+    bound = padOutward(bound, pad)
 
-  // to centred local space + UVs
+    const base = pts.length
+    const local: Pt[] = bound.map((p) => ({ x: p.x, y: p.y }))
+    const tooClose = (x: number, y: number, r: number) => {
+      for (const p of local) if (Math.hypot(p.x - x, p.y - y) < r) return true
+      return false
+    }
+
+    // guide strokes the mesh should follow — sample vertices along each
+    const guideStep = Math.max(5, diag / 34)
+    for (const stroke of opts.guides ?? []) {
+      for (let i = 0; i < stroke.length - 1; i++) {
+        const a = stroke[i]
+        const b = stroke[i + 1]
+        const segLen = Math.hypot(b.x - a.x, b.y - a.y)
+        const steps = Math.max(1, Math.round(segLen / guideStep))
+        for (let k = i === 0 ? 0 : 1; k <= steps; k++) {
+          const t = k / steps
+          const gx = a.x + (b.x - a.x) * t
+          const gy = a.y + (b.y - a.y) * t
+          if (pointInPoly(gx, gy, bound) && !tooClose(gx, gy, guideStep * 0.55)) local.push({ x: gx, y: gy })
+        }
+      }
+    }
+
+    // interior fill at the same spacing as the boundary, on a staggered grid for even triangles
+    {
+      const margin = step * 0.5
+      let row = 0
+      for (let y = step * 0.7; y < h; y += step * 0.87, row++) {
+        const off = row % 2 ? step / 2 : 0
+        for (let x = step * 0.5 + off; x < w; x += step) {
+          if (pointInPoly(x, y, bound) && !tooClose(x, y, margin)) local.push({ x, y })
+        }
+      }
+    }
+
+    // Delaunay triangulate this island, keeping triangles whose centroid lies inside its outline
+    const rawTris = delaunay(local)
+    for (let t = 0; t < rawTris.length; t += 3) {
+      const a = local[rawTris[t]]
+      const b = local[rawTris[t + 1]]
+      const c = local[rawTris[t + 2]]
+      if (pointInPoly((a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, bound)) {
+        tris.push(base + rawTris[t], base + rawTris[t + 1], base + rawTris[t + 2])
+      }
+    }
+    pts.push(...local)
+  }
+  if (pts.length < 3 || !tris.length) return { vertices: [], uvs: [], triangles: [], cols: 0, rows: 0 }
+
+  // to centred local space + UVs (UVs clamp: padded points just outside the image sample its edge)
   const vertices = pts.map((p) => ({ x: p.x - w / 2, y: p.y - h / 2 }))
-  const uvs = pts.map((p) => ({ u: p.x / w, v: p.y / h }))
+  const uvs = pts.map((p) => ({ u: Math.max(0, Math.min(1, p.x / w)), v: Math.max(0, Math.min(1, p.y / h)) }))
   return { vertices, uvs, triangles: tris, cols: 0, rows: 0 }
 }
