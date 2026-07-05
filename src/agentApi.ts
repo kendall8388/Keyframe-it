@@ -57,6 +57,8 @@ const HELP: Record<string, string> = {
   'setIkMix(ikName, mix)': 'IK influence 0..1 (0 = pure FK)',
   'setKeyEasing(boneName, time, easing, bezier?)': "easing for an existing key: 'linear'|'step'|'easeIn'|'easeOut'|'easeInOut'|'bezier' (+ [x1,y1,x2,y2])",
   'validate()': "lint the document — the editor's Problems list as JSON. Run before declaring work done",
+  'attachSlot(slotName, boneName)': 'attach a part to a bone (keeps its world position) — the core of rigging',
+  'recipes(name?)': 'worked step-by-step task sequences (rig-character, walk-cycle, …). Read the matching one BEFORE starting a task',
   'listAssets()': 'the image library: names, sizes, which slots use each asset',
   'getAssetPng(name, maxSize?)': 'async — an asset as a PNG data URL (downscaled to maxSize, default 512) — LOOK at art without screenshots',
   'addAsset(name, dataUrl, {addToScene?})': 'async — import an image from a data URL; optionally add it to the scene as a part',
@@ -78,6 +80,63 @@ function currentLocal(doc: SkeletonDoc, boneId: string): Transform {
   const anim = s.mode === 'animate' ? activeAnim() : null
   const locals = resolveLocals(doc.bones, anim, s.playhead)
   return locals.get(boneId) ?? doc.bones.find((b) => b.id === boneId)!.setup
+}
+
+// Worked task sequences — an agent reading the matching recipe before starting makes far
+// fewer wrong turns than one discovering the method order by trial and error.
+const RECIPES: Record<string, { summary: string; steps: string[] }> = {
+  'slice-and-clean': {
+    summary: 'turn one sprite/asset sheet into clean individual parts',
+    steps: [
+      "getAssetPng(sheetName) — LOOK at the sheet first",
+      "cleanAsset(sheetName, {removeBg: true, tolerance: 40}) if it sits on a solid background colour",
+      "detectSprites(sheetName) — check the rects match what you saw; pass explicit rects to sliceAsset if not",
+      "sliceAsset(sheetName, {addToScene: true}) — pieces land as parts on the root bone",
+      "getAssetPng(piece) per piece; cleanAsset(piece, {cleanEdges: 1, trim: true}) where edges look fringed",
+    ],
+  },
+  'rig-character': {
+    summary: 'build a skeleton over already-placed parts',
+    steps: [
+      "getState() — parts + their world placement; renderFrame() to see the character",
+      "plan the hierarchy: root → hips/torso → chest → head; limbs branch from torso/hips",
+      "addBone(parent, {name, ...}) then setBoneEndpoints(name, {start, end}) with WORLD points — start at the joint (shoulder, hip), end at the next joint (elbow, knee)",
+      "splitBone(name) when one bone should become two segments (upper/lower arm)",
+      "attachSlot(partName, boneName) for every part — parts keep their world position",
+      "getWorldTransforms() + renderFrame() to verify, then validate()",
+    ],
+  },
+  'mesh-and-weights': {
+    summary: 'make parts bend at joints instead of staying rigid',
+    steps: [
+      "rig first (bones + attachSlot) — weights bind to NEARBY bones, so bones must be in place",
+      "autoMesh([...limb and torso parts]) — skip small rigid parts (eyes, props)",
+      "bindWeights(sameParts) — binds + smooths",
+      "setMode('animate'); pose a joint ±30° with applyPose; renderFrame() — the art should bend smoothly at the joint",
+      "if a part warps that should stay rigid, skip its mesh (or re-mesh just that part)",
+    ],
+  },
+  'idle-animation': {
+    summary: 'a subtle looping idle (breathe/bounce)',
+    steps: [
+      "checkpoint('before-idle'); setMode('animate'); createAnimation('idle') (≈1.6s)",
+      "key the REST pose at t=0 AND t=duration (identical) so the loop closes: applyPose({...}, {time: 0}) / {time: dur}",
+      "at t=dur/2 key the extreme: chest/torso rotation +2..4°, head +1..2° counter-tilt, arms swing slightly — SMALL values read as idle",
+      "offset secondary parts (head, hair, tail) a frame later than the torso for follow-through",
+      "setKeyEasing(bone, t, 'easeInOut') on the extremes; renderClip('idle') and ADJUST — floaty means too-uniform easing, twitchy means too-large values",
+    ],
+  },
+  'walk-cycle': {
+    summary: 'a looping walk using IK-planted feet',
+    steps: [
+      "checkpoint('before-walk'); addIk on each lower leg/foot if none exist (listIk() first)",
+      "createAnimation('walk') (≈0.8-1.0s = one full stride, both feet)",
+      "key foot targets with setIkTarget in animate mode: contact → down → passing → up, mirrored for the second leg at half-cycle offset",
+      "hips: applyPose y-bob (lowest at contact, highest at passing), ±2-3° rotation lean",
+      "arms swing OPPOSITE to legs; head counter-rotates slightly",
+      "first and last frame identical for a clean loop; renderClip('walk', {fps: 15}) and iterate — check feet don't slide between contacts",
+    ],
+  },
 }
 
 // merge a patch over the bone's current base (setup, or the sampled animate-mode local) and
@@ -539,6 +598,23 @@ export function installAgentApi() {
       s.setKeyEasing(b.id, key.time, easing)
       if (easing === 'bezier' && bezier) useStore.getState().setKeyBezier(b.id, key.time, bezier)
       return OK
+    },
+
+    attachSlot(slotName: string, boneName: string): Result {
+      const s = useStore.getState()
+      const slot = s.doc.slots.find((sl) => sl.name === slotName)
+      if (!slot) return err(`no part named "${slotName}" (see getState().slots)`)
+      const b = findBone(boneName)
+      if (!b) return err(`no bone named "${boneName}"`)
+      s.setSlotBone(slot.id, b.id)
+      return OK
+    },
+
+    recipes(name?: string) {
+      if (!name) return { ok: true, recipes: Object.entries(RECIPES).map(([n, r]) => ({ name: n, summary: r.summary })) }
+      const r = RECIPES[name]
+      if (!r) return err(`no recipe "${name}" (have: ${Object.keys(RECIPES).join(', ')})`)
+      return { ok: true, name, summary: r.summary, steps: r.steps }
     },
 
     /** Lint the document — same checks as the editor's Problems panel. */

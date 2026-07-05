@@ -87,6 +87,11 @@ Typical animation loop: `getState()` → `setMode('animate')` → `checkpoint()`
 `applyPose({...}, {time: t})` per frame → `renderClip()` to judge the motion →
 adjust or `revertTo()` → `exportSpineJson()` when happy.
 
+BEFORE starting a multi-step task, call `window.keyframe.recipes()` and read the
+matching recipe (`recipes('walk-cycle')` etc.) — they encode the right ORDER of
+operations for slicing sheets, rigging, meshing/weights, idle loops and walks.
+`attachSlot(partName, boneName)` attaches parts to bones (world position kept).
+
 Note: the app also has built-in AI Rig / AI Animate buttons — those are for human
 users (they call a hosted model with the user's own API key). As an agent, do NOT
 click them: do the rigging and animating yourself through this API — you'll do a
