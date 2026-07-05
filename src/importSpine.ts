@@ -10,14 +10,18 @@
 // Scope: bones (rotate/translate/scale/shear/inherit), slots (color, dark/tint-black, blend),
 // region attachments, point attachments, and per-clip bone / color (incl. two-colour) / attachment /
 // draw-order timelines + named events with payloads. Spine 4.2 physics constraints import as bone
-// springs. Mesh attachments import as flat regions (their FFD/weights are dropped, mirroring the
-// exporter), and clipping / IK / path / transform constraints are not reconstructed.
+// springs. IK constraints import as world-position targets (pinned to the target bone's world
+// position, sampled across each animation that moves it, with mix timelines). Mesh attachments
+// import as flat regions (their FFD/weights are dropped, mirroring the exporter), and
+// clipping / path / transform constraints are not reconstructed.
 
 import type {
-  Animation, AnimEvent, BoneTrack, ColorTrack, AttachmentTrack, DrawOrderTrack,
-  Easing, ImageAsset, Keyframe, PointAttachment, SkeletonDoc, Slot, SpringConfig, Transform,
+  Animation, AnimEvent, Bone, BoneTrack, ColorTrack, AttachmentTrack, DrawOrderTrack,
+  Easing, IkConstraint, IkMixTrack, ImageAsset, Keyframe, PointAttachment, SkeletonDoc, Slot, SpringConfig, Transform,
 } from './types'
 import { IDENTITY_TRANSFORM } from './types'
+import { computeWorldMatrices, resolveLocals } from './engine/pose'
+import { applyToPoint, invert } from './math'
 
 const uid = () =>
   globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2, 10)
@@ -121,6 +125,35 @@ export function sliceRegion(pageImg: HTMLImageElement, r: AtlasRegion): { src: s
     ctx.restore()
   }
   return { src: canvas.toDataURL('image/png'), width: r.ow, height: r.oh }
+}
+
+/** Least-squares affine fit (u,v) → (x,y): px = a·u + b·v + e, py = c·u + d·v + f.
+ *  Used to recover a flat region's placement from a mesh's UV↔vertex pairs. */
+function fitAffine(uvs: number[], pts: { x: number; y: number }[]): { a: number; b: number; c: number; d: number; e: number; f: number } | null {
+  const n = pts.length
+  if (n < 3) return null
+  let Suu = 0, Suv = 0, Svv = 0, Su = 0, Sv = 0
+  let Sxu = 0, Sxv = 0, Sx = 0, Syu = 0, Syv = 0, Sy = 0
+  for (let i = 0; i < n; i++) {
+    const u = uvs[i * 2], v = uvs[i * 2 + 1]
+    const { x, y } = pts[i]
+    Suu += u * u; Suv += u * v; Svv += v * v; Su += u; Sv += v
+    Sxu += x * u; Sxv += x * v; Sx += x
+    Syu += y * u; Syv += y * v; Sy += y
+  }
+  const det3 = (m: number[]) =>
+    m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6])
+  const M = [Suu, Suv, Su, Suv, Svv, Sv, Su, Sv, n]
+  const D = det3(M)
+  if (Math.abs(D) < 1e-9) return null // degenerate (e.g. collinear UVs)
+  const solve = (r0: number, r1: number, r2: number): [number, number, number] => [
+    det3([r0, Suv, Su, r1, Svv, Sv, r2, Sv, n]) / D,
+    det3([Suu, r0, Su, Suv, r1, Sv, Su, r2, n]) / D,
+    det3([Suu, Suv, r0, Suv, Svv, r1, Su, Sv, r2]) / D,
+  ]
+  const [a, b, e] = solve(Sxu, Sxv, Sx)
+  const [c, d, f] = solve(Syu, Syv, Sy)
+  return { a, b, c, d, e, f }
 }
 
 // ---- Skeleton JSON helpers -------------------------------------------------
@@ -302,6 +335,37 @@ export function spineToDoc(
     }
   }
 
+  // ---- IK constraints — Spine IK targets a BONE; ours targets a world position, so we pin the
+  // constraint to the target bone's world position (and later sample it over each animation) ----
+  interface IkDef {
+    id: string; name: string; boneId: string; targetName: string; chain: number
+    flip: boolean; mix?: number; stretch?: boolean; softness?: number
+  }
+  const ikDefs: IkDef[] = []
+  for (const ik of (skel.ik as Record<string, unknown>[]) ?? []) {
+    const chainNames = (ik.bones as string[]) ?? []
+    const effId = chainNames.length ? boneIdByName.get(chainNames[chainNames.length - 1]) : undefined
+    const targetName = ik.target as string
+    if (!effId || !boneIdByName.get(targetName)) {
+      warnings.push(`IK constraint "${(ik.name as string) ?? '?'}" skipped — its bones/target were not found.`)
+      continue
+    }
+    ikDefs.push({
+      id: uid(),
+      name: (ik.name as string) ?? 'ik',
+      boneId: effId,
+      targetName,
+      chain: chainNames.length,
+      // Spine's bendPositive maps directly: the y-mirror AND the rotation negation both flip
+      // handedness, so the winding convention survives the round trip (verified against
+      // spine-core with Spineboy's legs, which use bendPositive: false)
+      flip: (ik.bendPositive as boolean | undefined) === false,
+      ...(typeof ik.mix === 'number' ? { mix: ik.mix as number } : {}),
+      ...(ik.stretch === true ? { stretch: true } : {}),
+      ...(typeof ik.softness === 'number' && ik.softness ? { softness: ik.softness as number } : {}),
+    })
+  }
+
   // ---- default skin attachments (region geometry per slot) ----
   const rawSkins = skel.skins as unknown
   // Spine 3.8: skins is an array of { name, attachments:{ slot:{ att:{...} } } }.
@@ -314,6 +378,61 @@ export function spineToDoc(
     defaultAttachments = ((rawSkins as Record<string, unknown>).default as typeof defaultAttachments) ?? {}
   }
 
+  // setup-pose world matrices + bone-index lookup (lazy) — used to place weighted meshes
+  let setupWorldMats: Map<string, ReturnType<typeof invert>> | null = null
+  const setupWorld = () => (setupWorldMats ??= computeWorldMatrices(bones as unknown as Bone[], new Map(bones.map((b) => [b.id, b.setup]))))
+  const boneIdByIndex = rawBones.map((b) => boneIdByName.get(b.name as string)!)
+
+  // mesh → flat region: fit an affine map from the mesh's UV↔vertex pairs to recover where the
+  // flat image sits in the slot's bone space (position/rotation/scale, incl. atlas scale + mirror)
+  const fitMeshOffset = (att: Record<string, unknown>, regionName: string, slotBoneName: string | undefined): Transform | null => {
+    const uvs = att.uvs as number[] | undefined
+    const verts = att.vertices as number[] | undefined
+    const reg = regionByName.get(regionName)
+    if (!uvs || !verts || !reg || uvs.length < 6) return null
+    const nVerts = uvs.length / 2
+    const pts: { x: number; y: number }[] = []
+    if (verts.length === uvs.length) {
+      // unweighted: vertices are (x, y) in the slot's bone space (Spine y-up → doc y-down)
+      for (let i = 0; i < nVerts; i++) pts.push({ x: verts[i * 2], y: -verts[i * 2 + 1] })
+    } else {
+      // weighted: per vertex `n, (boneIndex, x, y, weight) × n` — skin at the setup pose, then
+      // express in the slot bone's space
+      const world = setupWorld()
+      const slotBoneId = slotBoneName ? boneIdByName.get(slotBoneName) : undefined
+      const slotMat = slotBoneId ? world.get(slotBoneId) : undefined
+      if (!slotMat) return null
+      const invSlot = invert(slotMat)
+      let i = 0
+      for (let vi = 0; vi < nVerts; vi++) {
+        if (i >= verts.length) return null
+        const n = verts[i++]
+        let wx = 0, wy = 0
+        for (let k = 0; k < n; k++) {
+          const bi = verts[i++], bx = verts[i++], by = verts[i++], w = verts[i++]
+          const m = world.get(boneIdByIndex[bi])
+          if (!m) continue
+          const [px, py] = applyToPoint(m, bx, -by)
+          wx += px * w
+          wy += py * w
+        }
+        const [lx, ly] = applyToPoint(invSlot, wx, wy)
+        pts.push({ x: lx, y: ly })
+      }
+    }
+    const fit = fitAffine(uvs, pts)
+    if (!fit) return null
+    const { a, b, c, d, e, f } = fit
+    const cross = a * d - c * b
+    return T({
+      x: a * 0.5 + b * 0.5 + e,
+      y: c * 0.5 + d * 0.5 + f,
+      rotation: Math.atan2(c, a) * (180 / Math.PI),
+      scaleX: Math.hypot(a, c) / Math.max(1, reg.ow),
+      scaleY: (Math.hypot(b, d) / Math.max(1, reg.oh)) * (cross < 0 ? -1 : 1),
+    })
+  }
+
   // resolve a slot's chosen attachment NAME → { imageId, offset }
   const resolveAttachment = (slotName: string, attName: string): { imageId: string | null; offset: Transform } => {
     const att = defaultAttachments[slotName]?.[attName]
@@ -322,20 +441,29 @@ export function spineToDoc(
     const regionName = (att.path as string) ?? attName
     if (type === 'point') return { imageId: null, offset: T({}) } // handled separately into doc.points
     if (type !== 'region') {
-      // mesh/clipping/etc. — v1 imports as a flat region (geometry/deform dropped)
-      if (type === 'mesh' || type === 'linkedmesh') warnings.push(`Slot "${slotName}" uses a ${type} attachment — imported as a flat region (mesh deform dropped).`)
-      else warnings.push(`Slot "${slotName}" uses an unsupported "${type}" attachment — skipped.`)
-      if (type !== 'mesh' && type !== 'linkedmesh') return { imageId: null, offset: T({}) }
-      return { imageId: imageFor(regionName), offset: T({}) }
+      // mesh → flat region, fitted from its UV↔vertex pairs where possible
+      if (type === 'mesh' || type === 'linkedmesh') {
+        const slotBoneName = (skel.slots as Record<string, unknown>[] | undefined)?.find((s) => s.name === slotName)?.bone as string | undefined
+        const fitted = type === 'mesh' ? fitMeshOffset(att, regionName, slotBoneName) : null
+        warnings.push(`Slot "${slotName}" uses a ${type} attachment — imported as a flat region${fitted ? ' fitted to the mesh' : ''} (deform dropped).`)
+        return { imageId: imageFor(regionName), offset: fitted ?? T({}) }
+      }
+      warnings.push(`Slot "${slotName}" uses an unsupported "${type}" attachment — skipped.`)
+      return { imageId: null, offset: T({}) }
     }
+    // the attachment's width/height are LOGICAL pixels; the atlas region may be packed at a
+    // reduced scale (atlas `scale: 0.5` etc.), so scale the sliced image back up to logical size
+    const reg = regionByName.get(regionName)
+    const kx = typeof att.width === 'number' && att.width > 0 && reg?.ow ? (att.width as number) / reg.ow : 1
+    const ky = typeof att.height === 'number' && att.height > 0 && reg?.oh ? (att.height as number) / reg.oh : 1
     return {
       imageId: imageFor(regionName),
       offset: T({
         x: (att.x as number) ?? 0,
         y: -((att.y as number) ?? 0),
         rotation: -((att.rotation as number) ?? 0),
-        scaleX: (att.scaleX as number) ?? 1,
-        scaleY: (att.scaleY as number) ?? 1,
+        scaleX: (((att.scaleX as number) ?? 1) * kx),
+        scaleY: (((att.scaleY as number) ?? 1) * ky),
       }),
     }
   }
@@ -421,6 +549,17 @@ export function spineToDoc(
       }
     }
 
+    // IK mix timelines (per-constraint influence over time)
+    const ikMixTracks: Record<string, IkMixTrack> = {}
+    for (const [ikName, keys] of Object.entries((body.ik as Record<string, { time?: number; mix?: number; curve?: SpineCurve }[]>) ?? {})) {
+      const def = ikDefs.find((d) => d.name === ikName)
+      if (!def || !keys?.length) continue
+      ikMixTracks[def.id] = {
+        ikId: def.id,
+        keys: keys.map((k) => { noteTime(k.time ?? 0); return { time: k.time ?? 0, mix: k.mix ?? 1, easing: easingOf(k.curve) } }),
+      }
+    }
+
     if (body.deform) warnings.push(`Animation "${animName}" has mesh deform timelines — not imported (v1).`)
 
     let events: AnimEvent[] | undefined
@@ -460,8 +599,58 @@ export function spineToDoc(
       ...(Object.keys(darkColorTracks).length ? { darkColorTracks } : {}),
       ...(Object.keys(attachmentTracks).length ? { attachmentTracks } : {}),
       ...(drawOrderTrack ? { drawOrderTrack } : {}),
+      ...(Object.keys(ikMixTracks).length ? { ikMixTracks } : {}),
       ...(events ? { events } : {}),
     })
+  }
+
+  // ---- IK: pin each constraint to its target bone's world position, and sample that position
+  // across every animation that moves the target (Spine animates the target BONE; we keep the
+  // bone too, but the constraint needs explicit target keys) ----
+  const ikConstraints: IkConstraint[] = []
+  if (ikDefs.length) {
+    const docBones = bones as unknown as Bone[]
+    const worldAt = (anim: Animation | null, t: number) =>
+      computeWorldMatrices(docBones, anim ? resolveLocals(docBones, anim, t) : new Map(docBones.map((b) => [b.id, b.setup])))
+    const setupWorld = worldAt(null, 0)
+    const boneById = new Map(docBones.map((b) => [b.id, b]))
+    const selfAndAncestors = (boneId: string) => {
+      const out = new Set<string>()
+      let b = boneById.get(boneId)
+      while (b) { out.add(b.id); b = b.parentId ? boneById.get(b.parentId) : undefined }
+      return out
+    }
+    for (const def of ikDefs) {
+      const targetId = boneIdByName.get(def.targetName)!
+      const tw = setupWorld.get(targetId)
+      ikConstraints.push({
+        id: def.id, name: def.name, boneId: def.boneId,
+        x: tw?.[4] ?? 0, y: tw?.[5] ?? 0,
+        chain: def.chain, flip: def.flip,
+        ...(def.mix !== undefined ? { mix: def.mix } : {}),
+        ...(def.stretch ? { stretch: true } : {}),
+        ...(def.softness !== undefined ? { softness: def.softness } : {}),
+      })
+      const moving = selfAndAncestors(targetId)
+      for (const anim of animations) {
+        // key times of the target bone or any of its ancestors — those are when the target moves
+        const times = new Set<number>()
+        for (const bid of moving) for (const k of anim.tracks[bid]?.keys ?? []) times.add(k.time)
+        if (!times.size) continue
+        times.add(0)
+        const sorted = [...times].sort((a, b) => a - b)
+        const sample: number[] = []
+        for (let i = 0; i < sorted.length; i++) {
+          sample.push(sorted[i])
+          if (i < sorted.length - 1) sample.push((sorted[i] + sorted[i + 1]) / 2) // midpoints catch eased motion
+        }
+        const keys = sample.map((t) => {
+          const w = worldAt(anim, t).get(targetId)
+          return { time: t, x: w?.[4] ?? 0, y: w?.[5] ?? 0, easing: 'linear' as Easing }
+        })
+        ;(anim.ikTracks ??= {})[def.id] = { ikId: def.id, keys }
+      }
+    }
   }
 
   // ---- point attachments — a Spine `point` lives in a slot; map back to a bone-anchored point ----
@@ -494,6 +683,7 @@ export function spineToDoc(
     images,
     animations,
     ...(points.length ? { points } : {}),
+    ...(ikConstraints.length ? { ikConstraints } : {}),
     fps: 30,
   }
   return { doc, warnings }
@@ -514,9 +704,15 @@ export async function importSpineFiles(files: File[]): Promise<SpineImportResult
   const jsonFile = byExt(/\.json$/i)[0]
   const atlasFile = byExt(/\.atlas(\.txt)?$/i)[0]
   const imageFiles = byExt(/\.(png|jpe?g|webp)$/i)
-  if (!jsonFile) throw new Error('No .json skeleton file selected.')
-  if (!atlasFile) throw new Error('No .atlas file selected.')
-  if (!imageFiles.length) throw new Error('No texture image (.png) selected.')
+  if (!jsonFile) {
+    if (files.some((f) => /\.spine$/i.test(f.name)))
+      throw new Error('a .spine file is the Spine EDITOR project. In Spine use Export → JSON to produce a .json + .atlas + .png, then select those files together here.')
+    if (files.some((f) => /\.skel$/i.test(f.name)))
+      throw new Error('binary .skel exports can\'t be read yet — re-export from Spine as JSON, then select the .json + .atlas + .png together.')
+    throw new Error('no .json skeleton file selected. Select the exported .json, .atlas and .png files together (Ctrl-click to multi-select).')
+  }
+  if (!atlasFile) throw new Error('no .atlas file selected — select the .json, .atlas and .png files together (Ctrl-click to multi-select).')
+  if (!imageFiles.length) throw new Error('no texture image (.png) selected — select the .json, .atlas and .png files together (Ctrl-click to multi-select).')
 
   const skel = JSON.parse(await readAsText(jsonFile)) as Record<string, unknown>
   const atlas = parseAtlas(await readAsText(atlasFile))

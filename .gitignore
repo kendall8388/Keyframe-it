@@ -7,3 +7,4 @@ dist-ssr
 
 # TS incremental build cache
 *.tsbuildinfo
+public/__spinetest/

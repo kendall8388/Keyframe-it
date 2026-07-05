@@ -46,6 +46,13 @@ export function makeAtlas(regions: { name: string; w: number; h: number }[] = []
   return atlas
 }
 
+/** Build a TextureAtlas from a REAL .atlas file's text (fake textures, headless). */
+export function makeAtlasFromText(text: string): core.TextureAtlas {
+  const atlas = new core.TextureAtlas(text)
+  for (const p of atlas.pages) p.setTexture(new FakeTexture({ width: p.width || 2048, height: p.height || 2048 } as never))
+  return atlas
+}
+
 /** Parse an exported skeleton JSON object with the real runtime's JSON reader. */
 export function parseJson(skel: Record<string, unknown>, regions: { name: string; w: number; h: number }[] = []) {
   return new core.SkeletonJson(new core.AtlasAttachmentLoader(makeAtlas(regions))).readSkeletonData(skel)

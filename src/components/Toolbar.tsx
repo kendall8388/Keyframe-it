@@ -372,7 +372,8 @@ export function Toolbar() {
         onChange={(e) => onPsd(e.target.files)}
       />
       <input ref={docInput} type="file" accept="application/json,.json" hidden onClick={(e) => ((e.target as HTMLInputElement).value = '')} onChange={(e) => onOpenDoc(e.target.files)} />
-      <input ref={spineInput} type="file" accept=".json,.atlas,.txt,.png,.jpg,.jpeg,.webp" multiple hidden onClick={(e) => ((e.target as HTMLInputElement).value = '')} onChange={(e) => onSpine(e.target.files)} />
+      {/* .spine/.skel are accepted only so picking them yields a helpful error instead of nothing */}
+      <input ref={spineInput} type="file" accept=".json,.atlas,.txt,.png,.jpg,.jpeg,.webp,.spine,.skel" multiple hidden onClick={(e) => ((e.target as HTMLInputElement).value = '')} onChange={(e) => onSpine(e.target.files)} />
     </div>
   )
 }

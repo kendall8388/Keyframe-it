@@ -1,0 +1,78 @@
+// Validates the Spine importer against the REAL runtime using an official Spine editor export
+// (Spineboy 4.2, downloaded into public/__spinetest — gitignored, so these tests skip when the
+// files aren't present). spine-core computes ground-truth world transforms; our imported doc
+// must reproduce them (mirrored: doc x = worldX, doc y = -worldY).
+import { describe, it, expect } from 'vitest'
+import { existsSync, readFileSync } from 'node:fs'
+import { core, makeAtlasFromText } from './testkit'
+import { parseAtlas, spineToDoc } from './importSpine'
+import { poseWorld } from './engine/pose'
+
+const DIR = 'public/__spinetest'
+const have = existsSync(`${DIR}/spineboy-pro.json`)
+
+describe.skipIf(!have)('spine import vs real runtime (spineboy 4.2)', () => {
+  const skelJson = have ? JSON.parse(readFileSync(`${DIR}/spineboy-pro.json`, 'utf8')) : {}
+  const atlasText = have ? readFileSync(`${DIR}/spineboy.atlas`, 'utf8') : ''
+
+  // ground truth: spine-core
+  const sd = have
+    ? new core.SkeletonJson(new core.AtlasAttachmentLoader(makeAtlasFromText(atlasText))).readSkeletonData(skelJson)
+    : null!
+  const skeleton = have ? new core.Skeleton(sd) : null!
+
+  // ours: the actual importer (no page images → attachments come back imageless, which is fine
+  // here; bones/slots/animations/IK are all still built)
+  const { doc } = have ? spineToDoc(skelJson, parseAtlas(atlasText), new Map(), 'spineboy') : { doc: null! }
+  const boneIdByName = have ? new Map(doc.bones.map((b) => [b.name, b.id])) : new Map()
+
+  const CHECK = ['hip', 'torso', 'head', 'front-thigh', 'front-shin', 'front-foot', 'rear-thigh', 'rear-shin', 'rear-foot', 'gun']
+
+  it('reproduces the setup-pose world positions (FK + IK)', () => {
+    skeleton.setToSetupPose()
+    skeleton.updateWorldTransform(core.Physics.update) // spine-core applies constraints at setup too
+    const world = poseWorld(doc, null, 0) // ours: FK + imported IK constraints
+    for (const name of CHECK) {
+      const gt = skeleton.findBone(name)!
+      const m = world.get(boneIdByName.get(name)!)!
+      expect(Math.hypot(m[4] - gt.worldX, m[5] - -gt.worldY), `${name} drift`).toBeLessThan(2)
+    }
+  })
+
+  it('imports the IK constraints', () => {
+    expect(doc.ikConstraints?.length).toBe((skelJson.ik as unknown[]).length)
+    const walk = doc.animations.find((a) => a.name === 'walk')!
+    // walk animates the leg IK target bones → the constraint must carry sampled target keys
+    expect(Object.keys(walk.ikTracks ?? {}).length).toBeGreaterThan(0)
+  })
+
+  it('stays close to the runtime through a walk frame (FK + IK)', () => {
+    const state = new core.AnimationState(new core.AnimationStateData(sd))
+    skeleton.setToSetupPose()
+    state.setAnimation(0, 'walk', true)
+    state.update(0.3)
+    state.apply(skeleton)
+    skeleton.updateWorldTransform(core.Physics.update)
+
+    const walk = doc.animations.find((a) => a.name === 'walk')!
+    const world = poseWorld(doc, walk, 0.3)
+    // curves import as linear and IK targets are sampled, so allow a loose tolerance — this
+    // catches gross breakage (wrong bend direction / axis flips are off by 100+ units)
+    for (const name of ['hip', 'front-foot', 'rear-foot', 'front-shin', 'rear-shin']) {
+      const gt = skeleton.findBone(name)!
+      const m = world.get(boneIdByName.get(name)!)!
+      expect(Math.hypot(m[4] - gt.worldX, m[5] - -gt.worldY), `${name} drift`).toBeLessThan(25)
+    }
+  })
+
+  it('recovers flat-region placement from mesh attachments (fit + atlas scale)', () => {
+    // the atlas is packed at scale 0.5 — every fitted part must come back ~2x
+    const bySlot = (n: string) => doc.slots.find((s) => s.name === n)!
+    for (const n of ['head', 'torso', 'front-thigh']) {
+      expect(Math.abs(bySlot(n).offset.scaleX), `${n} scaleX`).toBeGreaterThan(1.8)
+      expect(Math.abs(bySlot(n).offset.scaleX), `${n} scaleX`).toBeLessThan(2.2)
+    }
+    // region attachments get the same logical-size correction
+    expect(bySlot('gun').offset.scaleX).toBeGreaterThan(1.8)
+  })
+})
