@@ -131,6 +131,7 @@ function drawPose(
         const rawImg = getImage(asset)
         if (!rawImg) continue
         const img = tintSource(rawImg, asset.width, asset.height, asset.id, color, darkColor)
+        const lm = layer.offset ? multiply(base, multiply(bw, transformToMatrix(layer.offset))) : m
         ctx.globalAlpha = layer.alpha * color.a
         ctx.globalCompositeOperation = blendOp(slot.blend)
         const geo = meshGeometry(doc, slot)
@@ -138,11 +139,11 @@ function drawPose(
           drawMesh(ctx, img, asset, { ...geo.mesh, vertices: skinVertices(geo.mesh.weights, world) }, base, 1)
         } else if (geo) {
           const gbw = world.get(geo.slot.boneId)
-          const gm = gbw ? multiply(base, multiply(gbw, transformToMatrix(geo.slot.offset))) : m
+          const gm = gbw ? multiply(base, multiply(gbw, transformToMatrix(geo.slot.offset))) : lm
           const verts = resolveDeformPosed(doc, anim, geo.slot.id, time, geo.mesh.vertices)
           drawMesh(ctx, img, asset, { ...geo.mesh, vertices: verts }, gm, 1)
         } else {
-          ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5])
+          ctx.setTransform(lm[0], lm[1], lm[2], lm[3], lm[4], lm[5])
           ctx.drawImage(img, -asset.width / 2, -asset.height / 2, asset.width, asset.height)
         }
         ctx.globalAlpha = 1

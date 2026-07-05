@@ -629,7 +629,18 @@ export function spineToDoc(
       }
       const attKeys = (tl.attachment as { time?: number; name: string | null }[]) ?? []
       if (attKeys.length) {
-        attachmentTracks[sid] = { slotId: sid, keys: attKeys.map((k) => { noteTime(k.time ?? 0); return { time: k.time ?? 0, imageId: k.name ? imageFor(k.name) : null } }) }
+        attachmentTracks[sid] = {
+          slotId: sid,
+          keys: attKeys.map((k) => {
+            noteTime(k.time ?? 0)
+            if (!k.name) return { time: k.time ?? 0, imageId: null }
+            // resolve the full attachment so the swapped-in image keeps ITS placement (only
+            // when the skin actually defines it — otherwise fall back to the slot's offset)
+            const r = resolveAttachment(sName, k.name)
+            const defined = !!defaultAttachments[sName]?.[k.name]
+            return { time: k.time ?? 0, imageId: r.imageId, ...(defined ? { offset: r.offset } : {}) }
+          }),
+        }
       }
     }
 
@@ -790,7 +801,7 @@ export function spineToDoc(
     ...(ikConstraints.length ? { ikConstraints } : {}),
     fps: 30,
   }
-  return { doc, warnings }
+  return { doc, warnings: [...new Set(warnings)] } // attachment keys re-resolve → dedupe
 }
 
 // ---- File-level entry: take the picked files, return a doc ------------------

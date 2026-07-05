@@ -76,6 +76,16 @@ describe.skipIf(!have)('spine import vs real runtime (spineboy 4.2)', () => {
     // region attachments get the same logical-size correction
     expect(bySlot('gun').offset.scaleX).toBeGreaterThan(1.8)
   })
+
+  it('attachment swap keys carry the swapped-in attachment placement', () => {
+    // idle swaps front-fist → front-fist-open, whose x/size differ from the setup (closed) fist
+    const idle = doc.animations.find((a) => a.name === 'idle')!
+    const fist = doc.slots.find((s) => s.name === 'front-fist')!
+    const key = idle.attachmentTracks![fist.id].keys[0]
+    expect(key.offset).toBeDefined()
+    expect(key.offset!.x).toBeCloseTo(39.57, 1)
+    expect(key.offset!.x).not.toBeCloseTo(fist.offset.x, 1)
+  })
 })
 
 // A second real-world export: an all-mesh knight rig with four 2-bone IK chains (arms + legs)

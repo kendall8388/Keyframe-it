@@ -156,6 +156,10 @@ export interface AttachmentKeyframe {
   time: number
   imageId: string | null // null = the slot shows nothing from this time
   fade?: number // seconds to crossfade IN from the previous image (0/undefined = instant)
+  // placement override while this key is active — Spine imports use it because every swapped
+  // attachment carries its own position/rotation/scale; without a key offset the slot's setup
+  // offset applies
+  offset?: Transform
 }
 
 export interface AttachmentTrack {

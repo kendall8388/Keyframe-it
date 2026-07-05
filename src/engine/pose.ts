@@ -244,8 +244,8 @@ export function resolveAttachmentLayers(
   slotId: string,
   time: number,
   fallback: string | null,
-): { imageId: string; alpha: number }[] {
-  const one = (id: string | null) => (id ? [{ imageId: id, alpha: 1 }] : [])
+): { imageId: string; alpha: number; offset?: Transform }[] {
+  const one = (id: string | null, offset?: Transform) => (id ? [{ imageId: id, alpha: 1, ...(offset ? { offset } : {}) }] : [])
   const track = anim?.attachmentTracks?.[slotId]
   if (!track || track.keys.length === 0) return one(fallback)
   const keys = track.keys
@@ -258,14 +258,15 @@ export function resolveAttachmentLayers(
   const cur = keys[i]
   const fade = cur.fade ?? 0
   if (fade > 0 && time < cur.time + fade) {
-    const prev = i > 0 ? keys[i - 1].imageId : fallback
+    const prev = i > 0 ? keys[i - 1] : null
+    const prevId = prev ? prev.imageId : fallback
     const f = (time - cur.time) / fade
-    const out: { imageId: string; alpha: number }[] = []
-    if (prev) out.push({ imageId: prev, alpha: 1 - f })
-    if (cur.imageId) out.push({ imageId: cur.imageId, alpha: f })
+    const out: { imageId: string; alpha: number; offset?: Transform }[] = []
+    if (prevId) out.push({ imageId: prevId, alpha: 1 - f, ...(prev?.offset ? { offset: prev.offset } : {}) })
+    if (cur.imageId) out.push({ imageId: cur.imageId, alpha: f, ...(cur.offset ? { offset: cur.offset } : {}) })
     return out
   }
-  return one(cur.imageId)
+  return one(cur.imageId, cur.offset)
 }
 
 /** Resolve the draw order (back-to-front) of `slots` at `time` for an animation. Without a

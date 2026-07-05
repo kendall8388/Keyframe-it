@@ -408,6 +408,8 @@ export function Viewport() {
           const rawImg = getImage(asset)
           if (!rawImg) continue
           const img = tintSource(rawImg, asset.width, asset.height, asset.id, color, darkColor)
+          // a swap key can carry its own placement (imported attachments each have one)
+          const lm = layer.offset ? multiply(viewMat, multiply(bw, transformToMatrix(layer.offset))) : m
           ctx.save()
           ctx.globalAlpha = alpha * layer.alpha * color.a
           ctx.globalCompositeOperation = blendOp(slot.blend)
@@ -418,14 +420,14 @@ export function Viewport() {
             drawMesh(ctx, img, asset, { ...geo.mesh, vertices: verts }, viewMat, dpr)
           } else if (geo) {
             const gbw = world.get(geo.slot.boneId)
-            const gmx = gbw ? multiply(viewMat, multiply(gbw, transformToMatrix(geo.slot.offset))) : m
+            const gmx = gbw ? multiply(viewMat, multiply(gbw, transformToMatrix(geo.slot.offset))) : lm
             // per-attachment deform: key by this slot + the drawn image (linked meshes read the source)
             const dKey = geo.slot === slot ? deformTrackKey(slot, layer.imageId) : geo.slot.id
             const verts = resolveDeformPosed(s.doc, anim, dKey, time, geo.mesh.vertices)
             drawMesh(ctx, img, asset, { ...geo.mesh, vertices: verts }, gmx, dpr)
           } else {
             ctx.setTransform(
-              m[0] * dpr, m[1] * dpr, m[2] * dpr, m[3] * dpr, m[4] * dpr, m[5] * dpr,
+              lm[0] * dpr, lm[1] * dpr, lm[2] * dpr, lm[3] * dpr, lm[4] * dpr, lm[5] * dpr,
             )
             ctx.drawImage(img, -asset.width / 2, -asset.height / 2, asset.width, asset.height)
             if (tint) {
