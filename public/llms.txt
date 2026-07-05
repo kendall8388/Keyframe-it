@@ -36,9 +36,13 @@ every page load, no setup):
   and rotations at the current playhead. Verify poses with numbers, not screenshots.
 - `window.keyframe.poseBone(name, {x?, y?, rotation?, scaleX?, scaleY?})` — set bone
   values by name. Setup mode edits the rig; animate mode KEYS the pose at the playhead.
-- `window.keyframe.keyBone(name)`, `deleteKey(name, time)`, `setPlayhead(seconds)`,
-  `setMode('setup'|'animate')`, `setActiveAnimation(name)`, `createAnimation(name)`,
-  `play()`, `pause()`, `undo()`, `redo()`, `selectBone(name)`
+- `window.keyframe.keyBone(name)`, `deleteKey(name, time)`, `getKeys(animName?)`,
+  `setPlayhead(seconds)`, `setMode('setup'|'animate')`, `setActiveAnimation(name)`,
+  `createAnimation(name)`, `play()`, `pause()`, `undo()`, `redo()`, `selectBone(name)`
+- Rig editing: `addBone(parentName, {name?, x?, y?, rotation?, length?})`,
+  `splitBone(name, t?)` (insert a joint mid-bone), `setBoneEndpoints(name, {start?,
+  end?})` (reposition by WORLD start/end points — children keep their placement),
+  `reparentBone(name, newParent)`, `renameBone`, `setBoneLength`, `deleteBone`
 - `window.keyframe.loadExample('monkey')` — load a demo rig to work with
 - `await window.keyframe.exportSpineJson('4.2')` — the document as Spine JSON, to
   check work end-to-end

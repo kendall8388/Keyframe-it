@@ -26,6 +26,14 @@ const HELP: Record<string, string> = {
   'poseBone(name, {x?,y?,rotation?,scaleX?,scaleY?})': 'set bone values. Setup mode edits the rig; animate mode KEYS the pose at the playhead',
   'keyBone(name)': 'insert a keyframe for the bone at the playhead (current pose)',
   'deleteKey(name, time)': 'remove that bone keyframe',
+  'getKeys(animName?)': "every keyframe of an animation: per-bone times and values (default: the active clip)",
+  'addBone(parentName, {name?,x?,y?,rotation?,length?})': 'create a bone under a parent (setup pose). Returns its name',
+  'splitBone(name, t?)': 'split a bone into two segments at fraction t (default 0.5) — inserts a joint mid-bone. Returns the new bone name',
+  'setBoneEndpoints(name, {start?,end?,keepChildren?})': 'reposition a bone by WORLD start/end points {x,y}; children keep their world placement unless keepChildren:false',
+  'reparentBone(name, newParentName)': 'move a bone under a new parent, keeping its world placement',
+  'renameBone(name, newName)': 'rename a bone',
+  'setBoneLength(name, length)': "set a bone's length (px)",
+  'deleteBone(name)': 'delete a bone (children reattach to its parent)',
   "setMode('setup'|'animate')": 'switch editor mode',
   'setActiveAnimation(name)': 'switch clip by name',
   'createAnimation(name)': 'new empty clip (returns its name)',
@@ -176,6 +184,86 @@ export function installAgentApi() {
       const b = findBone(name)
       if (!b) return err(`no bone named "${name}"`)
       useStore.getState().deleteKeyframe(b.id, time)
+      return OK
+    },
+
+    getKeys(animName?: string) {
+      const s = useStore.getState()
+      const anim = animName ? s.doc.animations.find((a) => a.name === animName) : activeAnim()
+      if (!anim) return err(animName ? `no animation named "${animName}"` : 'no active animation')
+      const byId = new Map(s.doc.bones.map((b) => [b.id, b]))
+      const tracks: Record<string, { time: number; x: number; y: number; rotation: number; scaleX: number; scaleY: number; easing: string }[]> = {}
+      for (const [bid, tr] of Object.entries(anim.tracks)) {
+        const bn = byId.get(bid)?.name
+        if (!bn) continue
+        tracks[bn] = tr.keys.map((k) => ({
+          time: k.time, easing: k.easing,
+          x: r2(k.value.x), y: r2(k.value.y), rotation: r2(k.value.rotation), scaleX: r2(k.value.scaleX), scaleY: r2(k.value.scaleY),
+        }))
+      }
+      return { ok: true, animation: anim.name, duration: anim.duration, tracks }
+    },
+
+    addBone(parentName: string, opts: { name?: string; x?: number; y?: number; rotation?: number; length?: number } = {}): { ok: true; name: string } | Result {
+      const s = useStore.getState()
+      const parent = findBone(parentName)
+      if (!parent) return err(`no bone named "${parentName}" to parent under`)
+      if (opts.name && findBone(opts.name)) return err(`a bone named "${opts.name}" already exists`)
+      const id = s.addBone(parent.id, { x: opts.x ?? 0, y: opts.y ?? 0, rotation: opts.rotation ?? 0 }, opts.length ?? 80)
+      if (opts.name) useStore.getState().renameBone(id, opts.name)
+      const made = useStore.getState().doc.bones.find((b) => b.id === id)!
+      return { ok: true, name: made.name }
+    },
+
+    splitBone(name: string, t = 0.5): { ok: true; newBone: string } | Result {
+      const b = findBone(name)
+      if (!b) return err(`no bone named "${name}"`)
+      if (b.length <= 2) return err(`"${name}" has no length to split`)
+      const newId = useStore.getState().splitBone(b.id, t)
+      if (!newId) return err('split failed')
+      const nb = useStore.getState().doc.bones.find((x) => x.id === newId)!
+      return { ok: true, newBone: nb.name }
+    },
+
+    setBoneEndpoints(name: string, opts: { start?: { x: number; y: number }; end?: { x: number; y: number }; keepChildren?: boolean }): Result {
+      const b = findBone(name)
+      if (!b) return err(`no bone named "${name}"`)
+      if (!opts?.start && !opts?.end) return err('pass {start:{x,y}} and/or {end:{x,y}} (world coordinates)')
+      useStore.getState().setBoneEndpoints(b.id, opts)
+      return OK
+    },
+
+    reparentBone(name: string, newParentName: string): Result {
+      const b = findBone(name)
+      const p = findBone(newParentName)
+      if (!b) return err(`no bone named "${name}"`)
+      if (!p) return err(`no bone named "${newParentName}"`)
+      useStore.getState().reparentBone(b.id, p.id)
+      const after = useStore.getState().doc.bones.find((x) => x.id === b.id)
+      return after?.parentId === p.id ? OK : err('reparent refused (would create a cycle)')
+    },
+
+    renameBone(name: string, newName: string): Result {
+      const b = findBone(name)
+      if (!b) return err(`no bone named "${name}"`)
+      if (findBone(newName)) return err(`a bone named "${newName}" already exists`)
+      useStore.getState().renameBone(b.id, newName)
+      return OK
+    },
+
+    setBoneLength(name: string, length: number): Result {
+      const b = findBone(name)
+      if (!b) return err(`no bone named "${name}"`)
+      if (!Number.isFinite(length) || length < 0) return err('length must be a non-negative number')
+      useStore.getState().setBoneLength(b.id, length)
+      return OK
+    },
+
+    deleteBone(name: string): Result {
+      const b = findBone(name)
+      if (!b) return err(`no bone named "${name}"`)
+      if (b.id === 'root' || !b.parentId) return err('cannot delete the root bone')
+      useStore.getState().deleteBone(b.id)
       return OK
     },
 

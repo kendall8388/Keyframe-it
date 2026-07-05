@@ -327,6 +327,14 @@ interface EditorState {
 
   // ---- bones ----
   addBone: (parentId: string | null, setup?: Partial<Transform>, length?: number) => string
+  /** Split a bone into two segments at fraction `t` of its length — inserts a joint mid-bone.
+   *  Children beyond the split point ride the new second segment. Returns the new bone's id. */
+  splitBone: (id: string, t?: number) => string | null
+  /** Reposition a bone by its WORLD start/end points (setup pose). Children keep their world
+   *  placement unless keepChildren is false. */
+  setBoneEndpoints: (id: string, opts: { start?: { x: number; y: number }; end?: { x: number; y: number }; keepChildren?: boolean }) => void
+  /** Move a bone under a new parent, preserving its world placement. */
+  reparentBone: (id: string, newParentId: string) => void
   updateBoneSetup: (id: string, patch: Partial<Transform>) => void
   setBoneLength: (id: string, length: number) => void
   /** Enable/disable/tune a bone's spring (autosway). Pass null to remove it. */
@@ -968,6 +976,105 @@ export const useStore = create<EditorState>((set, get) => ({
         bones: s.doc.bones.map((b) => (b.id === id ? { ...b, length } : b)),
       },
     })),
+
+  splitBone: (id, t = 0.5) => {
+    const s = get()
+    const b = s.doc.bones.find((x) => x.id === id)
+    if (!b || b.length <= 2) return null
+    const tt = Math.max(0.05, Math.min(0.95, t))
+    const splitX = b.length * tt
+    const newId = uid()
+    // unique name: "arm" → "arm-2", "arm-3", …
+    let n = 2
+    while (s.doc.bones.some((x) => x.name === `${b.name}-${n}`)) n++
+    const second: Bone = {
+      id: newId,
+      name: `${b.name}-${n}`,
+      parentId: b.id,
+      length: b.length - splitX,
+      setup: { ...IDENTITY_TRANSFORM, x: splitX },
+    }
+    set((st) => {
+      const bones: Bone[] = []
+      for (const x of st.doc.bones) {
+        if (x.id === b.id) {
+          bones.push({ ...x, length: splitX }, second) // second segment right after its parent
+        } else if (x.parentId === b.id && x.setup.x >= splitX) {
+          // children hanging past the split ride the new segment (same world placement)
+          bones.push({ ...x, parentId: newId, setup: { ...x.setup, x: x.setup.x - splitX } })
+        } else {
+          bones.push(x)
+        }
+      }
+      return { doc: { ...st.doc, bones }, selectedBoneId: newId }
+    })
+    return newId
+  },
+
+  setBoneEndpoints: (id, opts) => {
+    const s = get()
+    const b = s.doc.bones.find((x) => x.id === id)
+    if (!b || (!opts.start && !opts.end)) return
+    const locals = new Map(s.doc.bones.map((x) => [x.id, x.setup]))
+    const world = computeWorldMatrices(s.doc.bones, locals)
+    const bw = world.get(id)
+    if (!bw) return
+    const curStart = { x: bw[4], y: bw[5] }
+    const [tx, ty] = applyToPoint(bw, b.length, 0)
+    const curEnd = { x: tx, y: ty }
+    const start = opts.start ?? curStart
+    const end = opts.end ?? curEnd
+    const parentW = b.parentId ? world.get(b.parentId)! : transformToMatrix(IDENTITY_TRANSFORM)
+    const pd = decompose(parentW)
+    const [lx, ly] = applyToPoint(invert(parentW), start.x, start.y)
+    const worldAngle = (Math.atan2(end.y - start.y, end.x - start.x) * 180) / Math.PI
+    const rotation = worldAngle - pd.rotation
+    const worldScale = Math.abs(pd.scaleX * b.setup.scaleX) || 1
+    const length = Math.hypot(end.x - start.x, end.y - start.y) / worldScale
+    const newSetup: Transform = { ...b.setup, x: lx, y: ly, rotation }
+    set((st) => ({
+      doc: {
+        ...st.doc,
+        bones: st.doc.bones.map((x) => {
+          if (x.id === id) return { ...x, setup: newSetup, length }
+          // children keep their WORLD placement: re-express their local under the moved bone
+          if (opts.keepChildren !== false && x.parentId === id) {
+            const oldChildW = multiply(bw, transformToMatrix(x.setup))
+            const newBw = multiply(parentW, transformToMatrix(newSetup))
+            const newLocal = decompose(multiply(invert(newBw), oldChildW))
+            return { ...x, setup: { ...x.setup, ...newLocal } }
+          }
+          return x
+        }),
+      },
+    }))
+  },
+
+  reparentBone: (id, newParentId) => {
+    const s = get()
+    const b = s.doc.bones.find((x) => x.id === id)
+    const np = s.doc.bones.find((x) => x.id === newParentId)
+    if (!b || !np || id === newParentId) return
+    // refuse cycles: the new parent must not be a descendant of the bone
+    let cur: typeof np | undefined = np
+    while (cur) {
+      if (cur.id === id) return
+      const pid: string | null = cur.parentId
+      cur = pid ? s.doc.bones.find((x) => x.id === pid) : undefined
+    }
+    const locals = new Map(s.doc.bones.map((x) => [x.id, x.setup]))
+    const world = computeWorldMatrices(s.doc.bones, locals)
+    const bw = world.get(id)
+    const npw = world.get(newParentId)
+    if (!bw || !npw) return
+    const newLocal = decompose(multiply(invert(npw), bw))
+    set((st) => ({
+      doc: {
+        ...st.doc,
+        bones: st.doc.bones.map((x) => (x.id === id ? { ...x, parentId: newParentId, setup: { ...x.setup, ...newLocal } } : x)),
+      },
+    }))
+  },
 
   setBoneSpring: (id, spring) =>
     set((s) => ({

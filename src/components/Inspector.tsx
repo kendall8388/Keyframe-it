@@ -172,6 +172,7 @@ export function Inspector() {
   const traceUniform = useStore((s) => s.traceUniform)
   const setTraceUniform = useStore((s) => s.setTraceUniform)
   const deleteBone = useStore((s) => s.deleteBone)
+  const splitBone = useStore((s) => s.splitBone)
   const addPathConstraint = useStore((s) => s.addPathConstraint)
   const deletePathConstraint = useStore((s) => s.deletePathConstraint)
   const setConstraintPosition = useStore((s) => s.setConstraintPosition)
@@ -416,9 +417,20 @@ export function Inspector() {
             })}
 
             {bone.id !== 'root' && (
-              <button className="danger" onClick={() => deleteBone(bone.id)}>
-                Delete bone
-              </button>
+              <>
+                {bone.length > 2 && (
+                  <button
+                    className="mini"
+                    onClick={() => splitBone(bone.id)}
+                    title="Split this bone into two segments at its midpoint — inserts a joint (children past the split ride the new segment)"
+                  >
+                    ✂ Split bone
+                  </button>
+                )}
+                <button className="danger" onClick={() => deleteBone(bone.id)}>
+                  Delete bone
+                </button>
+              </>
             )}
           </>
         )}
