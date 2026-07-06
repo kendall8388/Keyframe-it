@@ -1,14 +1,114 @@
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
-import type { Bone } from '../types'
+import type { Bone, BoneTrack } from '../types'
 import { CurveEditor } from './CurveEditor'
 import { Menu } from './Menu'
+
+// The playhead position is written as a CSS variable on the dope-sheet grid instead of being
+// rendered through React — during playback/scrubbing it's the ONLY thing that moves, and this
+// keeps the (potentially 100+) rows from re-rendering 60× a second on big imported rigs.
+const PLAYHEAD_LEFT = { left: 'var(--tl-ph, -10%)' } as const
+
+/** Invisible marker that keeps --tl-ph updated on its parent grid, outside React rendering. */
+function PlayheadSync() {
+  const ref = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    type S = ReturnType<typeof useStore.getState>
+    const update = (s: S) => {
+      const grid = ref.current?.parentElement
+      if (!grid) return
+      const anim = s.doc.animations.find((a) => a.id === s.activeAnimationId)
+      const span = Math.max(1e-4, s.tlZoom.end - s.tlZoom.start)
+      const p = anim ? ((s.playhead / anim.duration - s.tlZoom.start) / span) * 100 : 0
+      grid.style.setProperty('--tl-ph', `${p}%`)
+    }
+    update(useStore.getState())
+    return useStore.subscribe(update)
+  }, [])
+  return <span ref={ref} style={{ display: 'none' }} />
+}
+
+// Handlers the memoized rows call — kept behind a ref with a stable identity so a re-render of
+// Timeline (fresh closures) doesn't invalidate every row's memo.
+interface RowApi {
+  selectBone: (id: string) => void
+  scrub: (e: React.MouseEvent) => void
+  startMarquee: (e: React.MouseEvent) => void
+  keyDrag: (e: React.MouseEvent, boneId: string, time: number) => void
+  deleteKeyframe: (boneId: string, time: number) => void
+}
+
+/** One dope-sheet bone row. Memoized: during a recorded pose-drag only the POSED bone's track
+ * object changes (docs update immutably), so only that row re-renders. */
+const BoneRow = memo(function BoneRow(props: {
+  bone: Bone
+  track: BoneTrack | undefined
+  sel: boolean
+  selKeyTime: number | null
+  dopeTimes: number[] | undefined
+  start: number
+  span: number
+  duration: number
+  api: React.MutableRefObject<RowApi>
+}) {
+  const { bone, track, sel, selKeyTime, dopeTimes, start, span, duration, api } = props
+  const pct = (t: number) => ((t / duration - start) / span) * 100
+  return (
+    <div className="tl-row" style={{ display: 'contents' }}>
+      <div className={'tl-label-col' + (sel ? ' sel' : '')} onClick={() => api.current.selectBone(bone.id)}>
+        {bone.name}
+      </div>
+      <div
+        className={'tl-track' + (sel ? ' sel' : '')}
+        onMouseDown={(e) => {
+          if (e.shiftKey) { api.current.startMarquee(e); return } // Shift+drag = box-select across rows
+          api.current.selectBone(bone.id)
+          api.current.scrub(e)
+        }}
+      >
+        <div className="playhead thin" style={PLAYHEAD_LEFT} />
+        {track?.keys.map((k, ki) => {
+          const isSel = selKeyTime !== null && Math.abs(selKeyTime - k.time) < 1e-4
+          const inBox = (dopeTimes ?? []).some((t) => Math.abs(t - k.time) < 1e-4)
+          return (
+            <div
+              key={`${k.time}-${ki}`}
+              className={
+                'key tl-bonekey' +
+                (isSel ? ' sel' : '') +
+                (inBox ? ' dsel' : '') +
+                (k.easing === 'step' ? ' step' : '')
+              }
+              data-bone={bone.id}
+              data-time={k.time}
+              style={{ left: `${pct(k.time)}%` }}
+              title={`${k.time.toFixed(2)}s · ${k.easing} — drag to retime (Alt = free), double-click to delete; Shift+drag empty track to box-select`}
+              onMouseDown={(e) => api.current.keyDrag(e, bone.id, k.time)}
+              onDoubleClick={(e) => {
+                e.stopPropagation()
+                api.current.deleteKeyframe(bone.id, k.time)
+              }}
+            />
+          )
+        })}
+      </div>
+    </div>
+  )
+})
+
+/** The transport's time readout — the only text that changes every frame, isolated here. */
+function TimeReadout({ fps }: { fps: number }) {
+  const playhead = useStore((s) => s.playhead)
+  return <span className="time">{playhead.toFixed(2)}s · f{Math.round(playhead * fps)}</span>
+}
 
 export function Timeline() {
   const doc = useStore((s) => s.doc)
   const mode = useStore((s) => s.mode)
   const activeAnimationId = useStore((s) => s.activeAnimationId)
-  const playhead = useStore((s) => s.playhead)
+  // NOTE: deliberately NOT subscribed to `playhead` — the dope sheet would re-render every
+  // playback/scrub frame. PlayheadSync moves the playhead lines via a CSS var instead, and
+  // handlers read useStore.getState().playhead at call time.
   const playing = useStore((s) => s.playing)
   const selectedBoneId = useStore((s) => s.selectedBoneId)
   const selectedSlotId = useStore((s) => s.selectedSlotId)
@@ -233,7 +333,9 @@ export function Timeline() {
   }
 
   // ---- transport: frame step + jump to prev/next keyframe (across all tracks) ----
-  const stepFrame = (d: number) => { if (anim) setPlayhead(Math.max(0, Math.min(anim.duration, playhead + d / FPS))) }
+  const stepFrame = (d: number) => {
+    if (anim) setPlayhead(Math.max(0, Math.min(anim.duration, useStore.getState().playhead + d / FPS)))
+  }
   const allKeyTimes = (): number[] => {
     if (!anim) return []
     const ts = new Set<number>()
@@ -250,9 +352,14 @@ export function Timeline() {
   }
   const jumpKey = (dir: -1 | 1) => {
     const ts = allKeyTimes()
-    const t = dir < 0 ? [...ts].reverse().find((x) => x < playhead - 1e-4) : ts.find((x) => x > playhead + 1e-4)
+    const ph = useStore.getState().playhead
+    const t = dir < 0 ? [...ts].reverse().find((x) => x < ph - 1e-4) : ts.find((x) => x > ph + 1e-4)
     if (t !== undefined) setPlayhead(t)
   }
+
+  // stable handler bridge for the memoized rows (fresh closures each render, same identity)
+  const rowApi = useRef<RowApi>({ selectBone, scrub, startMarquee, keyDrag, deleteKeyframe })
+  rowApi.current = { selectBone, scrub, startMarquee, keyDrag, deleteKeyframe }
 
   return (
     <div className="panel timeline">
@@ -348,18 +455,18 @@ export function Timeline() {
               <button className="mini" disabled={mode !== 'animate'} onClick={() => jumpKey(1)} title="Next keyframe">⏩</button>
               <button className="mini" disabled={mode !== 'animate'} onClick={() => anim && setPlayhead(anim.duration)} title="Last frame">⏭</button>
             </span>
-            <span className="time">{playhead.toFixed(2)}s · f{Math.round(playhead * FPS)}</span>
+            <TimeReadout fps={FPS} />
             <button
               className="mini accent"
               disabled={!selectedBoneId || mode !== 'animate'}
-              onClick={() => selectedBoneId && insertKeyframe(selectedBoneId, playhead)}
+              onClick={() => selectedBoneId && insertKeyframe(selectedBoneId, useStore.getState().playhead)}
               title="Insert a keyframe for the selected bone at the playhead"
             >
               ◆ Key
             </button>
             <button
               className="mini"
-              onClick={() => addEvent(playhead)}
+              onClick={() => addEvent(useStore.getState().playhead)}
               title="Add a named event (footstep, sfx…) at the playhead — exported in the JSON"
             >
               ⚑ Event
@@ -573,6 +680,7 @@ export function Timeline() {
 
       {anim && (
         <div className="tl-grid">
+          <PlayheadSync />
           {/* ruler */}
           <div className="tl-label-col ruler-spacer" title={zoomed ? 'Double-click to reset time zoom' : 'Wheel over the ruler to zoom time'} onDoubleClick={fitTime}>
             {zoomed ? <button className="mini" onClick={fitTime} title="Reset time zoom">⤢ fit</button> : `${anim.duration}s`}
@@ -583,7 +691,7 @@ export function Timeline() {
                 <span className="tl-tick-lbl">{Number.isInteger(t) ? `${t}s` : `${t}`}</span>
               </div>
             ))}
-            <div className="playhead" style={{ left: `${pct(playhead)}%` }} />
+            <div className="playhead" style={PLAYHEAD_LEFT} />
           </div>
 
           {/* events row */}
@@ -591,7 +699,7 @@ export function Timeline() {
             <div className="tl-row" style={{ display: 'contents' }}>
               <div className="tl-label-col deform" title="Animation events">⚑ events</div>
               <div className="tl-track" onMouseDown={scrub}>
-                <div className="playhead thin" style={{ left: `${pct(playhead)}%` }} />
+                <div className="playhead thin" style={PLAYHEAD_LEFT} />
                 {anim.events!.map((ev) => (
                   <div
                     key={ev.id}
@@ -615,57 +723,21 @@ export function Timeline() {
             </div>
           )}
 
-          {/* one row per bone */}
-          {bones.map((bone) => {
-            const track = anim.tracks[bone.id]
-            const sel = bone.id === selectedBoneId
-            return (
-              <div className="tl-row" key={bone.id} style={{ display: 'contents' }}>
-                <div
-                  className={'tl-label-col' + (sel ? ' sel' : '')}
-                  onClick={() => selectBone(bone.id)}
-                >
-                  {bone.name}
-                </div>
-                <div
-                  className={'tl-track' + (sel ? ' sel' : '')}
-                  onMouseDown={(e) => {
-                    if (e.shiftKey) { startMarquee(e); return } // Shift+drag = box-select across rows
-                    selectBone(bone.id)
-                    scrub(e)
-                  }}
-                >
-                  <div className="playhead thin" style={{ left: `${pct(playhead)}%` }} />
-                  {track?.keys.map((k, ki) => {
-                    const isSel =
-                      selectedKey?.boneId === bone.id &&
-                      Math.abs(selectedKey.time - k.time) < 1e-4
-                    const inBox = (dopeSel[bone.id] ?? []).some((t) => Math.abs(t - k.time) < 1e-4)
-                    return (
-                      <div
-                        key={`${k.time}-${ki}`}
-                        className={
-                          'key tl-bonekey' +
-                          (isSel ? ' sel' : '') +
-                          (inBox ? ' dsel' : '') +
-                          (k.easing === 'step' ? ' step' : '')
-                        }
-                        data-bone={bone.id}
-                        data-time={k.time}
-                        style={{ left: `${pct(k.time)}%` }}
-                        title={`${k.time.toFixed(2)}s · ${k.easing} — drag to retime (Alt = free), double-click to delete; Shift+drag empty track to box-select`}
-                        onMouseDown={(e) => keyDrag(e, bone.id, k.time)}
-                        onDoubleClick={(e) => {
-                          e.stopPropagation()
-                          deleteKeyframe(bone.id, k.time)
-                        }}
-                      />
-                    )
-                  })}
-                </div>
-              </div>
-            )
-          })}
+          {/* one row per bone — memoized; see BoneRow */}
+          {bones.map((bone) => (
+            <BoneRow
+              key={bone.id}
+              bone={bone}
+              track={anim.tracks[bone.id]}
+              sel={bone.id === selectedBoneId}
+              selKeyTime={selectedKey?.boneId === bone.id ? selectedKey.time : null}
+              dopeTimes={dopeSel[bone.id]}
+              start={tlZoom.start}
+              span={winSpan}
+              duration={anim.duration}
+              api={rowApi}
+            />
+          ))}
 
           {!compact && (<>
           {/* deform (mesh FFD) rows for meshed slots */}
@@ -684,7 +756,7 @@ export function Timeline() {
                     ▦ {slot.name}
                   </div>
                   <div className="tl-track" onMouseDown={scrub}>
-                    <div className="playhead thin" style={{ left: `${pct(playhead)}%` }} />
+                    <div className="playhead thin" style={PLAYHEAD_LEFT} />
                     {dtrack?.keys.map((k) => (
                       <div
                         key={k.time}
@@ -723,7 +795,7 @@ export function Timeline() {
                     ◆ {slot.name}
                   </div>
                   <div className="tl-track" onMouseDown={scrub}>
-                    <div className="playhead thin" style={{ left: `${pct(playhead)}%` }} />
+                    <div className="playhead thin" style={PLAYHEAD_LEFT} />
                     {atrack.keys.map((k) => (
                       <div
                         key={k.time}
@@ -751,7 +823,7 @@ export function Timeline() {
             <div className="tl-row" key="draworder" style={{ display: 'contents' }}>
               <div className="tl-label-col deform" title="Slot draw-order track">▤ draw order</div>
               <div className="tl-track" onMouseDown={scrub}>
-                <div className="playhead thin" style={{ left: `${pct(playhead)}%` }} />
+                <div className="playhead thin" style={PLAYHEAD_LEFT} />
                 {anim.drawOrderTrack.keys.map((k) => (
                   <div
                     key={k.time}
@@ -781,7 +853,7 @@ export function Timeline() {
                   ⛓ {con.name}
                 </div>
                 <div className="tl-track" onMouseDown={scrub}>
-                  <div className="playhead thin" style={{ left: `${pct(playhead)}%` }} />
+                  <div className="playhead thin" style={PLAYHEAD_LEFT} />
                   {ktrack?.keys.map((k) => (
                     <div
                       key={k.time}
@@ -813,7 +885,7 @@ export function Timeline() {
                   ⛓% {con.name}
                 </div>
                 <div className="tl-track" onMouseDown={scrub}>
-                  <div className="playhead thin" style={{ left: `${pct(playhead)}%` }} />
+                  <div className="playhead thin" style={PLAYHEAD_LEFT} />
                   {mtrack.keys.map((k) => (
                     <div
                       key={k.time}
@@ -838,7 +910,7 @@ export function Timeline() {
                   🎚 {sl.name}
                 </div>
                 <div className="tl-track" onMouseDown={scrub}>
-                  <div className="playhead thin" style={{ left: `${pct(playhead)}%` }} />
+                  <div className="playhead thin" style={PLAYHEAD_LEFT} />
                   {strack?.keys.map((k) => (
                     <div
                       key={k.time}
@@ -869,7 +941,7 @@ export function Timeline() {
                   🔗 {c.name}
                 </div>
                 <div className="tl-track" onMouseDown={scrub}>
-                  <div className="playhead thin" style={{ left: `${pct(playhead)}%` }} />
+                  <div className="playhead thin" style={PLAYHEAD_LEFT} />
                   {ttrack?.keys.map((k) => (
                     <div
                       key={k.time}
