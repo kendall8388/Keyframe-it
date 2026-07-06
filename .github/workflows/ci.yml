@@ -27,3 +27,6 @@ jobs:
       # ground-truth Spine fixtures (public/__spinetest) are gitignored; those suites skip on CI
       - run: npx vitest run
       - run: npm run build
+      # e2e smoke suite: drives the production build via window.keyframe + pixel probes
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
