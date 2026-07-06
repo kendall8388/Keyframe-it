@@ -1,8 +1,9 @@
 // Minimal dependency-free animated GIF89a encoder.
 //
-// Uses a fixed 256-entry 3-3-2 RGB palette (index 0 reserved as transparent),
-// which keeps the encoder small and fast. Quality is lower than a median-cut
-// palette but it produces a correct, widely-compatible animated GIF.
+// Builds an ADAPTIVE median-cut palette from the frames' own pixels (255 colors +
+// index 0 transparent), so dark art keeps real blacks. The old fixed 3-3-2 palette
+// remapped near-black pixels off the reserved transparent slot onto (0,0,85) —
+// every outline and shadow came out dark BLUE — and gave blue only 4 levels.
 
 class ByteBuffer {
   bytes: number[] = []
@@ -18,37 +19,96 @@ class ByteBuffer {
   }
 }
 
-// 3-3-2 palette: 256 colors. Index 0 is overwritten as the transparent slot,
-// but we still map opaque pixels that fall on index 0 to index 1 to avoid them
-// vanishing.
-function buildPalette(): number[] {
-  const pal: number[] = []
-  for (let i = 0; i < 256; i++) {
-    const r = (i >> 5) & 0x7
-    const g = (i >> 2) & 0x7
-    const b = i & 0x3
-    pal.push(Math.round((r * 255) / 7), Math.round((g * 255) / 7), Math.round((b * 255) / 3))
-  }
-  return pal
-}
-
 const TRANSPARENT_INDEX = 0
 
-function quantize(data: Uint8ClampedArray): Uint8Array {
+/** Median-cut palette from the frames' own opaque pixels: 255 colors, slot 0 = transparent.
+ *  Returns the 256*3 palette bytes and a nearest-color mapper (cached per 15-bit key). */
+function buildAdaptivePalette(frames: GifFrame[]) {
+  // sample opaque pixels across all frames (stride keeps it ~100k samples max)
+  const samples: number[] = []
+  let total = 0
+  for (const f of frames) total += f.data.length / 4
+  const stride = Math.max(1, Math.floor(total / 100_000))
+  for (const f of frames) {
+    const d = f.data
+    for (let i = 0; i < d.length; i += 4 * stride) {
+      if (d[i + 3] >= 128) samples.push((d[i] << 16) | (d[i + 1] << 8) | d[i + 2])
+    }
+  }
+  if (!samples.length) samples.push(0)
+
+  type Box = { pixels: number[]; rMin: number; rMax: number; gMin: number; gMax: number; bMin: number; bMax: number }
+  const measure = (pixels: number[]): Box => {
+    let rMin = 255, rMax = 0, gMin = 255, gMax = 0, bMin = 255, bMax = 0
+    for (const p of pixels) {
+      const r = p >> 16, g = (p >> 8) & 0xff, b = p & 0xff
+      if (r < rMin) rMin = r
+      if (r > rMax) rMax = r
+      if (g < gMin) gMin = g
+      if (g > gMax) gMax = g
+      if (b < bMin) bMin = b
+      if (b > bMax) bMax = b
+    }
+    return { pixels, rMin, rMax, gMin, gMax, bMin, bMax }
+  }
+  const boxes: Box[] = [measure(samples)]
+  while (boxes.length < 255) {
+    // split the box with the largest channel range (weighted by population)
+    let bi = -1
+    let best = 0
+    for (let i = 0; i < boxes.length; i++) {
+      const b = boxes[i]
+      const range = Math.max(b.rMax - b.rMin, b.gMax - b.gMin, b.bMax - b.bMin)
+      const score = range * Math.log2(b.pixels.length + 1)
+      if (b.pixels.length > 1 && range > 0 && score > best) { best = score; bi = i }
+    }
+    if (bi < 0) break
+    const box = boxes[bi]
+    const rr = box.rMax - box.rMin, gr = box.gMax - box.gMin, br = box.bMax - box.bMin
+    const shift = rr >= gr && rr >= br ? 16 : gr >= br ? 8 : 0
+    box.pixels.sort((a, b) => ((a >> shift) & 0xff) - ((b >> shift) & 0xff))
+    const mid = box.pixels.length >> 1
+    boxes.splice(bi, 1, measure(box.pixels.slice(0, mid)), measure(box.pixels.slice(mid)))
+  }
+
+  // palette: slot 0 transparent (unused colour), then each box's average
+  const pal = new Array<number>(256 * 3).fill(0)
+  const colors: [number, number, number][] = []
+  boxes.forEach((b, i) => {
+    let r = 0, g = 0, bl = 0
+    for (const p of b.pixels) { r += p >> 16; g += (p >> 8) & 0xff; bl += p & 0xff }
+    const n = b.pixels.length || 1
+    const c: [number, number, number] = [Math.round(r / n), Math.round(g / n), Math.round(bl / n)]
+    colors.push(c)
+    pal[(i + 1) * 3] = c[0]
+    pal[(i + 1) * 3 + 1] = c[1]
+    pal[(i + 1) * 3 + 2] = c[2]
+  })
+
+  // nearest-color lookup, cached on a 15-bit (5-5-5) key
+  const cache = new Int16Array(1 << 15).fill(-1)
+  const lookup = (r: number, g: number, b: number): number => {
+    const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)
+    const hit = cache[key]
+    if (hit >= 0) return hit
+    let bestI = 1
+    let bestD = Infinity
+    for (let i = 0; i < colors.length; i++) {
+      const c = colors[i]
+      const d = (c[0] - r) ** 2 + (c[1] - g) ** 2 + (c[2] - b) ** 2
+      if (d < bestD) { bestD = d; bestI = i + 1 }
+    }
+    cache[key] = bestI
+    return bestI
+  }
+  return { pal, lookup }
+}
+
+function quantize(data: Uint8ClampedArray, lookup: (r: number, g: number, b: number) => number): Uint8Array {
   const n = data.length / 4
   const out = new Uint8Array(n)
   for (let i = 0; i < n; i++) {
-    const a = data[i * 4 + 3]
-    if (a < 128) {
-      out[i] = TRANSPARENT_INDEX
-      continue
-    }
-    const r = data[i * 4] >> 5
-    const g = data[i * 4 + 1] >> 5
-    const b = data[i * 4 + 2] >> 6
-    let idx = (r << 5) | (g << 2) | b
-    if (idx === TRANSPARENT_INDEX) idx = 1 // don't let opaque pixels be transparent
-    out[i] = idx
+    out[i] = data[i * 4 + 3] < 128 ? TRANSPARENT_INDEX : lookup(data[i * 4], data[i * 4 + 1], data[i * 4 + 2])
   }
   return out
 }
@@ -121,6 +181,7 @@ export interface GifFrame {
 
 /** Encode frames (all the same width/height) into an animated GIF Blob. */
 export function encodeGif(width: number, height: number, frames: GifFrame[]): Blob {
+  const { pal, lookup } = buildAdaptivePalette(frames)
   const buf = new ByteBuffer()
   // header
   buf.raw([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]) // GIF89a
@@ -130,8 +191,8 @@ export function encodeGif(width: number, height: number, frames: GifFrame[]): Bl
   buf.byte(0xf7) // global color table, 256 entries
   buf.byte(0) // background color index
   buf.byte(0) // pixel aspect ratio
-  // global color table
-  buf.raw(buildPalette())
+  // global color table (adaptive, from the frames' own pixels)
+  buf.raw(pal)
   // netscape looping extension
   buf.raw([0x21, 0xff, 0x0b])
   buf.raw([...'NETSCAPE2.0'].map((c) => c.charCodeAt(0)))
@@ -152,7 +213,7 @@ export function encodeGif(width: number, height: number, frames: GifFrame[]): Bl
     buf.word(height)
     buf.byte(0)
     // LZW image data
-    const indices = quantize(f.data)
+    const indices = quantize(f.data, lookup)
     packData(buf, 8, lzwEncode(8, indices))
   }
 
