@@ -300,9 +300,13 @@ interface EditorState {
   /** Replace the slot multi-selection wholesale (viewport marquee / Shift-click). */
   setSlotSelection: (ids: string[]) => void
   clearMultiSelect: () => void
-  /** Group move (viewport, setup mode): absolute new positions for bone setup translations +
-   * slot offsets, applied in ONE set() so history coalescing keeps it a single undo step. */
-  moveParts: (bones: { id: string; x: number; y: number }[], slots: { id: string; x: number; y: number }[]) => void
+  /** Group move/rotate/scale (viewport, setup mode): absolute new values for bone setup
+   * transforms + slot offsets, applied in ONE set() so history keeps it a single undo step.
+   * x/y are always written; rotation/scaleX/scaleY only when present. */
+  moveParts: (
+    bones: { id: string; x: number; y: number; rotation?: number; scaleX?: number; scaleY?: number }[],
+    slots: { id: string; x: number; y: number; rotation?: number; scaleX?: number; scaleY?: number }[],
+  ) => void
   /** Batch-nudge parts' offsets: Δx/Δy (bone-local px), Δrotation (°), ×scale factor. */
   nudgeSlots: (ids: string[], d: { dx?: number; dy?: number; drot?: number; dscale?: number }) => void
   // batch ops over the combined hierarchy multi-selection (bones + slots)
@@ -806,14 +810,23 @@ export const useStore = create<EditorState>((set, get) => ({
     set((s) => {
       const bm = new Map(bones.map((b) => [b.id, b]))
       const sm = new Map(slots.map((x) => [x.id, x]))
+      type MP = { x: number; y: number; rotation?: number; scaleX?: number; scaleY?: number }
+      const patch = (t: Transform, m: MP): Transform => ({
+        ...t,
+        x: m.x,
+        y: m.y,
+        ...(m.rotation !== undefined ? { rotation: m.rotation } : {}),
+        ...(m.scaleX !== undefined ? { scaleX: m.scaleX } : {}),
+        ...(m.scaleY !== undefined ? { scaleY: m.scaleY } : {}),
+      })
       return {
         doc: {
           ...s.doc,
           ...(bones.length
-            ? { bones: s.doc.bones.map((b) => { const m = bm.get(b.id); return m ? { ...b, setup: { ...b.setup, x: m.x, y: m.y } } : b }) }
+            ? { bones: s.doc.bones.map((b) => { const m = bm.get(b.id); return m ? { ...b, setup: patch(b.setup, m) } : b }) }
             : {}),
           ...(slots.length
-            ? { slots: s.doc.slots.map((sl) => { const m = sm.get(sl.id); return m ? { ...sl, offset: { ...sl.offset, x: m.x, y: m.y } } : sl }) }
+            ? { slots: s.doc.slots.map((sl) => { const m = sm.get(sl.id); return m ? { ...sl, offset: patch(sl.offset, m) } : sl }) }
             : {}),
         },
       }

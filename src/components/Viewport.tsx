@@ -51,6 +51,8 @@ type DragKind =
   | 'ctrlKnob'
   | 'ctrlPad'
   | 'moveGroup' // drag any part of a multi-selection: the whole selection translates together
+  | 'groupRotate' // drag the multi-selection box's rotate grip: spin the selection around its center
+  | 'groupScale' // drag the multi-selection box's corner grip: scale the selection about its center
   | 'marqueeSelect' // Shift-drag on empty canvas (setup): rubber-band select parts
 
 interface DragState {
@@ -106,6 +108,11 @@ interface DragState {
   // bone chain isn't moving translate their offsets instead.
   groupBones?: { id: string; x0: number; y0: number; inv: [number, number, number, number] }[]
   groupSlots?: { id: string; x0: number; y0: number; inv: [number, number, number, number] }[]
+  // groupRotate / groupScale: world pivot (selection-box center) + per-target start WORLD
+  // position, FULL inverse of its parent space, and start rotation/scale. angStart (rotate)
+  // and startProj (scale) hold the grab angle / grab distance.
+  groupPivot?: { x: number; y: number }
+  groupTargets?: { kind: 'bone' | 'slot'; id: string; w0x: number; w0y: number; invFull: Mat; rot0: number; sx0: number; sy0: number }[]
 }
 
 const ROT_RING = 44 // px radius of the rotation gizmo ring
@@ -787,29 +794,61 @@ export function Viewport() {
       }
     }
 
-    // multi-selection: outline every selected part (setup + select tool)
-    if (s.mode === 'setup' && s.tool === 'select' && s.selectedSlotIds.length > 1) {
-      ctx.strokeStyle = 'rgba(255,210,63,0.9)'
-      ctx.lineWidth = 1.5
-      ctx.setLineDash([5, 4])
-      for (const id of s.selectedSlotIds) {
-        const slot = s.doc.slots.find((sl) => sl.id === id)
-        if (!slot) continue
-        const imgId = resolveImageId(s.doc, s.activeSkinId, slot)
-        const asset = imgId ? s.doc.images.find((i) => i.id === imgId) : null
-        const m = slotImageMatrix(id)
-        if (!asset || !m) continue
-        const sm = multiply(viewMat, m)
-        const hw = asset.width / 2
-        const hh = asset.height / 2
-        const corners = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => applyToPoint(sm, x, y))
-        ctx.beginPath()
-        ctx.moveTo(corners[0][0], corners[0][1])
-        for (let i = 1; i < 4; i++) ctx.lineTo(corners[i][0], corners[i][1])
-        ctx.closePath()
-        ctx.stroke()
+    // selected parts get a dashed object box — the single-clicked part too (parts only;
+    // a plain bone selection stays clean)
+    if (s.mode === 'setup' && s.tool === 'select') {
+      const outlineIds = s.selectedSlotIds.length > 1 ? s.selectedSlotIds : s.selectedSlotId ? [s.selectedSlotId] : []
+      if (outlineIds.length) {
+        ctx.strokeStyle = 'rgba(255,210,63,0.9)'
+        ctx.lineWidth = 1.5
+        ctx.setLineDash([5, 4])
+        for (const id of outlineIds) {
+          const slot = s.doc.slots.find((sl) => sl.id === id)
+          if (!slot) continue
+          const imgId = resolveImageId(s.doc, s.activeSkinId, slot)
+          const asset = imgId ? s.doc.images.find((i) => i.id === imgId) : null
+          const m = slotImageMatrix(id)
+          if (!asset || !m) continue
+          const sm = multiply(viewMat, m)
+          const hw = asset.width / 2
+          const hh = asset.height / 2
+          const corners = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => applyToPoint(sm, x, y))
+          ctx.beginPath()
+          ctx.moveTo(corners[0][0], corners[0][1])
+          for (let i = 1; i < 4; i++) ctx.lineTo(corners[i][0], corners[i][1])
+          ctx.closePath()
+          ctx.stroke()
+        }
+        ctx.setLineDash([])
       }
-      ctx.setLineDash([])
+      // the multi-selection's combined box + rotate/scale grips
+      const box = multiSelBox(s)
+      if (box) {
+        ctx.strokeStyle = 'rgba(255,210,63,0.55)'
+        ctx.lineWidth = 1
+        ctx.setLineDash([7, 5])
+        ctx.strokeRect(box.minX, box.minY, box.maxX - box.minX, box.maxY - box.minY)
+        ctx.setLineDash([])
+        const cx = (box.minX + box.maxX) / 2
+        // rotate grip: a circle on a stem above the top edge
+        ctx.strokeStyle = '#ffd23f'
+        ctx.lineWidth = 1.5
+        ctx.beginPath()
+        ctx.moveTo(cx, box.minY)
+        ctx.lineTo(cx, box.minY - 16)
+        ctx.stroke()
+        ctx.beginPath()
+        ctx.arc(cx, box.minY - 24, 7, 0, Math.PI * 2)
+        ctx.fillStyle = 'rgba(255,210,63,0.25)'
+        ctx.fill()
+        ctx.stroke()
+        // scale grip: a square on the bottom-right corner
+        ctx.fillStyle = '#ffd23f'
+        ctx.strokeStyle = '#0a0a12'
+        ctx.lineWidth = 1
+        ctx.fillRect(box.maxX - 6, box.maxY - 6, 12, 12)
+        ctx.strokeRect(box.maxX - 6, box.maxY - 6, 12, 12)
+      }
     }
 
     // rubber-band marquee (Shift+drag on empty canvas)
@@ -1331,6 +1370,57 @@ export function Viewport() {
       if (Math.abs(lx) <= asset.width / 2 && Math.abs(ly) <= asset.height / 2) return slot.id
     }
     return null
+  }
+
+  /** What a group transform actually touches: each selected part's own bone (deduped so no
+   * moved bone has a moved ancestor — children ride along), plus the slots whose bone chain
+   * isn't moving (they transform their image offsets instead). */
+  function groupPlan(s = getState()) {
+    const byId = new Map(s.doc.bones.map((b) => [b.id, b]))
+    const selSlots = s.doc.slots.filter((x) => s.selectedSlotIds.includes(x.id))
+    const boneSet = new Set(selSlots.map((x) => x.boneId).filter((id) => id !== 'root'))
+    const hasMovedAncestor = (id: string) => {
+      let p = byId.get(id)?.parentId
+      while (p) { if (boneSet.has(p)) return true; p = byId.get(p)?.parentId }
+      return false
+    }
+    const movedBones = [...boneSet].filter((id) => !hasMovedAncestor(id))
+    const movedSet = new Set(movedBones)
+    const chainMoves = (id: string | null): boolean => {
+      let b = id
+      while (b) { if (movedSet.has(b)) return true; b = byId.get(b)?.parentId ?? null }
+      return false
+    }
+    return {
+      bones: movedBones.map((id) => byId.get(id)!),
+      slots: selSlots.filter((x) => !chainMoves(x.boneId)),
+    }
+  }
+
+  /** Screen-space bounding box of the multi-selection's part images (setup + select tool). */
+  function multiSelBox(s = getState()): { minX: number; minY: number; maxX: number; maxY: number } | null {
+    if (s.mode !== 'setup' || s.tool !== 'select' || s.selectedSlotIds.length < 2) return null
+    const viewMat: Mat = [s.view.zoom, 0, 0, s.view.zoom, s.view.panX, s.view.panY]
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+    for (const id of s.selectedSlotIds) {
+      const slot = s.doc.slots.find((sl) => sl.id === id)
+      if (!slot) continue
+      const imgId = resolveImageId(s.doc, s.activeSkinId, slot)
+      const asset = imgId ? s.doc.images.find((i) => i.id === imgId) : null
+      const m = slotImageMatrix(id)
+      if (!asset || !m) continue
+      const sm = multiply(viewMat, m)
+      const hw = asset.width / 2
+      const hh = asset.height / 2
+      for (const [x, y] of [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]) {
+        const [px, py] = applyToPoint(sm, x, y)
+        if (px < minX) minX = px
+        if (px > maxX) maxX = px
+        if (py < minY) minY = py
+        if (py > maxY) maxY = py
+      }
+    }
+    return Number.isFinite(minX) ? { minX, minY, maxX, maxY } : null
   }
 
   /** The image whose mesh the editor targets for a slot (null = the setup mesh). */
@@ -1992,41 +2082,57 @@ export function Viewport() {
       requestRender()
       return
     }
-    // drag any part of a multi-selection → move the WHOLE selection together
+    // multi-selection box grips (rotate above the top edge, scale at the bottom-right corner),
+    // then: drag any part of the selection → move the WHOLE selection together
     if (s.mode === 'setup' && s.tool === 'select' && s.selectedSlotIds.length > 1) {
+      const world = worldMatrices()
+      const box = multiSelBox(s)
+      if (box) {
+        const cx = (box.minX + box.maxX) / 2
+        const onRotate = Math.hypot(sx - cx, sy - (box.minY - 24)) <= 10
+        const onScale = Math.hypot(sx - box.maxX, sy - box.maxY) <= 10
+        if (onRotate || onScale) {
+          const pivot = { x: 0, y: 0 }
+          ;[pivot.x, pivot.y] = screenToWorld((box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2)
+          const plan = groupPlan(s)
+          const groupTargets = [
+            ...plan.bones.map((b) => {
+              const pw = b.parentId ? world.get(b.parentId)! : IDENTITY
+              const [w0x, w0y] = applyToPoint(pw, b.setup.x, b.setup.y)
+              return { kind: 'bone' as const, id: b.id, w0x, w0y, invFull: invert(pw), rot0: b.setup.rotation, sx0: b.setup.scaleX, sy0: b.setup.scaleY }
+            }),
+            ...plan.slots.map((x) => {
+              const bw = world.get(x.boneId) ?? IDENTITY
+              const [w0x, w0y] = applyToPoint(bw, x.offset.x, x.offset.y)
+              return { kind: 'slot' as const, id: x.id, w0x, w0y, invFull: invert(bw), rot0: x.offset.rotation, sx0: x.offset.scaleX, sy0: x.offset.scaleY }
+            }),
+          ]
+          const [gwx, gwy] = screenToWorld(sx, sy)
+          drag.current = {
+            kind: onRotate ? 'groupRotate' : 'groupScale', startX: sx, startY: sy,
+            groupPivot: pivot, groupTargets,
+            angStart: Math.atan2(gwy - pivot.y, gwx - pivot.x),
+            startProj: Math.hypot(gwx - pivot.x, gwy - pivot.y) || 1,
+          }
+          return
+        }
+      }
       const sid = slotUnder(sx, sy)
       if (sid && s.selectedSlotIds.includes(sid)) {
-        const world = worldMatrices()
-        const byId = new Map(s.doc.bones.map((b) => [b.id, b]))
-        const selSlots = s.doc.slots.filter((x) => s.selectedSlotIds.includes(x.id))
-        // bones to translate: each selected part's own bone (never root), minus any bone whose
-        // ancestor is also being translated (it rides along — moving both would double-apply)
-        const boneSet = new Set(selSlots.map((x) => x.boneId).filter((id) => id !== 'root'))
-        const hasMovedAncestor = (id: string) => {
-          let p = byId.get(id)?.parentId
-          while (p) { if (boneSet.has(p)) return true; p = byId.get(p)?.parentId }
-          return false
-        }
-        const movedBones = [...boneSet].filter((id) => !hasMovedAncestor(id))
-        const movedSet = new Set(movedBones)
-        const chainMoves = (id: string | null): boolean => {
-          let b = id
-          while (b) { if (movedSet.has(b)) return true; b = byId.get(b)?.parentId ?? null }
-          return false
-        }
+        const plan = groupPlan(s)
         const lin = (m: Mat): [number, number, number, number] => [m[0], m[1], m[2], m[3]]
         drag.current = {
           kind: 'moveGroup', startX: sx, startY: sy,
-          groupBones: movedBones.map((id) => {
-            const b = byId.get(id)!
-            const pinv = invert(b.parentId ? world.get(b.parentId)! : IDENTITY)
-            return { id, x0: b.setup.x, y0: b.setup.y, inv: lin(pinv) }
-          }),
+          groupBones: plan.bones.map((b) => ({
+            id: b.id, x0: b.setup.x, y0: b.setup.y,
+            inv: lin(invert(b.parentId ? world.get(b.parentId)! : IDENTITY)),
+          })),
           // parts whose bone chain is NOT moving (e.g. freshly-sliced parts on root) translate
           // their slot offsets instead
-          groupSlots: selSlots
-            .filter((x) => !chainMoves(x.boneId))
-            .map((x) => ({ id: x.id, x0: x.offset.x, y0: x.offset.y, inv: lin(invert(world.get(x.boneId) ?? IDENTITY)) })),
+          groupSlots: plan.slots.map((x) => ({
+            id: x.id, x0: x.offset.x, y0: x.offset.y,
+            inv: lin(invert(world.get(x.boneId) ?? IDENTITY)),
+          })),
         }
         return
       }
@@ -2474,6 +2580,38 @@ export function Viewport() {
         (d.groupBones ?? []).map((g) => ({ id: g.id, x: g.x0 + g.inv[0] * dwx + g.inv[2] * dwy, y: g.y0 + g.inv[1] * dwx + g.inv[3] * dwy })),
         (d.groupSlots ?? []).map((g) => ({ id: g.id, x: g.x0 + g.inv[0] * dwx + g.inv[2] * dwy, y: g.y0 + g.inv[1] * dwx + g.inv[3] * dwy })),
       )
+      return
+    }
+
+    if (d.kind === 'groupRotate' || d.kind === 'groupScale') {
+      const pv = d.groupPivot!
+      const [wx, wy] = screenToWorld(sx, sy)
+      let cos = 1, sin = 0, k = 1
+      let thDeg = 0
+      if (d.kind === 'groupRotate') {
+        let th = Math.atan2(wy - pv.y, wx - pv.x) - (d.angStart ?? 0)
+        if (e.shiftKey) th = Math.round(th / (15 * DEG)) * (15 * DEG) // snap to 15°
+        cos = Math.cos(th)
+        sin = Math.sin(th)
+        thDeg = th / DEG
+      } else {
+        k = Math.max(0.05, Math.hypot(wx - pv.x, wy - pv.y) / (d.startProj || 1))
+        if (e.shiftKey) k = Math.round(k * 10) / 10 // snap to 0.1 steps
+      }
+      const bones: { id: string; x: number; y: number; rotation?: number; scaleX?: number; scaleY?: number }[] = []
+      const slots: typeof bones = []
+      for (const t of d.groupTargets ?? []) {
+        const rx = t.w0x - pv.x
+        const ry = t.w0y - pv.y
+        const w1x = d.kind === 'groupRotate' ? pv.x + rx * cos - ry * sin : pv.x + rx * k
+        const w1y = d.kind === 'groupRotate' ? pv.y + rx * sin + ry * cos : pv.y + ry * k
+        const [lx, ly] = applyToPoint(t.invFull, w1x, w1y)
+        const rec = d.kind === 'groupRotate'
+          ? { id: t.id, x: lx, y: ly, rotation: t.rot0 + thDeg }
+          : { id: t.id, x: lx, y: ly, scaleX: t.sx0 * k, scaleY: t.sy0 * k }
+        ;(t.kind === 'bone' ? bones : slots).push(rec)
+      }
+      s.moveParts(bones, slots)
       return
     }
 
