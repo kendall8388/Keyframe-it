@@ -282,6 +282,8 @@ const SECTIONS: DocSection[] = [
         { k: 'Arrows', d: 'Nudge selected bone (Shift = ×10)' },
         { k: ', / .', d: 'Rotate selected bone ∓1° (Shift = ±15°)' },
         { k: 'M', d: 'Mirror the current pose left↔right' },
+        { k: 'Shift + click a part', d: 'Setup: add/remove it from the multi-selection' },
+        { k: 'Shift + drag empty space', d: 'Setup: rubber-band select parts — drag any selected part to move them all together' },
         { k: '[ / ]', d: 'Send selected part back / forward in draw order' },
         { k: 'Shift + K', d: 'Key constrained — bake the post-IK/constraint pose into keyframes' },
         { k: 'Delete / Backspace', d: 'Delete the selected bone' },

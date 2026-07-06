@@ -297,7 +297,14 @@ interface EditorState {
   /** Add/remove a slot from the multi-selection (Ctrl-click). */
   toggleSlotSelection: (id: string) => void
   toggleBoneSelection: (id: string) => void
+  /** Replace the slot multi-selection wholesale (viewport marquee / Shift-click). */
+  setSlotSelection: (ids: string[]) => void
   clearMultiSelect: () => void
+  /** Group move (viewport, setup mode): absolute new positions for bone setup translations +
+   * slot offsets, applied in ONE set() so history coalescing keeps it a single undo step. */
+  moveParts: (bones: { id: string; x: number; y: number }[], slots: { id: string; x: number; y: number }[]) => void
+  /** Batch-nudge parts' offsets: Δx/Δy (bone-local px), Δrotation (°), ×scale factor. */
+  nudgeSlots: (ids: string[], d: { dx?: number; dy?: number; drot?: number; dscale?: number }) => void
   // batch ops over the combined hierarchy multi-selection (bones + slots)
   batchSetHidden: (hidden: boolean) => void
   batchSetLocked: (locked: boolean) => void
@@ -784,7 +791,54 @@ export const useStore = create<EditorState>((set, get) => ({
       const ids = has ? s.selectedBoneIds.filter((x) => x !== id) : [...s.selectedBoneIds, id]
       return { selectedBoneIds: ids, selectedBoneId: has ? (ids[ids.length - 1] ?? s.selectedBoneId) : id }
     }),
+  setSlotSelection: (ids) =>
+    set((s) => ({
+      selectedSlotIds: ids,
+      selectedSlotId: ids.length ? ids[ids.length - 1] : null,
+      // the bone selection follows the last-picked part, like a normal part click
+      ...(ids.length
+        ? { selectedBoneId: s.doc.slots.find((sl) => sl.id === ids[ids.length - 1])?.boneId ?? s.selectedBoneId }
+        : {}),
+      selectedBoneIds: [],
+    })),
   clearMultiSelect: () => set({ selectedSlotIds: [], selectedBoneIds: [] }),
+  moveParts: (bones, slots) =>
+    set((s) => {
+      const bm = new Map(bones.map((b) => [b.id, b]))
+      const sm = new Map(slots.map((x) => [x.id, x]))
+      return {
+        doc: {
+          ...s.doc,
+          ...(bones.length
+            ? { bones: s.doc.bones.map((b) => { const m = bm.get(b.id); return m ? { ...b, setup: { ...b.setup, x: m.x, y: m.y } } : b }) }
+            : {}),
+          ...(slots.length
+            ? { slots: s.doc.slots.map((sl) => { const m = sm.get(sl.id); return m ? { ...sl, offset: { ...sl.offset, x: m.x, y: m.y } } : sl }) }
+            : {}),
+        },
+      }
+    }),
+  nudgeSlots: (ids, d) =>
+    set((s) => ({
+      doc: {
+        ...s.doc,
+        slots: s.doc.slots.map((sl) =>
+          ids.includes(sl.id)
+            ? {
+                ...sl,
+                offset: {
+                  ...sl.offset,
+                  x: sl.offset.x + (d.dx ?? 0),
+                  y: sl.offset.y + (d.dy ?? 0),
+                  rotation: sl.offset.rotation + (d.drot ?? 0),
+                  scaleX: sl.offset.scaleX * (d.dscale ?? 1),
+                  scaleY: sl.offset.scaleY * (d.dscale ?? 1),
+                },
+              }
+            : sl,
+        ),
+      },
+    })),
   batchSetHidden: (hidden) =>
     set((s) => ({
       doc: { ...s.doc, slots: s.doc.slots.map((sl) => (s.selectedSlotIds.includes(sl.id) ? { ...sl, hidden } : sl)) },
@@ -4078,4 +4132,9 @@ function writeKeyframe(
       return { ...anim, tracks: { ...anim.tracks, [boneId]: { boneId, keys } } }
     }),
   )
+}
+
+// dev-only: expose the live store for eval-driven verification (mirrors __importSpine)
+if (import.meta.env.DEV) {
+  ;(globalThis as unknown as { __store: unknown }).__store = useStore
 }

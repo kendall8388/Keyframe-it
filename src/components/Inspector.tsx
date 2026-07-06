@@ -49,6 +49,41 @@ export function evalExpr(raw: string, current: number, vars?: Record<string, num
 }
 
 /** A small inline amber warning chip for contextual issues in the Inspector. */
+/** Batch transform adjust for a multi-selection of parts: deltas applied to every part's
+ * image offset in one undoable step. Group MOVE also works directly on the canvas — drag
+ * any selected part. */
+function BatchNudge({ ids }: { ids: string[] }) {
+  const nudgeSlots = useStore((s) => s.nudgeSlots)
+  const [dx, setDx] = useState(0)
+  const [dy, setDy] = useState(0)
+  const [drot, setDrot] = useState(0)
+  const [scale, setScale] = useState(1)
+  return (
+    <div className="batch-mesh">
+      <div className="batch-mesh-h">⇱ {ids.length} parts selected — adjust all</div>
+      <div className="hint">Drag any selected part on the canvas to move them together. Shift-click parts (or Shift-drag empty space) to change the selection.</div>
+      <div className="row">
+        <label className="field inline" title="Move every selected part by this many px (its own local x)"><span>Δx</span>
+          <input type="number" value={dx} onChange={(e) => setDx(+e.target.value || 0)} /></label>
+        <label className="field inline" title="Move every selected part by this many px (its own local y)"><span>Δy</span>
+          <input type="number" value={dy} onChange={(e) => setDy(+e.target.value || 0)} /></label>
+      </div>
+      <div className="row">
+        <label className="field inline" title="Rotate every selected part's image by this many degrees"><span>Δ°</span>
+          <input type="number" value={drot} onChange={(e) => setDrot(+e.target.value || 0)} /></label>
+        <label className="field inline" title="Scale every selected part's image by this factor (1 = unchanged)"><span>×</span>
+          <input type="number" step={0.05} value={scale} onChange={(e) => setScale(+e.target.value || 1)} /></label>
+      </div>
+      <div className="row">
+        <button className="mini accent" disabled={!dx && !dy && !drot && scale === 1}
+          onClick={() => nudgeSlots(ids, { dx, dy, drot, dscale: scale })}
+          title="Apply the deltas above to every selected part (one undo step)">Apply to all</button>
+        <button className="mini" onClick={() => { setDx(0); setDy(0); setDrot(0); setScale(1) }}>reset</button>
+      </div>
+    </div>
+  )
+}
+
 function Warn({ children }: { children: ReactNode }) {
   return <div className="warn-chip">⚠ {children}</div>
 }
@@ -737,9 +772,11 @@ export function Inspector() {
               ) : null
             })()}
 
+            {selectedSlotIds.length > 1 && <BatchNudge ids={selectedSlotIds} />}
+
             {!slot.mesh?.source && selectedSlotIds.length > 1 && (
               <div className="batch-mesh">
-                <div className="batch-mesh-h">✦ {selectedSlotIds.length} meshes selected (Ctrl-click parts)</div>
+                <div className="batch-mesh-h">✦ {selectedSlotIds.length} meshes selected (Ctrl-click list / Shift-click canvas)</div>
                 <div className="row">
                   <button className="mini" onClick={() => autoTraceMeshes(selectedSlotIds, { detail: traceDetail, uniform: traceUniform })} title="Auto-trace a mesh from each part's outline">✨ Auto-mesh all</button>
                   <button className="mini" onClick={() => bindMeshWeightsMany(selectedSlotIds)} title="Auto-weight all selected meshes to their bones">🦴 Auto-weight</button>

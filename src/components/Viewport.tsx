@@ -50,6 +50,8 @@ type DragKind =
   | 'ikTarget'
   | 'ctrlKnob'
   | 'ctrlPad'
+  | 'moveGroup' // drag any part of a multi-selection: the whole selection translates together
+  | 'marqueeSelect' // Shift-drag on empty canvas (setup): rubber-band select parts
 
 interface DragState {
   kind: DragKind
@@ -99,6 +101,11 @@ interface DragState {
   axWY?: number
   // controller widget drag: which controller + grab offset (ctrlPad)
   controllerId?: string
+  // moveGroup: per-target start positions + inverse-LINEAR maps (world Δ → that target's local Δ).
+  // Bones translate their setup x/y (deduped so no moved bone has a moved ancestor); slots whose
+  // bone chain isn't moving translate their offsets instead.
+  groupBones?: { id: string; x0: number; y0: number; inv: [number, number, number, number] }[]
+  groupSlots?: { id: string; x0: number; y0: number; inv: [number, number, number, number] }[]
 }
 
 const ROT_RING = 44 // px radius of the rotation gizmo ring
@@ -778,6 +785,47 @@ export function Viewport() {
         if (guideStroke.current.length) drawStroke(guideStroke.current)
         ctx.lineCap = 'butt'
       }
+    }
+
+    // multi-selection: outline every selected part (setup + select tool)
+    if (s.mode === 'setup' && s.tool === 'select' && s.selectedSlotIds.length > 1) {
+      ctx.strokeStyle = 'rgba(255,210,63,0.9)'
+      ctx.lineWidth = 1.5
+      ctx.setLineDash([5, 4])
+      for (const id of s.selectedSlotIds) {
+        const slot = s.doc.slots.find((sl) => sl.id === id)
+        if (!slot) continue
+        const imgId = resolveImageId(s.doc, s.activeSkinId, slot)
+        const asset = imgId ? s.doc.images.find((i) => i.id === imgId) : null
+        const m = slotImageMatrix(id)
+        if (!asset || !m) continue
+        const sm = multiply(viewMat, m)
+        const hw = asset.width / 2
+        const hh = asset.height / 2
+        const corners = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => applyToPoint(sm, x, y))
+        ctx.beginPath()
+        ctx.moveTo(corners[0][0], corners[0][1])
+        for (let i = 1; i < 4; i++) ctx.lineTo(corners[i][0], corners[i][1])
+        ctx.closePath()
+        ctx.stroke()
+      }
+      ctx.setLineDash([])
+    }
+
+    // rubber-band marquee (Shift+drag on empty canvas)
+    if (drag.current.kind === 'marqueeSelect') {
+      const d = drag.current
+      const x = Math.min(d.startX, d.curX ?? d.startX)
+      const y = Math.min(d.startY, d.curY ?? d.startY)
+      const w = Math.abs((d.curX ?? d.startX) - d.startX)
+      const h = Math.abs((d.curY ?? d.startY) - d.startY)
+      ctx.fillStyle = 'rgba(255,210,63,0.08)'
+      ctx.fillRect(x, y, w, h)
+      ctx.strokeStyle = 'rgba(255,210,63,0.85)'
+      ctx.lineWidth = 1
+      ctx.setLineDash([5, 4])
+      ctx.strokeRect(x, y, w, h)
+      ctx.setLineDash([])
     }
 
     // selected-part move handle (setup + select tool): drag it to reposition the slot's art
@@ -1930,6 +1978,59 @@ export function Viewport() {
       return
     }
 
+    // select tool + Shift (setup): multi-select — click a part to toggle it in/out of the
+    // selection, or drag empty canvas to rubber-band select parts
+    if (s.mode === 'setup' && s.tool === 'select' && e.shiftKey) {
+      const sid = slotUnder(sx, sy)
+      if (sid) {
+        // seed the selection with the currently-selected part so Shift-click ADDS to it
+        if (s.selectedSlotId && !s.selectedSlotIds.length) s.setSlotSelection([s.selectedSlotId])
+        getState().toggleSlotSelection(sid)
+      } else {
+        drag.current = { kind: 'marqueeSelect', startX: sx, startY: sy, curX: sx, curY: sy }
+      }
+      requestRender()
+      return
+    }
+    // drag any part of a multi-selection → move the WHOLE selection together
+    if (s.mode === 'setup' && s.tool === 'select' && s.selectedSlotIds.length > 1) {
+      const sid = slotUnder(sx, sy)
+      if (sid && s.selectedSlotIds.includes(sid)) {
+        const world = worldMatrices()
+        const byId = new Map(s.doc.bones.map((b) => [b.id, b]))
+        const selSlots = s.doc.slots.filter((x) => s.selectedSlotIds.includes(x.id))
+        // bones to translate: each selected part's own bone (never root), minus any bone whose
+        // ancestor is also being translated (it rides along — moving both would double-apply)
+        const boneSet = new Set(selSlots.map((x) => x.boneId).filter((id) => id !== 'root'))
+        const hasMovedAncestor = (id: string) => {
+          let p = byId.get(id)?.parentId
+          while (p) { if (boneSet.has(p)) return true; p = byId.get(p)?.parentId }
+          return false
+        }
+        const movedBones = [...boneSet].filter((id) => !hasMovedAncestor(id))
+        const movedSet = new Set(movedBones)
+        const chainMoves = (id: string | null): boolean => {
+          let b = id
+          while (b) { if (movedSet.has(b)) return true; b = byId.get(b)?.parentId ?? null }
+          return false
+        }
+        const lin = (m: Mat): [number, number, number, number] => [m[0], m[1], m[2], m[3]]
+        drag.current = {
+          kind: 'moveGroup', startX: sx, startY: sy,
+          groupBones: movedBones.map((id) => {
+            const b = byId.get(id)!
+            const pinv = invert(b.parentId ? world.get(b.parentId)! : IDENTITY)
+            return { id, x0: b.setup.x, y0: b.setup.y, inv: lin(pinv) }
+          }),
+          // parts whose bone chain is NOT moving (e.g. freshly-sliced parts on root) translate
+          // their slot offsets instead
+          groupSlots: selSlots
+            .filter((x) => !chainMoves(x.boneId))
+            .map((x) => ({ id: x.id, x0: x.offset.x, y0: x.offset.y, inv: lin(invert(world.get(x.boneId) ?? IDENTITY)) })),
+        }
+        return
+      }
+    }
     // select tool — first, grab the selected part's move handle (setup mode) if pressed
     if (s.mode === 'setup' && s.selectedSlotId) {
       const slot = s.doc.slots.find((sl) => sl.id === s.selectedSlotId)
@@ -2107,6 +2208,7 @@ export function Viewport() {
       s.selectBone(hit.id)
       drag.current = { kind: 'translate', startX: sx, startY: sy, boneId: hit.id }
     } else {
+      if (s.selectedSlotIds.length > 1) s.clearMultiSelect() // plain click on empty space drops the multi-selection
       drag.current = { kind: 'pan', startX: sx, startY: sy }
     }
   }
@@ -2346,6 +2448,35 @@ export function Viewport() {
       return
     }
 
+    if (d.kind === 'marqueeSelect') {
+      drag.current = { ...d, curX: sx, curY: sy }
+      // live-select parts whose image CENTER falls inside the world-space marquee rect
+      const [wx0, wy0] = screenToWorld(Math.min(d.startX, sx), Math.min(d.startY, sy))
+      const [wx1, wy1] = screenToWorld(Math.max(d.startX, sx), Math.max(d.startY, sy))
+      const ids: string[] = []
+      for (const slot of s.doc.slots) {
+        if (slot.hidden || slot.locked) continue
+        const m = slotImageMatrix(slot.id)
+        if (!m) continue
+        if (m[4] >= wx0 && m[4] <= wx1 && m[5] >= wy0 && m[5] <= wy1) ids.push(slot.id)
+      }
+      s.setSlotSelection(ids)
+      requestRender()
+      return
+    }
+
+    if (d.kind === 'moveGroup') {
+      const [w0x, w0y] = screenToWorld(d.startX, d.startY)
+      const [w1x, w1y] = screenToWorld(sx, sy)
+      const dwx = w1x - w0x
+      const dwy = w1y - w0y
+      s.moveParts(
+        (d.groupBones ?? []).map((g) => ({ id: g.id, x: g.x0 + g.inv[0] * dwx + g.inv[2] * dwy, y: g.y0 + g.inv[1] * dwx + g.inv[3] * dwy })),
+        (d.groupSlots ?? []).map((g) => ({ id: g.id, x: g.x0 + g.inv[0] * dwx + g.inv[2] * dwy, y: g.y0 + g.inv[1] * dwx + g.inv[3] * dwy })),
+      )
+      return
+    }
+
     if (d.kind === 'moveSlot') {
       const bw = worldMatrices().get(d.boneId!)
       if (!bw) return
@@ -2576,6 +2707,7 @@ export function Viewport() {
         s.addBone(d.boneId!, { x: ox, y: oy, rotation: 0 }, 48)
       }
     }
+    if (d.kind === 'marqueeSelect') requestRender() // hide the rubber-band rect
     drag.current = { kind: 'none', startX: 0, startY: 0 }
   }
 
