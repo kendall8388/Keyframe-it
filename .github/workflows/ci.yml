@@ -1,0 +1,29 @@
+# CI: typecheck + tests + production build on every push/PR.
+# Deployment is handled by Vercel (keyframe.it.com) — the old "Deploy to GitHub Pages"
+# workflow was a scaffold leftover that never served the app and failed every push.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      # ground-truth Spine fixtures (public/__spinetest) are gitignored; those suites skip on CI
+      - run: npx vitest run
+      - run: npm run build
