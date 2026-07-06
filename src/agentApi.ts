@@ -63,8 +63,9 @@ const HELP: Record<string, string> = {
   'getAssetPng(name, maxSize?)': 'async — an asset as a PNG data URL (downscaled to maxSize, default 512) — LOOK at art without screenshots',
   'addAsset(name, dataUrl, {addToScene?})': 'async — import an image from a data URL; optionally add it to the scene as a part',
   'cleanAsset(name, {removeBg?, tolerance?, cleanEdges?, trim?})': 'async — remove a solid background (flood from corners or given points), defringe halos, crop transparent margins. Undoable',
-  'sliceAsset(name, {rects?, minSize?, gap?, addToScene?, deleteSheet?})': 'async — cut a sprite sheet into assets. Omit rects to auto-detect sprites; returns the pieces (name + rect each)',
-  'detectSprites(name, {minSize?, gap?})': 'async — auto-detect sprite bounding rects in a sheet WITHOUT cutting (preview before sliceAsset)',
+  'sliceAsset(name, {rects?, minSize?, gap?, addToScene?, deleteSheet?, skipText?})': 'async — cut a sprite sheet into assets. Omit rects to auto-detect; caption labels are skipped automatically (skipText: false keeps them)',
+  'detectSprites(name, {minSize?, gap?})': 'async — auto-detect sprite bounding rects in a sheet WITHOUT cutting; caption text comes back flagged textLike',
+  "swapImage(slotName, imageName|null, {fade?, time?})": "swap the image a part shows. Setup = permanent; animate = KEYS the swap at the playhead, fade (s) crossfades it in (0 for blinks, ~0.15 for mood changes). Crossfades preview in-editor/GIF; Spine exports snap",
   'openImageEditor(name)': 'open an asset in the full image editor (hand control to the human)',
 }
 
@@ -90,9 +91,21 @@ const RECIPES: Record<string, { summary: string; steps: string[] }> = {
     steps: [
       "getAssetPng(sheetName) — LOOK at the sheet first",
       "cleanAsset(sheetName, {removeBg: true, tolerance: 40}) if it sits on a solid background colour",
-      "detectSprites(sheetName) — check the rects match what you saw; pass explicit rects to sliceAsset if not",
+      "detectSprites(sheetName) — check the rects match what you saw (caption labels come back textLike; sliceAsset skips them automatically)",
       "sliceAsset(sheetName, {addToScene: true}) — pieces land as parts on the root bone",
       "getAssetPng(piece) per piece; cleanAsset(piece, {cleanEdges: 1, trim: true}) where edges look fringed",
+    ],
+  },
+  'expression-swaps': {
+    summary: 'facial expressions from a sheet of alternate heads/faces (no shimmer, no popping)',
+    steps: [
+      "slice-and-clean the expression sheet first (labels are skipped automatically)",
+      "full alternate HEADS shimmer when swapped (hair/earrings re-render differently) — keep ONE head as the permanent head part and use only each expression's FACE region",
+      "the face crop is manual art work (feathered oval inside the hairline) — openImageEditor(piece) and hand it to the human, or use pieces that are already face-only",
+      "add the face as its own part: attachSlot(facePart, headBone) — same bone as the head so they sway together",
+      "mood changes: swapImage('face', 'smirk', {fade: 0.15, time: t}) melts between expressions",
+      "blinks: swapImage with fade 0 — open → half → closed → half → open over ~4 frames; snappy, never crossfaded",
+      "note: fades preview in-editor/GIF/HTML player; a Spine export snaps swaps instantly (its format has no crossfade) — blinks don't care, slow fades can use two overlapping slots with keyed alpha instead",
     ],
   },
   'rig-character': {
@@ -704,15 +717,24 @@ export function installAgentApi() {
 
     async sliceAsset(
       name: string,
-      opts: { rects?: { x: number; y: number; w: number; h: number }[]; minSize?: number; gap?: number; addToScene?: boolean; deleteSheet?: boolean } = {},
+      opts: { rects?: { x: number; y: number; w: number; h: number }[]; minSize?: number; gap?: number; addToScene?: boolean; deleteSheet?: boolean; skipText?: boolean } = {},
     ) {
       const s = useStore.getState()
       const img = s.doc.images.find((i) => i.name === name)
       if (!img) return err(`no asset named "${name}"`)
       const ops = await import('./engine/assetOps')
       const c = await ops.loadAssetCanvas(img.src)
-      const rects = opts.rects?.length ? opts.rects : ops.detectSpriteRects(c, { minSize: opts.minSize, gap: opts.gap })
-      if (!rects.length) return err('no sprites found (try a smaller minSize, or pass explicit rects)')
+      let skippedText = 0
+      let rects: { x: number; y: number; w: number; h: number }[]
+      if (opts.rects?.length) {
+        rects = opts.rects
+      } else {
+        const detected = ops.detectSpriteRects(c, { minSize: opts.minSize, gap: opts.gap })
+        // expression/asset sheets usually carry caption labels — skip them unless told not to
+        rects = opts.skipText === false ? detected : detected.filter((r) => !r.textLike)
+        skippedText = detected.length - rects.length
+      }
+      if (!rects.length) return err('no sprites found (try a smaller minSize, pass explicit rects, or skipText: false)')
       const pieces = ops.sliceRects(c, rects)
       const made: { name: string; rect: { x: number; y: number; w: number; h: number }; width: number; height: number }[] = []
       for (let i = 0; i < pieces.length; i++) {
@@ -723,7 +745,33 @@ export function installAgentApi() {
         made.push({ name: pieceName, rect: rects[i], width: pieces[i].width, height: pieces[i].height })
       }
       if (opts.deleteSheet) useStore.getState().deleteImage(img.id)
-      return { ok: true, pieces: made }
+      return { ok: true, pieces: made, ...(skippedText ? { skippedText } : {}) }
+    },
+
+    /** Swap the image a part shows. Setup mode changes the rig permanently; animate mode KEYS
+     *  the swap at the playhead — `fade` (seconds) crossfades it in (0 = instant, right for
+     *  blinks; ~0.15 melts mood changes). Pass null to show nothing. */
+    swapImage(slotName: string, imageName: string | null, opts: { fade?: number; time?: number } = {}) {
+      const s = useStore.getState()
+      const slot = s.doc.slots.find((sl) => sl.name === slotName)
+      if (!slot) return err(`no part named "${slotName}" (see getState().slots)`)
+      let imageId: string | null = null
+      if (imageName !== null) {
+        const img = s.doc.images.find((i) => i.name === imageName)
+        if (!img) return err(`no asset named "${imageName}" (see listAssets())`)
+        imageId = img.id
+      }
+      if (s.mode === 'animate') {
+        if (!activeAnim()) return err('no active animation (setActiveAnimation first, or setMode("setup") for a permanent swap)')
+        if (opts.time !== undefined) {
+          if (!Number.isFinite(opts.time)) return err('time must be a number (seconds)')
+          s.setPlayhead(opts.time)
+        }
+        useStore.getState().keyAttachment(slot.id, imageId, opts.fade ?? 0)
+        return { ok: true, keyed: true, time: useStore.getState().playhead, fade: opts.fade ?? 0 }
+      }
+      s.setSlotImage(slot.id, imageId)
+      return { ok: true, keyed: false }
     },
 
     openImageEditor(name: string): Result {

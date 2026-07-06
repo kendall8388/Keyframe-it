@@ -111,11 +111,20 @@ export function trimCanvas(c: HTMLCanvasElement, margin = 0): HTMLCanvasElement 
   return out
 }
 
-export interface SpriteRect { x: number; y: number; w: number; h: number }
+export interface SpriteRect {
+  x: number
+  y: number
+  w: number
+  h: number
+  parts?: number // how many connected components merged into this box
+  textLike?: boolean // looks like a caption/label (many small parts, wide & flat) — not art
+}
 
 /** Detect the disconnected sprites in a sheet: connected alpha components → merged bounding
  *  rects. `gap` merges components whose boxes sit within that many px of each other (a sprite's
- *  detached pieces, e.g. a dot over an i). Sorted top-to-bottom then left-to-right. */
+ *  detached pieces, e.g. a dot over an i). Sorted top-to-bottom then left-to-right.
+ *  Boxes built from MANY merged parts with a wide-flat shape are flagged `textLike` —
+ *  expression/asset sheets usually carry caption text that isn't art. */
 export function detectSpriteRects(c: HTMLCanvasElement, opts: { minSize?: number; alpha?: number; gap?: number } = {}): SpriteRect[] {
   const w = c.width, h = c.height
   const minSize = opts.minSize ?? 12
@@ -148,7 +157,7 @@ export function detectSpriteRects(c: HTMLCanvasElement, opts: { minSize?: number
           if (!label[q] && d[q * 4 + 3] > thr) { label[q] = id; stack.push(q) }
         }
     }
-    rects.push({ x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 })
+    rects.push({ x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1, parts: 1 })
   }
   // merge near/overlapping boxes (within `gap`) until stable
   let merged = true
@@ -159,16 +168,28 @@ export function detectSpriteRects(c: HTMLCanvasElement, opts: { minSize?: number
         const a = rects[i], b = rects[j]
         if (a.x - gap < b.x + b.w && b.x - gap < a.x + a.w && a.y - gap < b.y + b.h && b.y - gap < a.y + a.h) {
           const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y)
-          rects[i] = { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }
+          rects[i] = {
+            x, y,
+            w: Math.max(a.x + a.w, b.x + b.w) - x,
+            h: Math.max(a.y + a.h, b.y + b.h) - y,
+            parts: (a.parts ?? 1) + (b.parts ?? 1),
+          }
           rects.splice(j, 1)
           merged = true
           break outer
         }
       }
   }
-  return rects
+  const kept = rects
     .filter((r) => r.w >= minSize && r.h >= minSize)
     .sort((a, b) => (Math.abs(a.y - b.y) > Math.max(a.h, b.h) * 0.5 ? a.y - b.y : a.x - b.x))
+  // caption text = a run of merged letter components, much wider than tall, and small next to
+  // the real art. A single-component wide sprite (a lying sword) is NOT flagged.
+  const maxArea = Math.max(1, ...kept.map((r) => r.w * r.h))
+  for (const r of kept) {
+    r.textLike = (r.parts ?? 1) >= 3 && r.w / r.h >= 2.2 && r.w * r.h <= maxArea * 0.6
+  }
+  return kept
 }
 
 /** Cut rects out of a sheet into their own canvases. */
