@@ -244,7 +244,7 @@ export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.
         } }
         continue
       }
-      const off = slot.offset
+      const off = sk.offsets?.[slotId] ?? slot.offset // a skin can carry its own placement (Spine imports do)
       const att: Record<string, unknown> = { path: ovImg.name, width: ovImg.width, height: ovImg.height }
       if (off.x) att.x = r3(off.x)
       if (off.y) att.y = r3(-off.y)

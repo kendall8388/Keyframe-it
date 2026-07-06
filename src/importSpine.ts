@@ -16,17 +16,22 @@
 // distinct per-property mix, with mix timelines). Path attachments (incl. skinned ones)
 // sample into bone-bound spline points, and path constraints become bead chains with
 // chain/chainScale rotation + gap scaling and position timelines. Mesh attachments import as
-// flat regions (their FFD/weights are dropped, mirroring the exporter), and clipping is not
-// reconstructed.
+// REAL deformable meshes (geometry, UVs, triangles, and bone weights), and deform (FFD)
+// timelines land on our deform tracks — weighted meshes collapse Spine's per-influence deltas
+// into per-vertex image-space deltas that the renderer re-distributes per influence.
+// Non-default skins import as doc skins (per-slot image + placement overrides, per-skin meshes
+// via the slot's per-attachment mesh map), with the FIRST skin doubling as the base setup for
+// slots the default skin leaves empty. Clipping and sequence timelines are not reconstructed.
 
 import type {
-  Animation, AnimEvent, Bone, BoneTrack, ColorTrack, AttachmentTrack, ConstraintTrack, DrawOrderTrack,
-  Easing, IkConstraint, IkMixTrack, ImageAsset, Keyframe, Path, PathConstraint, PointAttachment,
-  SkeletonDoc, Slot, SpringConfig, Transform, TransformConstraint, TransformTrack,
+  Animation, AnimEvent, Bone, BoneTrack, ColorTrack, AttachmentTrack, ConstraintTrack, DeformKeyframe,
+  DeformTrack, DrawOrderTrack, Easing, IkConstraint, IkMixTrack, ImageAsset, Keyframe, Mesh, Path,
+  PathConstraint, PointAttachment, SkeletonDoc, Skin, Slot, SpringConfig, Transform, TransformConstraint,
+  TransformTrack, VertexWeight,
 } from './types'
 import { IDENTITY_TRANSFORM } from './types'
 import { computeWorldMatrices, poseWorld, resolveLocals } from './engine/pose'
-import { applyToPoint, invert } from './math'
+import { applyToPoint, invert, multiply, transformToMatrix } from './math'
 
 const uid = () =>
   globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2, 10)
@@ -480,6 +485,21 @@ export function spineToDoc(
     defaultAttachments = ((rawSkins as Record<string, unknown>).default as typeof defaultAttachments) ?? {}
   }
 
+  // non-default skins (goblins-style multi-character / outfit exports), in declaration order.
+  // The FIRST one doubles as the fallback source for slot setup when the default skin is empty.
+  const skinDicts: { name: string; atts: typeof defaultAttachments }[] = []
+  if (Array.isArray(rawSkins)) {
+    for (const s of rawSkins as Record<string, unknown>[]) {
+      const atts = s.attachments as typeof defaultAttachments | undefined
+      if (s.name !== 'default' && atts && Object.keys(atts).length) skinDicts.push({ name: (s.name as string) ?? 'skin', atts })
+    }
+  } else if (rawSkins && typeof rawSkins === 'object') {
+    for (const [nm, atts] of Object.entries(rawSkins as Record<string, typeof defaultAttachments>)) {
+      if (nm !== 'default' && atts && Object.keys(atts).length) skinDicts.push({ name: nm, atts })
+    }
+  }
+  const primarySkin: { name: string; atts: typeof defaultAttachments } | undefined = skinDicts[0]
+
   // setup-pose world matrices + bone-index lookup (lazy) — used to place weighted meshes
   let setupWorldMats: Map<string, ReturnType<typeof invert>> | null = null
   const setupWorld = () => (setupWorldMats ??= computeWorldMatrices(bones as unknown as Bone[], new Map(bones.map((b) => [b.id, b.setup]))))
@@ -795,21 +815,104 @@ export function spineToDoc(
     })
   }
 
-  // resolve a slot's chosen attachment NAME → { imageId, offset }
-  const resolveAttachment = (slotName: string, attName: string): { imageId: string | null; offset: Transform } => {
-    const att = defaultAttachments[slotName]?.[attName]
+  // Build a REAL deformable mesh from a Spine mesh attachment. UVs are relative to the
+  // original (untrimmed) image — exactly what sliceRegion restores — so they carry over as-is.
+  // Unweighted vertices are slot-bone-local (drawn with an identity slot offset, that IS our
+  // image-local space); weighted vertices skin per-influence bind positions, and the reference
+  // `vertices` are the setup-pose result expressed in the slot bone's space.
+  const buildMeshAttachment = (att: Record<string, unknown>, slotName: string): Mesh | null => {
+    const uvsArr = att.uvs as number[] | undefined
+    const vertsArr = att.vertices as number[] | undefined
+    const tris = att.triangles as number[] | undefined
+    if (!uvsArr || !vertsArr || !tris || uvsArr.length < 6) return null
+    const n = uvsArr.length / 2
+    const uvs: { u: number; v: number }[] = []
+    for (let i = 0; i < n; i++) uvs.push({ u: uvsArr[i * 2], v: uvsArr[i * 2 + 1] })
+    if (vertsArr.length === uvsArr.length) {
+      const vertices: { x: number; y: number }[] = []
+      for (let i = 0; i < n; i++) vertices.push({ x: vertsArr[i * 2], y: -vertsArr[i * 2 + 1] })
+      return { vertices, uvs, triangles: [...tris], cols: 0, rows: 0 }
+    }
+    // weighted: per vertex `count, (boneIndex, x, y, weight) × count`
+    const slotBoneName = (skel.slots as Record<string, unknown>[] | undefined)?.find((s) => s.name === slotName)?.bone as string | undefined
+    const slotBoneId = slotBoneName ? boneIdByName.get(slotBoneName) : undefined
+    const world = setupWorld()
+    const slotM = slotBoneId ? world.get(slotBoneId) : undefined
+    if (!slotM) return null
+    const invSlot = invert(slotM)
+    const vertices: { x: number; y: number }[] = []
+    const weights: VertexWeight[][] = []
+    let i = 0
+    for (let vi = 0; vi < n; vi++) {
+      if (i >= vertsArr.length) return null
+      const cnt = vertsArr[i++]
+      const infl: VertexWeight[] = []
+      let wx = 0
+      let wy = 0
+      for (let k = 0; k < cnt; k++) {
+        const bi = vertsArr[i++], bx = vertsArr[i++], by = vertsArr[i++], w = vertsArr[i++]
+        const boneId = boneIdByIndex[bi]
+        // keep EVERY influence (even an unresolvable bone) so influence counts stay parallel
+        // with Spine's per-influence deform arrays
+        infl.push({ boneId, weight: w, bindX: bx, bindY: -by })
+        const bm = world.get(boneId)
+        if (bm) {
+          const [px, py] = applyToPoint(bm, bx, -by)
+          wx += px * w
+          wy += py * w
+        }
+      }
+      weights.push(infl)
+      const [lx, ly] = applyToPoint(invSlot, wx, wy)
+      vertices.push({ x: lx, y: ly })
+    }
+    return { vertices, uvs, triangles: [...tris], cols: 0, rows: 0, weights }
+  }
+
+  // where each imported mesh landed, keyed `skinName/slotName/attName` — deform timelines
+  // look their target up here (falling back to the default skin's entry)
+  const meshReg = new Map<string, { imageId: string | null; mesh: Mesh; off: Transform }>()
+
+  // resolve a slot's chosen attachment NAME → { imageId, offset, mesh? }. `atts` selects the
+  // skin dictionary (that skin wins, then the default skin, then the primary extra skin —
+  // multi-skin exports often define ALL attachments inside their skins).
+  const resolveAttachment = (
+    slotName: string,
+    attName: string,
+    atts: typeof defaultAttachments = defaultAttachments,
+    regPrefix = 'default',
+  ): { imageId: string | null; offset: Transform; mesh?: Mesh } => {
+    const att = atts[slotName]?.[attName]
+      ?? defaultAttachments[slotName]?.[attName]
+      ?? primarySkin?.atts[slotName]?.[attName]
     if (!att) { return { imageId: imageFor(attName), offset: T({}) } }
     const type = (att.type as string) ?? 'region'
-    const regionName = (att.path as string) ?? attName
+    // the texture region: `path` when present, else the attachment's `name` alias (multi-skin
+    // exports point same-named attachments at per-skin regions this way), else the att name
+    const regionName = (att.path as string) ?? (att.name as string) ?? attName
     if (type === 'point') return { imageId: null, offset: T({}) } // handled separately into doc.points
     if (type === 'path') return { imageId: null, offset: T({}) } // handled separately into doc.paths
     if (type !== 'region') {
-      // mesh → flat region, fitted from its UV↔vertex pairs where possible
-      if (type === 'mesh' || type === 'linkedmesh') {
+      if (type === 'mesh') {
+        const mesh = buildMeshAttachment(att, slotName)
+        const imageId = imageFor(regionName)
+        if (mesh) {
+          meshReg.set(`${regPrefix}/${slotName}/${attName}`, { imageId, mesh, off: T({}) })
+          return { imageId, offset: T({}), mesh }
+        }
+        // degenerate mesh — fall back to the old flat-region fit
         const slotBoneName = (skel.slots as Record<string, unknown>[] | undefined)?.find((s) => s.name === slotName)?.bone as string | undefined
-        const fitted = type === 'mesh' ? fitMeshOffset(att, regionName, slotBoneName) : null
-        warnings.push(`Slot "${slotName}" uses a ${type} attachment — imported as a flat region${fitted ? ' fitted to the mesh' : ''} (deform dropped).`)
-        return { imageId: imageFor(regionName), offset: fitted ?? T({}) }
+        const fitted = fitMeshOffset(att, regionName, slotBoneName)
+        warnings.push(`Slot "${slotName}": mesh "${attName}" could not be imported as a mesh — flattened to a region.`)
+        return { imageId, offset: fitted ?? T({}) }
+      }
+      if (type === 'linkedmesh') {
+        // a linked mesh borrows another attachment's geometry and swaps the texture. Our link
+        // model is slot-based: point it at THIS slot's setup mesh (the recolor-skin pattern our
+        // own exporter emits). Renders flat if the slot has no real mesh to borrow.
+        const sid = slotIdByName.get(slotName)
+        const mesh: Mesh | undefined = sid ? { vertices: [], uvs: [], triangles: [], cols: 0, rows: 0, source: sid } : undefined
+        return { imageId: imageFor(regionName), offset: T({}), ...(mesh ? { mesh } : {}) }
       }
       warnings.push(`Slot "${slotName}" uses an unsupported "${type}" attachment — skipped.`)
       return { imageId: null, offset: T({}) }
@@ -839,9 +942,10 @@ export function spineToDoc(
     const id = slotIdByName.get(s.name as string)!
     const setupAtt = s.attachment as string | undefined
     // when no setup attachment, still grab the first skin attachment so swap-on timelines work
-    const skinAtts = defaultAttachments[s.name as string]
+    const skinAtts = defaultAttachments[s.name as string] ?? primarySkin?.atts[s.name as string]
     const attName = setupAtt ?? (skinAtts ? Object.keys(skinAtts)[0] : undefined)
-    const resolved = attName ? resolveAttachment(s.name as string, attName) : { imageId: null, offset: T({}) }
+    const resolved: { imageId: string | null; offset: Transform; mesh?: Mesh } =
+      attName ? resolveAttachment(s.name as string, attName) : { imageId: null, offset: T({}) }
     const color = typeof s.color === 'string' ? parseColor(s.color as string) : undefined
     const darkColor = typeof s.dark === 'string' ? parseColor(s.dark as string) : undefined // tint-black (6-digit)
     const blend = s.blend as Slot['blend']
@@ -852,12 +956,63 @@ export function spineToDoc(
       imageId: resolved.imageId,
       offset: resolved.offset,
       order: i,
+      ...(resolved.mesh && !resolved.mesh.source ? { mesh: resolved.mesh } : {}),
       ...(color ? { color } : {}),
       ...(darkColor ? { darkColor } : {}),
       ...(blend && blend !== 'normal' ? { blend } : {}),
       ...(setupAtt ? {} : { hidden: true }),
     }
   })
+
+  // Attach a swap/skin mesh to a slot, re-expressed in the slot's offset space when the slot's
+  // base offset isn't identity (unweighted mesh vertices draw through boneWorld·slot.offset).
+  const isIdentityOffset = (o: Transform) =>
+    !o.x && !o.y && !o.rotation && o.scaleX === 1 && o.scaleY === 1 && !o.shearX && !o.shearY
+  const storeSlotMesh = (slot: Slot, imageId: string | null, mesh: Mesh, regKey?: string) => {
+    let m = mesh
+    if (!mesh.source && !isIdentityOffset(slot.offset)) {
+      const inv = invert(transformToMatrix(slot.offset))
+      m = { ...mesh, vertices: mesh.vertices.map((v) => { const [x, y] = applyToPoint(inv, v.x, v.y); return { x, y } }) }
+    }
+    if (imageId != null && imageId !== slot.imageId) {
+      ;((slot as { meshes?: Record<string, Mesh> }).meshes ??= {})[imageId] = m
+    } else if (!m.source && (imageId != null || !slot.mesh)) {
+      // imageless import (test harness): first mesh becomes the setup mesh, never overwrite
+      ;(slot as { mesh?: Mesh }).mesh = m
+    }
+    if (regKey && !m.source) meshReg.set(regKey, { imageId, mesh: m, off: { ...slot.offset } })
+  }
+
+  // ---- extra skins → doc.skins: per-slot image overrides, per-skin placement, per-skin meshes
+  // (a skin's mesh lands in the slot's per-attachment `meshes[imageId]`, so the renderer picks
+  // it up whenever that skin's image is shown — and deform timelines key by that image) ----
+  const docSkins: Skin[] = []
+  for (const sd of skinDicts) {
+    const sk: Skin = { id: uid(), name: sd.name, attachments: {} }
+    const offsets: Record<string, Transform> = {}
+    for (const slot of slots) {
+      const slotAtts = sd.atts[slot.name]
+      if (!slotAtts) continue // this skin doesn't touch the slot
+      const raw = rawSlots.find((rs) => rs.name === slot.name)
+      const setupAtt = raw?.attachment as string | undefined
+      const attName = setupAtt && slotAtts[setupAtt] ? setupAtt : Object.keys(slotAtts)[0]
+      if (!attName) continue
+      const attDef = slotAtts[attName]
+      const type = (attDef?.type as string) ?? 'region'
+      if (type === 'point' || type === 'path') continue
+      const r = resolveAttachment(slot.name, attName, sd.atts, sd.name)
+      sk.attachments[slot.id] = r.imageId
+      if (r.mesh && !r.mesh.source) {
+        storeSlotMesh(slot, r.imageId, r.mesh, `${sd.name}/${slot.name}/${attName}`)
+      } else if (!r.mesh) {
+        offsets[slot.id] = r.offset // region: this skin's own placement
+      }
+      // linked meshes need nothing extra: the renderer reuses the slot's setup-mesh geometry
+      // for a skin override image that has no mesh of its own
+    }
+    if (Object.keys(offsets).length) sk.offsets = offsets
+    if (Object.keys(sk.attachments).length) docSkins.push(sk)
+  }
 
   // event TYPE registry (skeleton-level defaults) — a real Spine file may omit per-instance
   // fields that match the registered default, so timeline instances fall back to this.
@@ -908,7 +1063,13 @@ export function spineToDoc(
             // resolve the full attachment so the swapped-in image keeps ITS placement (only
             // when the skin actually defines it — otherwise fall back to the slot's offset)
             const r = resolveAttachment(sName, k.name)
-            const defined = !!defaultAttachments[sName]?.[k.name]
+            const defined = !!(defaultAttachments[sName]?.[k.name] ?? primarySkin?.atts[sName]?.[k.name])
+            if (r.mesh && r.imageId) {
+              // a meshed swap frame: geometry lands on the slot so it deforms when shown
+              const slotObj = slots.find((sl) => sl.id === sid)
+              if (slotObj) storeSlotMesh(slotObj, r.imageId, r.mesh, `default/${sName}/${k.name}`)
+              return { time: k.time ?? 0, imageId: r.imageId }
+            }
             return { time: k.time ?? 0, imageId: r.imageId, ...(defined ? { offset: r.offset } : {}) }
           }),
         }
@@ -1004,7 +1165,108 @@ export function spineToDoc(
       if (tls.mix?.length) warnings.push(`Path constraint "${pcName}": animated mix not imported.`)
     }
 
-    if (body.deform) warnings.push(`Animation "${animName}" has mesh deform timelines — not imported (v1).`)
+    // ---- deform (FFD) timelines — 4.x nests them under `attachments`, 3.8 under `deform`,
+    // both keyed skin → slot → attachment. Keys store the FULL vertex set in the mesh's own
+    // (image-local) space; weighted meshes collapse Spine's per-influence bone-local deltas
+    // into one image-space delta per vertex (the renderer re-distributes them per influence).
+    const deformTracks: Record<string, DeformTrack> = {}
+    const rawDeformGroups = (body.attachments ?? body.deform) as
+      | Record<string, Record<string, Record<string, unknown>>>
+      | undefined
+    for (const [dSkinName, slotsOf] of Object.entries(rawDeformGroups ?? {})) {
+      for (const [sName, atts] of Object.entries(slotsOf ?? {})) {
+        const slot = slots.find((sl) => sl.name === sName)
+        for (const [attName, tlRaw] of Object.entries(atts ?? {})) {
+          // 4.x: { deform: keys[], sequence: ... }; 3.8: keys[] directly
+          const keysRaw = (Array.isArray(tlRaw) ? tlRaw : (tlRaw as Record<string, unknown>)?.deform) as
+            | ({ time?: number; offset?: number; vertices?: number[] } & SpineKeyCurve)[]
+            | undefined
+          if (!Array.isArray(keysRaw) || !keysRaw.length) {
+            if (tlRaw && typeof tlRaw === 'object' && 'sequence' in (tlRaw as object))
+              warnings.push(`Slot "${sName}": sequence (frame-flip) timelines are not imported.`)
+            continue
+          }
+          if (!slot) continue
+          const reg = meshReg.get(`${dSkinName}/${sName}/${attName}`) ?? meshReg.get(`default/${sName}/${attName}`)
+          if (!reg || !reg.mesh.vertices.length) {
+            warnings.push(`Deform timeline "${sName}/${attName}" skipped — its mesh was not imported.`)
+            continue
+          }
+          const mesh = reg.mesh
+          const nV = mesh.vertices.length
+          const world = setupWorld()
+          // linear maps into the mesh's stored (image/offset) space: unweighted deltas arrive
+          // slot-bone-local (undo just the offset); weighted deltas are collapsed to doc-world
+          // first (undo the whole bone·offset bind)
+          const offM = transformToMatrix(reg.off)
+          const invOff = invert(offM)
+          const slotBoneM = world.get(slot.boneId)
+          const invBind = invert(slotBoneM ? multiply(slotBoneM, offM) : offM)
+          const flatLen = mesh.weights ? mesh.weights.reduce((s, w) => s + w.length, 0) * 2 : nV * 2
+          const keys: DeformKeyframe[] = keysRaw.map((k, ki) => {
+            const t = k.time ?? 0
+            noteTime(t)
+            const flat = new Float64Array(flatLen)
+            const vsrc = k.vertices ?? []
+            const start = k.offset ?? 0
+            for (let j = 0; j < vsrc.length && start + j < flatLen; j++) flat[start + j] = vsrc[j]
+            const verts: { x: number; y: number }[] = []
+            if (!mesh.weights) {
+              // unweighted deltas are slot-bone-local (Spine y-up) → undo the slot offset's
+              // linear part to land in the stored space
+              for (let i = 0; i < nV; i++) {
+                const dx = flat[i * 2]
+                const dy = -flat[i * 2 + 1]
+                verts.push({
+                  x: mesh.vertices[i].x + invOff[0] * dx + invOff[2] * dy,
+                  y: mesh.vertices[i].y + invOff[1] * dx + invOff[3] * dy,
+                })
+              }
+            } else {
+              // weighted: per-influence deltas in each bone's local space → weighted doc-world
+              // delta → image-space delta relative to the slot's bind
+              let f = 0
+              for (let i = 0; i < nV; i++) {
+                let dwx = 0
+                let dwy = 0
+                for (const w of mesh.weights[i]) {
+                  const dx = flat[f]
+                  const dy = -flat[f + 1]
+                  f += 2
+                  const bm = world.get(w.boneId)
+                  if (bm) {
+                    dwx += (bm[0] * dx + bm[2] * dy) * w.weight
+                    dwy += (bm[1] * dx + bm[3] * dy) * w.weight
+                  }
+                }
+                verts.push({
+                  x: mesh.vertices[i].x + invBind[0] * dwx + invBind[2] * dwy,
+                  y: mesh.vertices[i].y + invBind[1] * dwx + invBind[3] * dwy,
+                })
+              }
+            }
+            const nk = keysRaw[ki + 1]
+            const curve = asCurve(k)
+            const bz = Array.isArray(curve) && nk
+              ? normBezier(curve.slice(0, 4), t, 0, nk.time ?? 0, 1, absoluteCurves)
+              : undefined
+            return {
+              time: t,
+              vertices: verts,
+              easing: (curve === 'stepped' ? 'step' : bz ? 'bezier' : 'linear') as Easing,
+              ...(bz ? { bezier: bz } : {}),
+            }
+          })
+          const isSetup = reg.imageId == null || reg.imageId === slot.imageId
+          const trackKey = isSetup ? slot.id : `${slot.id}@${reg.imageId}`
+          // first skin wins on a key collision (only possible in imageless imports, where every
+          // skin's attachment maps to the same null image) — matches the baked-base-skin choice
+          if (!deformTracks[trackKey]) {
+            deformTracks[trackKey] = { slotId: slot.id, ...(isSetup ? {} : { imageId: reg.imageId as string }), keys }
+          }
+        }
+      }
+    }
 
     let events: AnimEvent[] | undefined
     const rawEvents = body.events as
@@ -1039,6 +1301,7 @@ export function spineToDoc(
       name: animName,
       duration: Math.max(0.1, duration),
       tracks,
+      ...(Object.keys(deformTracks).length ? { deformTracks } : {}),
       ...(Object.keys(colorTracks).length ? { colorTracks } : {}),
       ...(Object.keys(darkColorTracks).length ? { darkColorTracks } : {}),
       ...(Object.keys(attachmentTracks).length ? { attachmentTracks } : {}),
@@ -1116,6 +1379,7 @@ export function spineToDoc(
     images,
     animations,
     ...(points.length ? { points } : {}),
+    ...(docSkins.length ? { skins: docSkins } : {}),
     ...(ikConstraints.length ? { ikConstraints } : {}),
     ...(transformConstraints.length ? { transformConstraints } : {}),
     ...(paths.length ? { paths } : {}),

@@ -274,6 +274,10 @@ export interface Skin {
   id: string
   name: string
   attachments: Record<string, string | null> // slotId -> imageId override
+  // Per-slot placement for the override image (Spine skins carry a full transform per skin
+  // attachment). Absent = the slot's own offset applies. Meshed skin attachments instead land
+  // in the slot's per-attachment `meshes[imageId]`, so they need no offset here.
+  offsets?: Record<string, Transform>
 }
 
 /** A spline (Catmull-Rom through `points`) attached to a bone's space. */

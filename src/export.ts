@@ -1,5 +1,5 @@
 import type { Animation, SkeletonDoc } from './types'
-import { meshGeometry, orderedSlots, poseWorld, resolveAttachment, resolveAttachmentLayers, resolveColor, resolveDarkColor, resolveDeformPosed, WHITE } from './engine/pose'
+import { meshGeometry, orderedSlots, poseWorld, resolveAttachment, resolveAttachmentLayers, resolveColor, resolveDarkColor, resolveDeformPosed, resolveSkinLayer, WHITE } from './engine/pose'
 import { springSequence, stepSprings, type SpringState } from './engine/physics'
 import { constrainedLocals } from './engine/pose'
 import { blendOp, tintSource } from './engine/tint'
@@ -8,7 +8,7 @@ import { applyToPoint, multiply, transformToMatrix, type Mat } from './math'
 import { getImage, onImageLoaded } from './engine/imageCache'
 import { encodeGif, type GifFrame } from './engine/gif'
 import { drawMesh } from './engine/mesh'
-import { skinVertices } from './engine/skin'
+import { resolveMeshDraw, skinVertices } from './engine/skin'
 import { resolveImageId } from './store'
 import { packImages, extrudeTile } from './engine/atlas'
 import runtimeSrc from 'virtual:spine-runtime'
@@ -75,13 +75,15 @@ function poseBounds(
     const world = poseWorld(doc, anim, t)
     for (const slot of doc.slots) {
       if (slot.hidden) continue
-      const imageId = resolveAttachment(anim, slot.id, t, resolveImageId(doc, skinId, slot))
+      const skinLayer = resolveSkinLayer(doc, skinId, slot)
+      const imageId = resolveAttachment(anim, slot.id, t, skinLayer.imageId)
       if (!imageId) continue
       const asset = doc.images.find((i) => i.id === imageId)
       if (!asset) continue
       const bw = world.get(slot.boneId)
       if (!bw) continue
-      const m = multiply(bw, transformToMatrix(slot.offset))
+      const off = imageId === skinLayer.imageId && skinLayer.offset ? skinLayer.offset : slot.offset
+      const m = multiply(bw, transformToMatrix(off))
       const hw = asset.width / 2
       const hh = asset.height / 2
       for (const [cx, cy] of [
@@ -125,23 +127,25 @@ function drawPose(
       const m = multiply(base, multiply(bw, transformToMatrix(slot.offset)))
       const color = resolveColor(anim, slot.id, time, slot.color ?? WHITE)
       const darkColor = resolveDarkColor(anim, slot.id, time, slot.darkColor)
-      for (const layer of resolveAttachmentLayers(anim, slot.id, time, resolveImageId(doc, skinId, slot))) {
+      const skinLayer = resolveSkinLayer(doc, skinId, slot)
+      for (const layer of resolveAttachmentLayers(anim, slot.id, time, skinLayer.imageId)) {
         const asset = doc.images.find((i) => i.id === layer.imageId)
         if (!asset) continue
         const rawImg = getImage(asset)
         if (!rawImg) continue
         const img = tintSource(rawImg, asset.width, asset.height, asset.id, color, darkColor)
-        const lm = layer.offset ? multiply(base, multiply(bw, transformToMatrix(layer.offset))) : m
+        // a swap key's own placement wins; else a skin's per-slot placement; else the slot's
+        const layerOffset = layer.offset ?? (layer.imageId === skinLayer.imageId ? skinLayer.offset : undefined)
+        const lm = layerOffset ? multiply(base, multiply(bw, transformToMatrix(layerOffset))) : m
         ctx.globalAlpha = layer.alpha * color.a
         ctx.globalCompositeOperation = blendOp(slot.blend)
-        const geo = meshGeometry(doc, slot)
-        if (geo?.mesh.weights) {
-          drawMesh(ctx, img, asset, { ...geo.mesh, vertices: skinVertices(geo.mesh.weights, world) }, base, 1)
-        } else if (geo) {
-          const gbw = world.get(geo.slot.boneId)
-          const gm = gbw ? multiply(base, multiply(gbw, transformToMatrix(geo.slot.offset))) : lm
-          const verts = resolveDeformPosed(doc, anim, geo.slot.id, time, geo.mesh.vertices)
-          drawMesh(ctx, img, asset, { ...geo.mesh, vertices: verts }, gm, 1)
+        const md = resolveMeshDraw(doc, anim, slot, layer.imageId, skinLayer.imageId, time, world)
+        if (md?.world) {
+          drawMesh(ctx, img, asset, { ...md.mesh, vertices: md.vertices }, base, 1)
+        } else if (md) {
+          const gbw = world.get(md.spaceSlot.boneId)
+          const gm = gbw ? multiply(base, multiply(gbw, transformToMatrix(md.spaceSlot.offset))) : lm
+          drawMesh(ctx, img, asset, { ...md.mesh, vertices: md.vertices }, gm, 1)
         } else {
           ctx.setTransform(lm[0], lm[1], lm[2], lm[3], lm[4], lm[5])
           ctx.drawImage(img, -asset.width / 2, -asset.height / 2, asset.width, asset.height)

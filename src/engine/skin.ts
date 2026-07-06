@@ -1,5 +1,5 @@
-import type { Mesh, SkeletonDoc, Slot, VertexWeight } from '../types'
-import { computeWorldMatrices, resolveLocals } from './pose'
+import type { Animation, Mesh, SkeletonDoc, Slot, VertexWeight } from '../types'
+import { computeWorldMatrices, deformTrackKey, meshGeometry, resolveDeformPosed, resolveLocals } from './pose'
 import { applyToPoint, invert, multiply, transformToMatrix, type Mat } from '../math'
 
 /** Distance from point (px,py) to segment (ax,ay)-(bx,by). */
@@ -58,6 +58,108 @@ export function computeAutoWeights(
       return { boneId: b.id, weight: w / total, bindX: bx, bindY: by }
     })
   })
+}
+
+// Setup-pose world matrices, cached per doc — docs are immutable, so a WeakMap entry stays
+// valid for the doc object's lifetime.
+const setupWorldCache = new WeakMap<SkeletonDoc, Map<string, Mat>>()
+function setupWorldOf(doc: SkeletonDoc): Map<string, Mat> {
+  let m = setupWorldCache.get(doc)
+  if (!m) {
+    m = computeWorldMatrices(doc.bones, resolveLocals(doc.bones, null, 0))
+    setupWorldCache.set(doc, m)
+  }
+  return m
+}
+
+/** Skin a WEIGHTED mesh whose vertices are FFD-deformed. `deformed` holds the keyed vertex
+ * positions in the mesh's own (image-local) space; each vertex's delta from the setup mesh is
+ * rotated into every influence bone's local frame (at the SETUP pose) and added to that
+ * influence's bind position — so the deformation rides along with the bones, matching how
+ * Spine applies deform timelines to weighted attachments. */
+export function skinVerticesDeformed(
+  doc: SkeletonDoc,
+  slot: Slot,
+  mesh: Mesh,
+  boneWorld: Map<string, Mat>,
+  deformed: { x: number; y: number }[],
+): { x: number; y: number }[] {
+  if (!mesh.weights) return deformed
+  const setup = setupWorldOf(doc)
+  const slotM = setup.get(slot.boneId)
+  const off = transformToMatrix(slot.offset)
+  const bind: Mat = slotM ? multiply(slotM, off) : off
+  // per-bone linear map: image-space delta → that bone's local space (both at setup)
+  const maps = new Map<string, [number, number, number, number]>()
+  const mapFor = (boneId: string): [number, number, number, number] => {
+    let lm = maps.get(boneId)
+    if (!lm) {
+      const bm = setup.get(boneId)
+      const comp = bm ? multiply(invert(bm), bind) : bind
+      lm = [comp[0], comp[1], comp[2], comp[3]]
+      maps.set(boneId, lm)
+    }
+    return lm
+  }
+  return mesh.weights.map((infl, i) => {
+    const dx = (deformed[i]?.x ?? mesh.vertices[i].x) - mesh.vertices[i].x
+    const dy = (deformed[i]?.y ?? mesh.vertices[i].y) - mesh.vertices[i].y
+    let x = 0
+    let y = 0
+    let tw = 0
+    for (const w of infl) {
+      const bw = boneWorld.get(w.boneId)
+      if (!bw) continue
+      const lm = mapFor(w.boneId)
+      const [px, py] = applyToPoint(bw, w.bindX + lm[0] * dx + lm[2] * dy, w.bindY + lm[1] * dx + lm[3] * dy)
+      x += px * w.weight
+      y += py * w.weight
+      tw += w.weight
+    }
+    if (tw > 1e-6 && Math.abs(tw - 1) > 1e-6) {
+      x /= tw
+      y /= tw
+    }
+    return { x, y }
+  })
+}
+
+/** Everything a renderer needs to draw a slot layer's mesh: the geometry, the final vertex
+ * positions (posed + deformed + skinned), and which space they're in. Returns null when the
+ * layer draws as a flat region.
+ *
+ * `skinImageId` is the skin-resolved fallback image (resolveImageId): a skin override with no
+ * mesh of its own reuses the slot's setup-mesh geometry with the override texture (the
+ * linked-mesh "recolor skin" pattern) — while a swap-key image without a mesh stays flat. */
+export function resolveMeshDraw(
+  doc: SkeletonDoc,
+  anim: Animation | null,
+  slot: Slot,
+  layerImageId: string | null,
+  skinImageId: string | null,
+  time: number,
+  boneWorld: Map<string, Mat>,
+): { mesh: Mesh; vertices: { x: number; y: number }[]; world: boolean; spaceSlot: Slot } | null {
+  let geo = meshGeometry(doc, slot, layerImageId)
+  let dKey: string
+  if (geo) {
+    dKey = geo.slot === slot ? deformTrackKey(slot, layerImageId) : geo.slot.id
+  } else {
+    const isSkinOverride = layerImageId != null && layerImageId === skinImageId && layerImageId !== slot.imageId
+    if (!isSkinOverride) return null
+    geo = meshGeometry(doc, slot)
+    if (!geo) return null
+    dKey = geo.slot.id
+  }
+  const mesh = geo.mesh
+  if (mesh.weights) {
+    const dv = resolveDeformPosed(doc, anim, dKey, time, mesh.vertices)
+    const vertices = dv === mesh.vertices
+      ? skinVertices(mesh.weights, boneWorld)
+      : skinVerticesDeformed(doc, geo.slot, mesh, boneWorld, dv)
+    return { mesh, vertices, world: true, spaceSlot: geo.slot }
+  }
+  return { mesh, vertices: resolveDeformPosed(doc, anim, dKey, time, mesh.vertices), world: false, spaceSlot: geo.slot }
 }
 
 /** Skin a mesh's vertices into world space using current bone matrices. */

@@ -7,6 +7,47 @@ import { existsSync, readFileSync } from 'node:fs'
 import { core, makeAtlasFromText } from './testkit'
 import { parseAtlas, spineToDoc } from './importSpine'
 import { poseWorld } from './engine/pose'
+import { resolveMeshDraw } from './engine/skin'
+import { applyToPoint, multiply, transformToMatrix } from './math'
+import type { Animation, SkeletonDoc } from './types'
+
+/** Worst world-space vertex drift across every mesh-attachment slot: spine-core
+ *  computeWorldVertices (incl. slot.deform) vs our resolveMeshDraw (incl. deform tracks). */
+function meshWorstDrift(
+  doc: SkeletonDoc,
+  anim: Animation | null,
+  t: number,
+  skeleton: InstanceType<typeof core.Skeleton>,
+): { worst: number; checked: number } {
+  const world = poseWorld(doc, anim, t)
+  let worst = 0
+  let checked = 0
+  for (const slotGt of skeleton.slots) {
+    const att = slotGt.getAttachment()
+    if (!(att instanceof core.MeshAttachment)) continue
+    const slot = doc.slots.find((s) => s.name === slotGt.data.name)
+    if (!slot) continue
+    const md = resolveMeshDraw(doc, anim, slot, slot.imageId, slot.imageId, t, world)
+    if (!md || md.vertices.length !== att.worldVerticesLength / 2) continue
+    const out = new Float32Array(att.worldVerticesLength)
+    att.computeWorldVertices(slotGt, 0, att.worldVerticesLength, out, 0, 2)
+    let ours = md.vertices
+    if (!md.world) {
+      const bw = world.get(md.spaceSlot.boneId)
+      if (!bw) continue
+      const m = multiply(bw, transformToMatrix(md.spaceSlot.offset))
+      ours = ours.map((v) => {
+        const [x, y] = applyToPoint(m, v.x, v.y)
+        return { x, y }
+      })
+    }
+    for (let i = 0; i < ours.length; i++) {
+      worst = Math.max(worst, Math.hypot(ours[i].x - out[i * 2], ours[i].y - -out[i * 2 + 1]))
+    }
+    checked++
+  }
+  return { worst, checked }
+}
 
 const DIR = 'public/__spinetest'
 const have = existsSync(`${DIR}/spineboy-pro.json`)
@@ -66,15 +107,29 @@ describe.skipIf(!have)('spine import vs real runtime (spineboy 4.2)', () => {
     }
   })
 
-  it('recovers flat-region placement from mesh attachments (fit + atlas scale)', () => {
-    // the atlas is packed at scale 0.5 — every fitted part must come back ~2x
-    const bySlot = (n: string) => doc.slots.find((s) => s.name === n)!
-    for (const n of ['head', 'torso', 'front-thigh']) {
-      expect(Math.abs(bySlot(n).offset.scaleX), `${n} scaleX`).toBeGreaterThan(1.8)
-      expect(Math.abs(bySlot(n).offset.scaleX), `${n} scaleX`).toBeLessThan(2.2)
+  it('imports mesh attachments as REAL meshes matching the runtime at setup', () => {
+    skeleton.setToSetupPose()
+    skeleton.updateWorldTransform(core.Physics.update)
+    const { worst, checked } = meshWorstDrift(doc, null, 0, skeleton)
+    expect(checked, 'meshed slots compared').toBeGreaterThan(3)
+    expect(worst, 'worst vertex drift').toBeLessThan(2)
+    // weighted meshes keep their bone weights (spineboy skins its limbs)
+    expect(doc.slots.some((s) => s.mesh?.weights?.length)).toBe(true)
+    // region attachments still get the logical-size correction (atlas packed at scale 0.5)
+    expect(doc.slots.find((s) => s.name === 'gun')!.offset.scaleX).toBeGreaterThan(1.8)
+  })
+
+  it('imports hoverboard deform timelines (full vertex sets per key)', () => {
+    const hb = doc.animations.find((a) => a.name === 'hoverboard')!
+    const tracks = hb.deformTracks!
+    expect(Object.keys(tracks).length).toBe(4) // front-foot, front-shin, hoverboard-board, rear-foot
+    const bySlotName = (n: string) => tracks[doc.slots.find((s) => s.name === n)!.id]
+    expect(bySlotName('front-shin').keys.length).toBe(4)
+    expect(bySlotName('hoverboard-board').keys.length).toBe(3)
+    for (const tr of Object.values(tracks)) {
+      const slot = doc.slots.find((s) => s.id === tr.slotId)!
+      for (const k of tr.keys) expect(k.vertices.length).toBe(slot.mesh!.vertices.length)
     }
-    // region attachments get the same logical-size correction
-    expect(bySlot('gun').offset.scaleX).toBeGreaterThan(1.8)
   })
 
   it('attachment swap keys carry the swapped-in attachment placement', () => {
@@ -139,6 +194,63 @@ describe('spine import sweep vs real runtime', () => {
       expect(worst(poseWorld(doc, anim, t)), c.anim).toBeLessThan(c.animMax)
     })
   }
+})
+
+// Deform (FFD) timelines vs the real runtime: sample mid-animation and compare every meshed
+// slot's world vertices (spine-core applies slot.deform; we apply our imported deform tracks).
+// Tolerances ride on each rig's bone drift (constraints/physics approximations) plus our
+// one-easing-per-key limitation between deform keys.
+const DEFORM_CASES = [
+  // (spineboy's only deform animation, hoverboard, rides on approximated animated
+  // transform-constraint mixes + physics — its bones drift ~100 units regardless of deform,
+  // so it gets a structural test in the spineboy suite instead of a numeric bar here)
+  { dir: 'owl', json: 'owl-pro.json', atlas: 'owl.atlas', anim: 'up', skin: null as string | null, tol: 4, min: 4 },
+  { dir: 'goblins', json: 'goblins-pro.json', atlas: 'goblins.atlas', anim: 'walk', skin: 'goblin', tol: 4, min: 5 },
+]
+
+describe('spine deform-timeline import vs real runtime', () => {
+  for (const c of DEFORM_CASES) {
+    const p = c.dir ? `${DIR}/${c.dir}` : DIR
+    it.skipIf(!existsSync(`${p}/${c.json}`))(`${c.json} ${c.anim}: worst mesh vertex ≤ ${c.tol}`, () => {
+      const skelJson = JSON.parse(readFileSync(`${p}/${c.json}`, 'utf8'))
+      const atlasText = readFileSync(`${p}/${c.atlas}`, 'utf8')
+      const sd = new core.SkeletonJson(new core.AtlasAttachmentLoader(makeAtlasFromText(atlasText))).readSkeletonData(skelJson)
+      const skeleton = new core.Skeleton(sd)
+      const { doc } = spineToDoc(skelJson, parseAtlas(atlasText), new Map(), c.anim)
+      const anim = doc.animations.find((a) => a.name === c.anim)!
+      expect(Object.keys(anim.deformTracks ?? {}).length, 'imported deform tracks').toBeGreaterThan(0)
+
+      for (const frac of [0.25, 0.6]) {
+        const t = anim.duration * frac
+        const state = new core.AnimationState(new core.AnimationStateData(sd))
+        if (c.skin) skeleton.setSkin(sd.findSkin(c.skin)!)
+        skeleton.setToSetupPose()
+        skeleton.setSlotsToSetupPose()
+        state.setAnimation(0, c.anim, true)
+        state.update(t)
+        state.apply(skeleton)
+        skeleton.updateWorldTransform(core.Physics.update)
+        const { worst, checked } = meshWorstDrift(doc, anim, t, skeleton)
+        expect(checked, `meshed slots compared @${frac}`).toBeGreaterThanOrEqual(c.min)
+        expect(worst, `worst vertex drift @${frac}`).toBeLessThan(c.tol)
+      }
+    })
+  }
+})
+
+// Multi-skin import (goblins): both characters come back as doc skins with per-slot overrides.
+describe.skipIf(!existsSync(`${DIR}/goblins/goblins-pro.json`))('goblins skins import', () => {
+  it('imports goblin + goblingirl as doc skins', () => {
+    const skelJson = JSON.parse(readFileSync(`${DIR}/goblins/goblins-pro.json`, 'utf8'))
+    const atlasText = readFileSync(`${DIR}/goblins/goblins.atlas`, 'utf8')
+    const { doc } = spineToDoc(skelJson, parseAtlas(atlasText), new Map(), 'goblins')
+    expect(doc.skins?.map((s) => s.name).sort()).toEqual(['goblin', 'goblingirl'])
+    for (const sk of doc.skins!) {
+      expect(Object.keys(sk.attachments).length, `${sk.name} overridden slots`).toBeGreaterThan(5)
+    }
+    // the first skin is baked as the base setup, so the doc renders without picking a skin
+    expect(doc.slots.filter((s) => s.mesh).length).toBeGreaterThan(3)
+  })
 })
 
 // A second real-world export: an all-mesh knight rig with four 2-bone IK chains (arms + legs)

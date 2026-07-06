@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore, resolveImageId } from '../store'
 import { getImage, onImageLoaded, fileToAsset } from '../engine/imageCache'
-import { computeWorldMatrices, constrainedLocals, deformTrackKey, meshForImage, meshGeometry, orderedSlots, pathWorldPoints, poseWorld, resolveAttachmentLayers, resolveColor, resolveDarkColor, resolveDeform, resolveDeformPosed, resolveLocals, WHITE } from '../engine/pose'
+import { computeWorldMatrices, constrainedLocals, deformTrackKey, meshForImage, meshGeometry, orderedSlots, pathWorldPoints, poseWorld, resolveAttachmentLayers, resolveColor, resolveDarkColor, resolveDeform, resolveDeformPosed, resolveLocals, resolveSkinLayer, WHITE } from '../engine/pose'
 import { blendOp, tintSource } from '../engine/tint'
 import { pathPolyline } from '../engine/path'
 import { solveFabrik, type Pt } from '../engine/ik'
 import { drawMesh } from '../engine/mesh'
-import { skinVertices } from '../engine/skin'
+import { resolveMeshDraw, skinVertices } from '../engine/skin'
 import { stepSprings, type SpringState } from '../engine/physics'
 import { ClipStack } from '../engine/clip'
 import {
@@ -399,7 +399,8 @@ export function Viewport() {
           continue
         }
         if (slot.hidden) { clips.endAfter(slot); continue } // editor-only: hidden parts aren't drawn
-        const fallback = resolveImageId(s.doc, s.activeSkinId, slot)
+        const skinLayer = resolveSkinLayer(s.doc, s.activeSkinId, slot)
+        const fallback = skinLayer.imageId
         // while mesh-editing a non-setup attachment, preview THAT image+mesh so editing is WYSIWYG
         const editingAtt = s.tool === 'mesh' && slot.id === s.selectedSlotId && s.editAttachmentId && s.editAttachmentId !== slot.imageId
         const layers = editingAtt
@@ -415,23 +416,20 @@ export function Viewport() {
           const rawImg = getImage(asset)
           if (!rawImg) continue
           const img = tintSource(rawImg, asset.width, asset.height, asset.id, color, darkColor)
-          // a swap key can carry its own placement (imported attachments each have one)
-          const lm = layer.offset ? multiply(viewMat, multiply(bw, transformToMatrix(layer.offset))) : m
+          // a swap key's own placement wins; else the active skin's per-slot placement
+          const layerOffset = (layer as { offset?: Transform }).offset ?? (layer.imageId === skinLayer.imageId ? skinLayer.offset : undefined)
+          const lm = layerOffset ? multiply(viewMat, multiply(bw, transformToMatrix(layerOffset))) : m
           ctx.save()
           ctx.globalAlpha = alpha * layer.alpha * color.a
           ctx.globalCompositeOperation = blendOp(slot.blend)
-          const geo = meshGeometry(s.doc, slot, layer.imageId)
-          if (geo?.mesh.weights) {
+          const md = resolveMeshDraw(s.doc, anim, slot, layer.imageId, skinLayer.imageId, time, world)
+          if (md?.world) {
             // skinned: vertices are computed in world space, drawn via the view matrix
-            const verts = skinVertices(geo.mesh.weights, world)
-            drawMesh(ctx, img, asset, { ...geo.mesh, vertices: verts }, viewMat, dpr)
-          } else if (geo) {
-            const gbw = world.get(geo.slot.boneId)
-            const gmx = gbw ? multiply(viewMat, multiply(gbw, transformToMatrix(geo.slot.offset))) : lm
-            // per-attachment deform: key by this slot + the drawn image (linked meshes read the source)
-            const dKey = geo.slot === slot ? deformTrackKey(slot, layer.imageId) : geo.slot.id
-            const verts = resolveDeformPosed(s.doc, anim, dKey, time, geo.mesh.vertices)
-            drawMesh(ctx, img, asset, { ...geo.mesh, vertices: verts }, gmx, dpr)
+            drawMesh(ctx, img, asset, { ...md.mesh, vertices: md.vertices }, viewMat, dpr)
+          } else if (md) {
+            const gbw = world.get(md.spaceSlot.boneId)
+            const gmx = gbw ? multiply(viewMat, multiply(gbw, transformToMatrix(md.spaceSlot.offset))) : lm
+            drawMesh(ctx, img, asset, { ...md.mesh, vertices: md.vertices }, gmx, dpr)
           } else {
             ctx.setTransform(
               lm[0] * dpr, lm[1] * dpr, lm[2] * dpr, lm[3] * dpr, lm[4] * dpr, lm[5] * dpr,

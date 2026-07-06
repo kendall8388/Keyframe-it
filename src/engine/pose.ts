@@ -237,6 +237,23 @@ export function resolveDarkColor(anim: Animation | null, slotId: string, time: n
   return { r: lerp(a.r, b.r, t), g: lerp(a.g, b.g, t), b: lerp(a.b, b.b, t), a: lerp(a.a, b.a, t) }
 }
 
+/** The image a slot shows under a skin (override wins), plus the skin's per-slot placement
+ * override when it carries one (imported Spine skins position each attachment per skin). */
+export function resolveSkinLayer(
+  doc: SkeletonDoc,
+  skinId: string | null,
+  slot: import('../types').Slot,
+): { imageId: string | null; offset?: Transform } {
+  if (skinId) {
+    const skin = doc.skins?.find((sk) => sk.id === skinId)
+    if (skin && Object.prototype.hasOwnProperty.call(skin.attachments, slot.id)) {
+      const offset = skin.offsets?.[slot.id]
+      return { imageId: skin.attachments[slot.id], ...(offset ? { offset } : {}) }
+    }
+  }
+  return { imageId: slot.imageId }
+}
+
 /** Like {@link resolveAttachment} but returns the image(s) to draw with alpha — usually one
  * layer, or two during a key's `fade` window (a crossfade from the previous image). */
 export function resolveAttachmentLayers(

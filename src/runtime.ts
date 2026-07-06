@@ -12,19 +12,18 @@ import {
   applyTransformConstraints,
   computeWorldMatrices,
   constrainedLocals,
-  meshGeometry,
   orderedSlots,
   poseWorld,
   resolveAttachmentLayers,
   resolveBlendedLocals,
   resolveColor,
-  resolveDeformPosed,
+  resolveSkinLayer,
   WHITE,
   type PoseInput,
 } from './engine/pose'
 import { stepSprings, type SpringState } from './engine/physics'
 import { blendOp, tintSource } from './engine/tint'
-import { skinVertices } from './engine/skin'
+import { resolveMeshDraw } from './engine/skin'
 import { drawMesh } from './engine/mesh'
 import { ClipStack } from './engine/clip'
 import { applyToPoint, multiply, transformToMatrix, type Mat } from './math'
@@ -63,13 +62,7 @@ export interface Player {
 }
 
 function resolveImageId(doc: SkeletonDoc, skinId: string | null, slot: Slot): string | null {
-  if (skinId) {
-    const skin = doc.skins?.find((s) => s.id === skinId)
-    if (skin && Object.prototype.hasOwnProperty.call(skin.attachments, slot.id)) {
-      return skin.attachments[slot.id]
-    }
-  }
-  return slot.imageId
+  return resolveSkinLayer(doc, skinId, slot).imageId
 }
 
 function loadImages(doc: SkeletonDoc): Promise<Map<string, HTMLImageElement>> {
@@ -232,22 +225,23 @@ export async function createPlayer(
       if (!slot.hidden && bw) {
         const m = multiply(base, multiply(bw, transformToMatrix(slot.offset)))
         const color = resolveColor(anim, slot.id, t, slot.color ?? WHITE)
-        for (const layer of resolveAttachmentLayers(anim, slot.id, t, resolveImageId(doc, skinId, slot))) {
+        const skinLayer = resolveSkinLayer(doc, skinId, slot)
+        for (const layer of resolveAttachmentLayers(anim, slot.id, t, skinLayer.imageId)) {
           const asset = doc.images.find((im) => im.id === layer.imageId)
           const rawImg = images.get(layer.imageId)
           if (!asset || !rawImg) continue
           const img = tintSource(rawImg, asset.width, asset.height, asset.id, color)
-          const lm = layer.offset ? multiply(base, multiply(bw, transformToMatrix(layer.offset))) : m
+          const layerOffset = layer.offset ?? (layer.imageId === skinLayer.imageId ? skinLayer.offset : undefined)
+          const lm = layerOffset ? multiply(base, multiply(bw, transformToMatrix(layerOffset))) : m
           ctx.globalAlpha = layer.alpha * color.a
           ctx.globalCompositeOperation = blendOp(slot.blend)
-          const geo = meshGeometry(doc, slot)
-          if (geo?.mesh.weights) {
-            drawMesh(ctx, img, asset, { ...geo.mesh, vertices: skinVertices(geo.mesh.weights, world) }, base, 1)
-          } else if (geo) {
-            const gbw = world.get(geo.slot.boneId)
-            const gm = gbw ? multiply(base, multiply(gbw, transformToMatrix(geo.slot.offset))) : lm
-            const verts = resolveDeformPosed(doc, anim, geo.slot.id, t, geo.mesh.vertices)
-            drawMesh(ctx, img, asset, { ...geo.mesh, vertices: verts }, gm, 1)
+          const md = resolveMeshDraw(doc, anim, slot, layer.imageId, skinLayer.imageId, t, world)
+          if (md?.world) {
+            drawMesh(ctx, img, asset, { ...md.mesh, vertices: md.vertices }, base, 1)
+          } else if (md) {
+            const gbw = world.get(md.spaceSlot.boneId)
+            const gm = gbw ? multiply(base, multiply(gbw, transformToMatrix(md.spaceSlot.offset))) : lm
+            drawMesh(ctx, img, asset, { ...md.mesh, vertices: md.vertices }, gm, 1)
           } else {
             ctx.setTransform(lm[0], lm[1], lm[2], lm[3], lm[4], lm[5])
             ctx.drawImage(img, -asset.width / 2, -asset.height / 2, asset.width, asset.height)
