@@ -91,9 +91,28 @@ every page load, no setup):
 Typical sheet workflow: `getAssetPng(sheet)` to see it → `detectSprites(sheet)` →
 adjust/confirm rects → `sliceAsset(sheet, {addToScene: true})` → `cleanAsset(...)`
 per piece if edges look fringed.
-- `window.keyframe.loadExample('monkey')` — load a demo rig to work with
+- `await window.keyframe.loadExample('monkey')` — load a demo rig; resolves when the
+  doc is actually in (returns bone/part counts, safe to getState() right after)
 - `await window.keyframe.exportSpineJson('4.2')` — the document as Spine JSON, to
   check work end-to-end
+
+WORK FAST — round-trips and tokens are your budget:
+
+- BATCH: run several API calls in ONE JavaScript evaluation and return a single
+  compact summary object. Ten separate evaluations for ten poses is the slow way;
+  one evaluation that poses, samples `getWorldTransforms()`, and returns just the
+  numbers you need is the fast way.
+- Return SUMMARIES, never dumps. `getState()` once at the start to learn names;
+  after that use the cheap probes: `describe()` (counts + mode), `getBone(name)`,
+  `getWorldTransforms()`. Don't echo whole documents or data URLs into your context.
+- Render SMALL while iterating: `renderFrame({size: 160})` / `renderClip(name,
+  {size: 160, fps: 8})` — a data URL scales with size², and a 512px PNG can be
+  hundreds of KB of base64. Render big once, at the end, as the deliverable.
+- Skip renders when numbers suffice: pose checks are `getWorldTransforms()`
+  comparisons; only LOOK when judging art or motion quality.
+- Recipes exist for: slice-and-clean, expression-swaps, rig-character,
+  mesh-and-weights, idle-animation, walk-cycle — `recipes(name)` before starting
+  any of these beats discovering the order of operations by trial and error.
 
 Mutations return `{ ok: true }` or `{ ok: false, error }`; errors name valid
 alternatives. Methods take bone/animation NAMES (from `getState()`), never internal

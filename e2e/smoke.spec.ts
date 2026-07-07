@@ -20,18 +20,14 @@ async function boot(page: Page): Promise<string[]> {
   return errors
 }
 
-/** loadExample('monkey') fetches the doc asynchronously — wait until it's actually in.
+/** loadExample resolves when the doc is actually in (the API awaits the async fetch).
  *  Note: the monkey ships with animations, so the editor lands in ANIMATE mode. */
 async function loadMonkey(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const r = window.keyframe.loadExample('monkey')
+  await page.evaluate(async () => {
+    const r = await window.keyframe.loadExample('monkey')
     if (!r.ok) throw new Error(r.error)
+    if (r.bones < 5) throw new Error('example loaded but looks empty')
   })
-  await page.waitForFunction(
-    () => window.keyframe.getState().bones.length > 5 && window.keyframe.getState().slots.length > 0,
-    undefined,
-    { timeout: 15_000 },
-  )
 }
 
 test('app boots and the agent API is live', async ({ page }) => {

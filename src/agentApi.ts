@@ -48,7 +48,7 @@ const HELP: Record<string, string> = {
   'setPlayhead(seconds)': 'move the playhead',
   'play() / pause()': 'toggle playback',
   'undo() / redo()': 'history',
-  "loadExample('monkey'|'cat'|'gem'|'coin'|'seven'|'bell'|'cherry')": 'load a demo project (replaces the current tab)',
+  "loadExample('monkey'|'cat'|'gem'|'coin'|'seven'|'bell'|'cherry')": 'async — load a demo project (replaces the current tab); resolves when it is actually in, with bone/part counts',
   'exportSpineJson(version?)': "async — the current doc as Spine JSON ('4.2' default or '3.8'); verify your work numerically",
   'screenFromWorld(x, y)': 'world coords → viewport clientX/clientY — for the rare click the API does not cover',
   'worldFromScreen(clientX, clientY)': 'viewport client coords → world x/y (e.g. convert a screenshot location)',
@@ -578,7 +578,7 @@ export function installAgentApi() {
       return OK
     },
 
-    loadExample(name: string): Result {
+    async loadExample(name: string) {
       const s = useStore.getState()
       const map: Record<string, () => void> = {
         monkey: () => s.loadMonkeyExample(),
@@ -591,8 +591,17 @@ export function installAgentApi() {
       }
       const load = map[name?.toLowerCase?.() ?? '']
       if (!load) return err(`unknown example "${name}" (have: ${Object.keys(map).join(', ')})`)
+      const before = s.doc
       load()
-      return OK
+      // some examples fetch their doc asynchronously — resolve only when it's actually in,
+      // so `await loadExample(...)` is always safe to follow with getState()
+      const t0 = Date.now()
+      while (useStore.getState().doc === before && Date.now() - t0 < 5000) {
+        await new Promise((r) => setTimeout(r, 50))
+      }
+      const d = useStore.getState().doc
+      if (d === before) return err('the example did not finish loading within 5s')
+      return { ok: true, bones: d.bones.length, parts: d.slots.length, animations: d.animations.map((a) => a.name) }
     },
 
     async exportSpineJson(version: '3.8' | '4.2' = '4.2'): Promise<string> {
@@ -883,5 +892,13 @@ export function installAgentApi() {
     },
   }
 
-  ;(globalThis as unknown as { keyframe: typeof api }).keyframe = api
+  const g = globalThis as unknown as { keyframe: typeof api; __kfBanner?: boolean }
+  g.keyframe = api
+  // discoverability for agents poking at the console before reading any docs (once per page)
+  if (!g.__kfBanner) {
+    g.__kfBanner = true
+    console.info(
+      '🤖 window.keyframe — scripting API for AI agents. Start: keyframe.help() · keyframe.recipes() · docs: /llms.txt',
+    )
+  }
 }
