@@ -124,6 +124,9 @@ export function ImageEditor() {
   const moveRef = useRef<{ x: number; y: number; src: HTMLCanvasElement; layerId: string } | null>(null) // move-tool drag
   // free-transform of the active layer
   const tfSrc = useRef<HTMLCanvasElement | null>(null)
+  // when transforming a SELECTION (not the whole layer): the layer minus the selected pixels,
+  // drawn untransformed underneath the floating (transformed) tfSrc
+  const tfHole = useRef<HTMLCanvasElement | null>(null)
   const tfBox = useRef<{ x: number; y: number; w: number; h: number }>({ x: 0, y: 0, w: 1, h: 1 })
   const tf = useRef<{ s: number; rot: number; tx: number; ty: number }>({ s: 1, rot: 0, tx: 0, ty: 0 })
   const tfDrag = useRef<{ mode: 'move' | 'scale' | 'rotate'; sx: number; sy: number; s0: number; rot0: number; d0: number; a0: number } | null>(null)
@@ -286,6 +289,7 @@ export function ImageEditor() {
       ctx.globalCompositeOperation = L.mode
       ctx.filter = L.id === activeId ? filter : 'none'
       if (L.id === activeId && transforming && tfSrc.current) {
+        if (tfHole.current) ctx.drawImage(tfHole.current, 0, 0) // selection transform: the rest of the layer stays put
         ctx.save()
         applyTf(ctx)
         ctx.drawImage(tfSrc.current, 0, 0)
@@ -953,13 +957,48 @@ export function ImageEditor() {
     setHasSel(true)
   }
 
-  // ---- free-transform of the active layer ----
+  // ---- free-transform of the active layer (or just the current SELECTION) ----
+  /** Alpha bounds of one canvas (the selection mask is opaque where selected). */
+  const alphaBounds = (cv: HTMLCanvasElement) => {
+    const w = cv.width
+    const h = cv.height
+    const d = cv.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, w, h).data
+    let minX = w, minY = h, maxX = -1, maxY = -1
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++)
+        if (d[(y * w + x) * 4 + 3] > 8) {
+          if (x < minX) minX = x
+          if (x > maxX) maxX = x
+          if (y < minY) minY = y
+          if (y > maxY) maxY = y
+        }
+    return { minX, minY, maxX, maxY }
+  }
   const enterTransform = () => {
     const src = makeCanvas(dims.w, dims.h)
-    src.getContext('2d')!.drawImage(active(), 0, 0)
+    const sctx = src.getContext('2d')!
+    sctx.drawImage(active(), 0, 0)
+    if (selMask.current) {
+      // transform ONLY the selected pixels: float them in tfSrc, keep the rest of the
+      // layer in tfHole (drawn untransformed underneath), box = the selection's bounds
+      sctx.globalCompositeOperation = 'destination-in'
+      sctx.drawImage(selMask.current, 0, 0)
+      sctx.globalCompositeOperation = 'source-over'
+      const hole = makeCanvas(dims.w, dims.h)
+      const hctx = hole.getContext('2d')!
+      hctx.drawImage(active(), 0, 0)
+      hctx.globalCompositeOperation = 'destination-out'
+      hctx.drawImage(selMask.current, 0, 0)
+      tfHole.current = hole
+      const b = alphaBounds(selMask.current)
+      tfBox.current = b.maxX < 0 ? { x: 0, y: 0, w: dims.w, h: dims.h } : { x: b.minX, y: b.minY, w: b.maxX - b.minX + 1, h: b.maxY - b.minY + 1 }
+      clearSel() // the marching ants no longer match once the pixels start moving
+    } else {
+      tfHole.current = null
+      const b = contentBounds()
+      tfBox.current = b.maxX < 0 ? { x: 0, y: 0, w: dims.w, h: dims.h } : { x: b.minX, y: b.minY, w: b.maxX - b.minX + 1, h: b.maxY - b.minY + 1 }
+    }
     tfSrc.current = src
-    const b = contentBounds()
-    tfBox.current = b.maxX < 0 ? { x: 0, y: 0, w: dims.w, h: dims.h } : { x: b.minX, y: b.minY, w: b.maxX - b.minX + 1, h: b.maxY - b.minY + 1 }
     tf.current = { s: 1, rot: 0, tx: 0, ty: 0 }
     setTransforming(true)
   }
@@ -973,17 +1012,20 @@ export function ImageEditor() {
       }
       const out = makeCanvas(dims.w, dims.h)
       const o = out.getContext('2d')!
+      if (tfHole.current) o.drawImage(tfHole.current, 0, 0) // the unselected rest stays put
       applyTf(o)
       o.drawImage(tfSrc.current, 0, 0)
       o.resetTransform() // contexts persist with their canvas — a leftover transform breaks all later painting
       canvases.current.set(activeId, out)
     }
     tfSrc.current = null
+    tfHole.current = null
     setTransforming(false)
     recomposite()
   }
   const cancelTransform = () => {
     tfSrc.current = null
+    tfHole.current = null
     setTransforming(false)
     recomposite()
   }
@@ -1986,6 +2028,7 @@ export function ImageEditor() {
                 <button className="mini" disabled={!hasSel} onClick={() => deleteSel(false)}>Keep only</button>
                 <button className="mini" disabled={!hasSel} onClick={() => selToLayer(false)} title="Copy the selected pixels to a new layer (Ctrl+J)">⧉ Copy → layer</button>
                 <button className="mini" disabled={!hasSel} onClick={() => selToLayer(true)} title="Cut the selected pixels to a new layer (Ctrl+Shift+J)">✂ Cut → layer</button>
+                <button className="mini accent" disabled={!hasSel} onClick={enterTransform} title="Move, scale & rotate JUST the selected pixels with handles — the rest of the layer stays put (T)">⛶ Transform</button>
                 <button className="mini" disabled={!hasSel} onClick={clearSel}>Clear</button>
               </div>
             )}
@@ -2032,9 +2075,9 @@ export function ImageEditor() {
               <button
                 className={'mini wide' + (transforming ? ' on accent' : '')}
                 onClick={() => (transforming ? applyTransform() : enterTransform())}
-                title="Free-transform the active layer — scale & rotate with handles (T)"
+                title="Free-transform with handles: scale, rotate & move the active layer — or just the current selection when one is active (T)"
               >
-                {transforming ? '✓ Apply transform' : '⛶ Transform layer'}
+                {transforming ? '✓ Apply transform' : hasSel ? '⛶ Transform selection' : '⛶ Transform layer'}
               </button>
             </div>
 
