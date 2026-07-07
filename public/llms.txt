@@ -44,13 +44,24 @@ every page load, no setup):
   clip, to judge the motion itself.
 - `checkpoint(label?)` / `listCheckpoints()` / `revertTo(idOrLabel)` — snapshot the
   document before an experiment and roll back cleanly if it didn't work.
-- `window.keyframe.keyBone(name)`, `deleteKey(name, time)`, `getKeys(animName?)`,
+- `window.keyframe.keyBone(name)`, `deleteKey(name, time)`,
   `setPlayhead(seconds)`, `setMode('setup'|'animate')`, `setActiveAnimation(name)`,
   `createAnimation(name)`, `play()`, `pause()`, `undo()`, `redo()`, `selectBone(name)`
+- `getKeys(animName?)` — EVERY keyframe in a clip: per-bone transforms PLUS per-part
+  `slotTracks` (colour keys incl. alpha, image swaps, mesh deform), draw-order and
+  events. If a part is mysteriously invisible at some time, look here FIRST — a stray
+  alpha-0 colour key shows up plainly in `slotTracks[part].color`.
+- `tintPart(partName, {r,g,b,a}|null, {time?})` — RGBA multiply tint (each 0..1).
+  Setup mode sets the static tint (null clears); animate mode KEYS it at the playhead
+  (fades, hit-flashes, glow pulses). `deleteColorKey(partName, time)` removes one
+  colour key; `clearColorTrack(partName)` wipes the part's whole tint track from the
+  active clip — the rescue when stray colour keys are hiding a part.
 - Rig editing: `addBone(parentName, {name?, x?, y?, rotation?, length?})`,
   `splitBone(name, t?)` (insert a joint mid-bone), `setBoneEndpoints(name, {start?,
   end?})` (reposition by WORLD start/end points — children keep their placement),
-  `reparentBone(name, newParent)`, `renameBone`, `setBoneLength`, `deleteBone`
+  `reparentBone(name, newParent)`, `renameBone`, `setBoneLength`, `deleteBone(name)`
+  (removes the bone AND its child bones; parts always survive, reattaching to the
+  parent bone with their world placement kept)
 - `screenFromWorld(x, y)` / `worldFromScreen(clientX, clientY)` — convert between
   world and viewport coordinates for the rare click the API doesn't cover. (In the
   UI, Alt-dragging a bone's joint/tip in setup mode moves just that endpoint too.)
@@ -96,6 +107,22 @@ BEFORE starting a multi-step task, call `window.keyframe.recipes()` and read the
 matching recipe (`recipes('walk-cycle')` etc.) — they encode the right ORDER of
 operations for slicing sheets, rigging, meshing/weights, idle loops and walks.
 `attachSlot(partName, boneName)` attaches parts to bones (world position kept).
+
+RULES THAT KEEP YOU OUT OF DEAD ENDS:
+
+1. NEVER drive the editor with synthesized mouse/keyboard events — canvas drags,
+   sliders, colour pickers and buttons are not reliably automatable, and failed
+   clicks leave half-applied state behind (e.g. stray colour keys). Every keyable
+   channel has an API method. If you genuinely can't find one, STOP and tell the
+   user what's missing instead of clicking — that report is more valuable than a
+   workaround.
+2. `checkpoint('before-X')` BEFORE any experiment; if it goes sideways, `revertTo()`
+   — never try to hand-undo a mess key by key.
+3. Something invisible or moving wrong? Diagnose with data, not guesses:
+   `getKeys()` lists every keyed channel per part; `renderFrame({time})` shows the
+   truth at any instant; `validate()` lints the document.
+4. Blinks/expressions are ATTACHMENT swaps (`swapImage` with `fade: 0`), never
+   alpha-tint tricks — swaps export to Spine, per-frame alpha hacks read as bugs.
 
 Note: the app also has built-in AI Rig / AI Animate buttons — those are for human
 users (they call a hosted model with the user's own API key). As an agent, do NOT

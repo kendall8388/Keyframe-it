@@ -396,6 +396,9 @@ interface EditorState {
   /** Key a slot's RGBA tint at the playhead in the active animation. */
   keyColor: (slotId: string, color: import('./types').SlotColor) => void
   deleteColorKey: (slotId: string, time: number) => void
+  /** Remove the slot's ENTIRE tint + dark-tint track from the active animation — the rescue
+   * hatch for stray colour keys (e.g. an agent's failed keying attempts leaving alpha-0 keys). */
+  clearColorTrack: (slotId: string) => void
   /** Set/clear a slot's dark "tint black" colour (cleared when black). */
   setSlotDarkColor: (slotId: string, color: import('./types').SlotColor | null) => void
   keyDarkColor: (slotId: string, color: import('./types').SlotColor) => void
@@ -1286,6 +1289,8 @@ export const useStore = create<EditorState>((set, get) => ({
   deleteBone: (id) =>
     set((s) => {
       if (id === 'root') return s
+      const victim = s.doc.bones.find((b) => b.id === id)
+      if (!victim) return s
       // collect descendants
       const toRemove = new Set<string>([id])
       let changed = true
@@ -1299,7 +1304,18 @@ export const useStore = create<EditorState>((set, get) => ({
         }
       }
       const bones = s.doc.bones.filter((b) => !toRemove.has(b.id))
-      const slots = s.doc.slots.filter((sl) => !toRemove.has(sl.boneId))
+      // parts survive a bone deletion: they reattach to the deleted bone's parent with their
+      // WORLD placement preserved (art is never silently destroyed by rig surgery)
+      const world = computeWorldMatrices(s.doc.bones, resolveLocals(s.doc.bones, null, 0))
+      const newParentId = victim.parentId ?? 'root'
+      const parentW = world.get(newParentId)
+      const slots = s.doc.slots.map((sl) => {
+        if (!toRemove.has(sl.boneId)) return sl
+        const oldW = world.get(sl.boneId)
+        if (!oldW || !parentW) return { ...sl, boneId: newParentId }
+        const d = decompose(multiply(invert(parentW), multiply(oldW, transformToMatrix(sl.offset))))
+        return { ...sl, boneId: newParentId, offset: { ...sl.offset, ...d } }
+      })
       const animations = s.doc.animations.map((a) => {
         const tracks = { ...a.tracks }
         for (const bid of toRemove) delete tracks[bid]
@@ -1515,6 +1531,17 @@ export const useStore = create<EditorState>((set, get) => ({
         if (keys.length) tracks[slotId] = { slotId, keys }
         else delete tracks[slotId]
         return { ...a, colorTracks: tracks }
+      }),
+    ),
+
+  clearColorTrack: (slotId) =>
+    set((s) =>
+      mapActiveAnim(s, (a) => {
+        const colorTracks = { ...(a.colorTracks ?? {}) }
+        const darkColorTracks = { ...(a.darkColorTracks ?? {}) }
+        delete colorTracks[slotId]
+        delete darkColorTracks[slotId]
+        return { ...a, colorTracks, darkColorTracks }
       }),
     ),
 

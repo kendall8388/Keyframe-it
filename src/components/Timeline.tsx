@@ -148,6 +148,7 @@ export function Timeline() {
   const selectBone = useStore((s) => s.selectBone)
   const selectSlot = useStore((s) => s.selectSlot)
   const deleteDeformKey = useStore((s) => s.deleteDeformKey)
+  const deleteColorKey = useStore((s) => s.deleteColorKey)
   const deleteAttachmentKey = useStore((s) => s.deleteAttachmentKey)
   const deleteDrawOrderKey = useStore((s) => s.deleteDrawOrderKey)
   const deleteIkKey = useStore((s) => s.deleteIkKey)
@@ -771,6 +772,46 @@ export function Timeline() {
                         onDoubleClick={(e) => {
                           e.stopPropagation()
                           deleteDeformKey(slot.id, k.time)
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )
+            })}
+
+          {/* tint (colour) rows — every colour key is VISIBLE and deletable here, so a stray
+              alpha-0 key can never invisibly hide a part */}
+          {doc.slots
+            .filter((sl) => anim.colorTracks?.[sl.id]?.keys.length)
+            .map((slot) => {
+              const ctrack = anim.colorTracks![slot.id]
+              const sel = slot.id === selectedSlotId
+              return (
+                <div className="tl-row" key={'color-' + slot.id} style={{ display: 'contents' }}>
+                  <div
+                    className={'tl-label-col deform' + (sel ? ' sel' : '')}
+                    onClick={() => selectSlot(slot.id)}
+                    title="Tint (colour) track"
+                  >
+                    🎨 {slot.name}
+                  </div>
+                  <div className="tl-track" onMouseDown={scrub}>
+                    <div className="playhead thin" style={PLAYHEAD_LEFT} />
+                    {ctrack.keys.map((k) => (
+                      <div
+                        key={k.time}
+                        className="key attach"
+                        style={{ left: `${pct(k.time)}%` }}
+                        title={`${k.time.toFixed(2)}s — rgba(${Math.round(k.r * 255)},${Math.round(k.g * 255)},${Math.round(k.b * 255)},${k.a.toFixed(2)})${k.a < 0.05 ? ' ⚠ fully transparent here' : ''} · double-click to delete`}
+                        onMouseDown={(e) => {
+                          e.stopPropagation()
+                          selectSlot(slot.id)
+                          setPlayhead(k.time)
+                        }}
+                        onDoubleClick={(e) => {
+                          e.stopPropagation()
+                          deleteColorKey(slot.id, k.time)
                         }}
                       />
                     ))}

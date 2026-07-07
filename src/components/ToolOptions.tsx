@@ -198,12 +198,12 @@ function MeshOpts() {
       <span className="to-label">⬚ Mesh</span>
       {!slot.mesh ? (
         <>
-          <button className="mini accent" disabled={!slot.imageId} onClick={() => { st().addMesh(slot.id); st().setTool('mesh') }} title="A grid over the WHOLE image — nothing is cropped. Drag any vertices to deform that area; the rest stays put.">⬚ Grid (full image)</button>
-          <button className="mini" disabled={!slot.imageId} onClick={() => { st().autoTraceMeshes([slot.id], { detail, uniform }); st().setTool('mesh') }} title="Mesh that hugs the art's outline (only the transparent margin is trimmed). Fewer wasted vertices than a grid.">✨ Fit outline</button>
+          <button className="mini accent" disabled={!slot.imageId} onClick={() => { st().autoTraceMeshes([slot.id], { detail, uniform }); st().setTool('mesh') }} title="Recommended: a mesh that hugs the art's outline (only the transparent margin is trimmed) — bends naturally at joints with far fewer wasted vertices than a grid.">✨ Fit outline</button>
+          <button className="mini" disabled={!slot.imageId} onClick={() => { st().addMesh(slot.id); st().setTool('mesh') }} title="A grid over the WHOLE image — nothing is cropped. Use when you want to warp the full rectangle (flags, cloth, backgrounds).">⬚ Grid (full image)</button>
           <button className="mini" disabled={!slot.imageId} onClick={() => st().startMeshTrace(slot.id)} title="Cutout: trace a shape and ONLY that part of the image is drawn (crops the rest). For eyes, a mouth, a cape…">✎ Cutout</button>
           <button className="mini" disabled={!slot.imageId} onClick={() => st().startMeshGuides(slot.id)} title="Draw guide strokes the auto-mesh follows (e.g. an edge loop at a joint)">✏️ Guides</button>
           {sliders}
-          <span className="to-hint">Mesh = deform cage. Grid/Fit cover the part (no crop) — Cutout keeps only the traced shape.</span>
+          <span className="to-hint">Mesh = deform cage. Fit hugs the art (recommended); Grid covers the whole image; Cutout keeps only the traced shape.</span>
         </>
       ) : !slot.mesh.weights ? (
         <>

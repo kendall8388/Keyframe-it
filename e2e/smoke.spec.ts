@@ -385,6 +385,92 @@ test('Spine JSON export reflects the document', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
+test('tintPart keys colors, getKeys exposes them, clearColorTrack rescues', async ({ page }) => {
+  const errors = await boot(page)
+  await loadMonkey(page)
+  const r = await page.evaluate(() => {
+    const kf = window.keyframe
+    kf.setMode('animate')
+    const anim = kf.createAnimation('e2e-tint')
+    kf.setActiveAnimation(anim.name)
+    const part = kf.getState().slots.find((sl: any) => sl.image)!.name
+    // the exact failure mode that stalled a real agent: an alpha-0 colour key hiding a part
+    const keyed = kf.tintPart(part, { r: 1, g: 1, b: 1, a: 0 }, { time: 0.2 })
+    const keys = kf.getKeys('e2e-tint')
+    const seen = keys.slotTracks?.[part]?.color
+    const cleared = kf.clearColorTrack(part)
+    const after = kf.getKeys('e2e-tint')
+    kf.setMode('setup')
+    const staticTint = kf.tintPart(part, { r: 1, g: 0.5, b: 0.5 })
+    const slotColor = kf.getState().slots.find((sl: any) => sl.name === part)
+    return { part, keyed, seen, cleared, afterHasColor: !!after.slotTracks?.[part]?.color, staticTint }
+  })
+  expect(r.keyed.ok).toBe(true)
+  expect(r.keyed.keyed).toBe(true)
+  // getKeys makes the invisible visible: the alpha-0 key is right there
+  expect(r.seen).toHaveLength(1)
+  expect(r.seen[0].a).toBe(0)
+  expect(Math.abs(r.seen[0].time - 0.2)).toBeLessThan(1e-6)
+  expect(r.cleared.ok).toBe(true)
+  expect(r.afterHasColor).toBe(false)
+  expect(r.staticTint).toEqual({ ok: true, keyed: false })
+  expect(errors).toEqual([])
+})
+
+test('deleteBone never destroys art — parts reattach, pixels unchanged', async ({ page }) => {
+  const errors = await boot(page)
+  await loadMonkey(page)
+  const r = await page.evaluate(async () => {
+    const kf = window.keyframe
+    kf.setMode('setup')
+    const s = kf.getState()
+    // a LEAF bone that carries a part (nothing else depends on it)
+    const leafBones = s.bones.filter((b: any) => b.parent && !s.bones.some((x: any) => x.parent === b.name))
+    const slot = s.slots.find((sl: any) => sl.image && leafBones.some((b: any) => b.name === sl.bone))!
+    const boneName = slot.bone
+    const parentName = s.bones.find((b: any) => b.name === boneName)!.parent
+    const before = await kf.renderFrame({ size: 192 })
+    const del = kf.deleteBone(boneName)
+    const after = await kf.renderFrame({ size: 192 })
+    const s2 = kf.getState()
+    const survivor = s2.slots.find((sl: any) => sl.name === slot.name)
+    const decode = (dataUrl: string) =>
+      new Promise<ImageData>((res, rej) => {
+        const im = new Image()
+        im.onload = () => {
+          const c = document.createElement('canvas')
+          c.width = im.naturalWidth
+          c.height = im.naturalHeight
+          const g = c.getContext('2d', { willReadFrequently: true })!
+          g.drawImage(im, 0, 0)
+          res(g.getImageData(0, 0, c.width, c.height))
+        }
+        im.onerror = () => rej(new Error('decode failed'))
+        im.src = dataUrl
+      })
+    const ia = await decode(before.dataUrl)
+    const ib = await decode(after.dataUrl)
+    let changed = 0
+    const total = Math.min(ia.data.length, ib.data.length) / 4
+    for (let i = 0; i < total * 4; i += 4) {
+      if (Math.abs(ia.data[i] - ib.data[i]) > 24 || Math.abs(ia.data[i + 3] - ib.data[i + 3]) > 24) changed++
+    }
+    return {
+      slotName: slot.name, boneName, parentName, del,
+      slotCountSame: s2.slots.length === s.slots.length,
+      survivorBone: survivor?.bone ?? null,
+      changedPct: changed / total,
+      sizeSame: ia.width === ib.width && ia.height === ib.height,
+    }
+  })
+  expect(r.del.ok).toBe(true)
+  expect(r.slotCountSame).toBe(true) // the part was NOT deleted with its bone
+  expect(r.survivorBone).toBe(r.parentName) // it moved up to the parent
+  expect(r.sizeSame).toBe(true)
+  expect(r.changedPct).toBeLessThan(0.005) // ...and its world placement didn't move a pixel
+  expect(errors).toEqual([])
+})
+
 test('checkpoint / revertTo restores a deleted bone', async ({ page }) => {
   const errors = await boot(page)
   await loadMonkey(page)

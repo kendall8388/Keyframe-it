@@ -31,14 +31,17 @@ const HELP: Record<string, string> = {
   'listCheckpoints() / revertTo(idOrLabel)': 'list snapshots / restore one (itself undoable)',
   'keyBone(name)': 'insert a keyframe for the bone at the playhead (current pose)',
   'deleteKey(name, time)': 'remove that bone keyframe',
-  'getKeys(animName?)': "every keyframe of an animation: per-bone times and values (default: the active clip)",
+  'getKeys(animName?)': "EVERY keyframe of an animation: per-bone transforms PLUS per-part slotTracks (colour incl. alpha, image swaps, deform), drawOrder and events. A part mysteriously invisible? Look for an alpha-0 colour key here",
+  'tintPart(partName, {r,g,b,a}|null, {time?})': 'RGBA multiply tint, each 0..1. Setup = static tint (null clears); animate KEYS it at the playhead (fades, hit-flashes)',
+  'deleteColorKey(partName, time)': "remove one colour key from the active clip",
+  'clearColorTrack(partName)': "remove a part's whole tint track from the active clip — the rescue when stray colour keys hide a part",
   'addBone(parentName, {name?,x?,y?,rotation?,length?})': 'create a bone under a parent (setup pose). Returns its name',
   'splitBone(name, t?)': 'split a bone into two segments at fraction t (default 0.5) — inserts a joint mid-bone. Returns the new bone name',
   'setBoneEndpoints(name, {start?,end?,keepChildren?})': 'reposition a bone by WORLD start/end points {x,y}; children keep their world placement unless keepChildren:false',
   'reparentBone(name, newParentName)': 'move a bone under a new parent, keeping its world placement',
   'renameBone(name, newName)': 'rename a bone',
   'setBoneLength(name, length)': "set a bone's length (px)",
-  'deleteBone(name)': 'delete a bone (children reattach to its parent)',
+  'deleteBone(name)': 'delete a bone AND its child bones. Parts survive: they reattach to the parent bone, keeping their world placement',
   "setMode('setup'|'animate')": 'switch editor mode',
   'setActiveAnimation(name)': 'switch clip by name',
   'createAnimation(name)': 'new empty clip (returns its name)',
@@ -382,7 +385,87 @@ export function installAgentApi() {
           x: r2(k.value.x), y: r2(k.value.y), rotation: r2(k.value.rotation), scaleX: r2(k.value.scaleX), scaleY: r2(k.value.scaleY),
         }))
       }
-      return { ok: true, animation: anim.name, duration: anim.duration, tracks }
+      // EVERY other keyed channel too — nothing that can affect a part is invisible here.
+      // (An alpha-0 colour key hiding a part shows up in slotTracks[name].color.)
+      const slotById = new Map(s.doc.slots.map((sl) => [sl.id, sl]))
+      const imgName = (id: string | null | undefined) => (id ? s.doc.images.find((i) => i.id === id)?.name ?? null : null)
+      type SlotKeys = {
+        color?: { time: number; r: number; g: number; b: number; a: number }[]
+        darkColor?: { time: number; r: number; g: number; b: number }[]
+        attachment?: { time: number; image: string | null; fade?: number }[]
+        deform?: { time: number; image?: string | null }[]
+      }
+      const slotTracks: Record<string, SlotKeys> = {}
+      const entry = (sid: string): SlotKeys | null => {
+        const n = slotById.get(sid)?.name
+        return n ? (slotTracks[n] ??= {}) : null
+      }
+      for (const [sid, tr] of Object.entries(anim.colorTracks ?? {})) {
+        const e = entry(sid)
+        if (e) e.color = tr.keys.map((k) => ({ time: k.time, r: r2(k.r), g: r2(k.g), b: r2(k.b), a: r2(k.a) }))
+      }
+      for (const [sid, tr] of Object.entries(anim.darkColorTracks ?? {})) {
+        const e = entry(sid)
+        if (e) e.darkColor = tr.keys.map((k) => ({ time: k.time, r: r2(k.r), g: r2(k.g), b: r2(k.b) }))
+      }
+      for (const [sid, tr] of Object.entries(anim.attachmentTracks ?? {})) {
+        const e = entry(sid)
+        if (e) e.attachment = tr.keys.map((k) => ({ time: k.time, image: imgName(k.imageId), ...(k.fade ? { fade: k.fade } : {}) }))
+      }
+      for (const tr of Object.values(anim.deformTracks ?? {})) {
+        const e = entry(tr.slotId)
+        if (e) (e.deform ??= []).push(...tr.keys.map((k) => ({ time: k.time, ...(tr.imageId ? { image: imgName(tr.imageId) } : {}) })))
+      }
+      const drawOrder = anim.drawOrderTrack?.keys.map((k) => k.time)
+      const events = anim.events?.map((ev) => ({ time: ev.time, name: ev.name }))
+      return {
+        ok: true, animation: anim.name, duration: anim.duration, tracks,
+        ...(Object.keys(slotTracks).length ? { slotTracks } : {}),
+        ...(drawOrder?.length ? { drawOrder } : {}),
+        ...(events?.length ? { events } : {}),
+      }
+    },
+
+    /** Tint a part (RGBA multiply, each 0..1). Setup mode sets the static tint (null clears);
+     * animate mode KEYS the colour at the playhead — fades, hit-flashes, glow pulses. */
+    tintPart(slotName: string, color: { r: number; g: number; b: number; a?: number } | null, opts: { time?: number } = {}) {
+      const s = useStore.getState()
+      const slot = s.doc.slots.find((sl) => sl.name === slotName)
+      if (!slot) return err(`no part named "${slotName}" (see getState().slots)`)
+      const c01 = (v: number) => Math.max(0, Math.min(1, v))
+      const full = color ? { r: c01(color.r), g: c01(color.g), b: c01(color.b), a: c01(color.a ?? 1) } : null
+      if (s.mode === 'animate') {
+        if (!activeAnim()) return err('no active animation (setActiveAnimation first, or setMode("setup") for a static tint)')
+        if (!full) return err('pass a colour to key ({r,g,b,a} each 0..1). To REMOVE colour keys use deleteColorKey(part, time) or clearColorTrack(part)')
+        if (opts.time !== undefined) {
+          if (!Number.isFinite(opts.time)) return err('time must be a number (seconds)')
+          s.setPlayhead(opts.time)
+        }
+        useStore.getState().keyColor(slot.id, full)
+        return { ok: true, keyed: true, time: useStore.getState().playhead, color: full }
+      }
+      s.setSlotColor(slot.id, full)
+      return { ok: true, keyed: false }
+    },
+
+    deleteColorKey(slotName: string, time: number): Result {
+      const s = useStore.getState()
+      const slot = s.doc.slots.find((sl) => sl.name === slotName)
+      if (!slot) return err(`no part named "${slotName}"`)
+      if (!activeAnim()) return err('no active animation')
+      s.deleteColorKey(slot.id, time)
+      return OK
+    },
+
+    /** Remove a part's ENTIRE tint (+ dark tint) track from the active clip — the rescue hatch
+     * when stray colour keys (e.g. alpha 0) are hiding a part. Check getKeys().slotTracks first. */
+    clearColorTrack(slotName: string): Result {
+      const s = useStore.getState()
+      const slot = s.doc.slots.find((sl) => sl.name === slotName)
+      if (!slot) return err(`no part named "${slotName}"`)
+      if (!activeAnim()) return err('no active animation')
+      s.clearColorTrack(slot.id)
+      return OK
     },
 
     addBone(parentName: string, opts: { name?: string; x?: number; y?: number; rotation?: number; length?: number } = {}): { ok: true; name: string } | Result {
