@@ -86,7 +86,8 @@ every page load, no setup):
   seed points), defringes halos and crops margins; `detectSprites(name)` previews
   sprite bounding boxes in a sheet; `sliceAsset(name, {rects?, addToScene?})` cuts a
   sheet into individual assets (auto-detects sprites when rects are omitted);
-  `addAsset(name, dataUrl)`; `openImageEditor(name)` hands control to the human editor.
+  `addAsset(name, dataUrl)`; `duplicateAsset(name)` copies an asset so you can
+  experiment on the copy; `openImageEditor(name)` hands control to the human editor.
 
 Typical sheet workflow: `getAssetPng(sheet)` to see it → `detectSprites(sheet)` →
 adjust/confirm rects → `sliceAsset(sheet, {addToScene: true})` → `cleanAsset(...)`

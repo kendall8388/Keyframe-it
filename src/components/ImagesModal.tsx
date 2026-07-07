@@ -13,6 +13,7 @@ export function ImagesModal() {
   const openImageEditor = useStore((s) => s.openImageEditor)
   const addSlot = useStore((s) => s.addSlot)
   const deleteImage = useStore((s) => s.deleteImage)
+  const duplicateImage = useStore((s) => s.duplicateImage)
   const openSlicer = useStore((s) => s.openSlicer)
   const fileInput = useRef<HTMLInputElement>(null)
   const [justAdded, setJustAdded] = useState<string[]>([]) // image ids that flash "✓ Added"
@@ -94,6 +95,16 @@ export function ImagesModal() {
                     {justAdded.includes(img.id) ? '✓ Added' : '✚ Scene'}
                   </button>
                   <span className="im-cell-right">
+                    <button
+                      className="im-slice"
+                      title="Duplicate — work on a copy without touching the original (parts keep using the original)"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        duplicateImage(img.id)
+                      }}
+                    >
+                      ⧉
+                    </button>
                     <button
                       className="im-slice"
                       title="Open this image in the sheet slicer — cut it into parts (e.g. a sprite/part sheet you edited here)"

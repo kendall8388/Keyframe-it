@@ -65,6 +65,7 @@ const HELP: Record<string, string> = {
   'listAssets()': 'the image library: names, sizes, which slots use each asset',
   'getAssetPng(name, maxSize?)': 'async — an asset as a PNG data URL (downscaled to maxSize, default 512) — LOOK at art without screenshots',
   'addAsset(name, dataUrl, {addToScene?})': 'async — import an image from a data URL; optionally add it to the scene as a part',
+  'duplicateAsset(name)': 'copy an asset under a unique "name copy" name — experiment on the copy, keep the original',
   'cleanAsset(name, {removeBg?, tolerance?, cleanEdges?, trim?})': 'async — remove a solid background (flood from corners or given points), defringe halos, crop transparent margins. Undoable',
   'sliceAsset(name, {rects?, minSize?, gap?, addToScene?, deleteSheet?, skipText?})': 'async — cut a sprite sheet into assets. Omit rects to auto-detect; caption labels are skipped automatically (skipText: false keeps them)',
   'detectSprites(name, {minSize?, gap?})': 'async — auto-detect sprite bounding rects in a sheet WITHOUT cutting; caption text comes back flagged textLike',
@@ -759,6 +760,16 @@ export function installAgentApi() {
         c = small
       }
       return { ok: true, name: img.name, width: img.width, height: img.height, previewScale: k, dataUrl: c.toDataURL('image/png') }
+    },
+
+    /** Copy an asset under a unique "name copy" name — edit the copy, keep the original. */
+    duplicateAsset(name: string) {
+      const s = useStore.getState()
+      const img = s.doc.images.find((i) => i.name === name)
+      if (!img) return err(`no asset named "${name}" (see listAssets())`)
+      s.duplicateImage(img.id)
+      const copy = useStore.getState().doc.images[useStore.getState().doc.images.length - 1]
+      return { ok: true, name: copy.name }
     },
 
     async addAsset(name: string, dataUrl: string, opts: { addToScene?: boolean } = {}) {

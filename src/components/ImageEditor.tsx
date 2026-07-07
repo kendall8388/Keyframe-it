@@ -1596,6 +1596,7 @@ export function ImageEditor() {
   }
 
   const duplicateLayer = () => {
+    snapshot()
     const id = newId()
     const cp = makeCanvas(dims.w, dims.h)
     cp.getContext('2d')!.drawImage(active(), 0, 0)
@@ -1610,6 +1611,7 @@ export function ImageEditor() {
   }
   const deleteLayer = () => {
     if (layers.length <= 1) return
+    snapshot()
     const i = layers.findIndex((l) => l.id === activeId)
     canvases.current.delete(activeId)
     const next = layers.filter((l) => l.id !== activeId)
@@ -1617,6 +1619,7 @@ export function ImageEditor() {
     setActiveId(next[Math.min(i, next.length - 1)].id)
   }
   const moveLayer = (dir: -1 | 1) => {
+    snapshot()
     setLayers((ls) => {
       const i = ls.findIndex((l) => l.id === activeId)
       const j = i + dir
@@ -1629,14 +1632,21 @@ export function ImageEditor() {
   const mergeDown = () => {
     const i = layers.findIndex((l) => l.id === activeId)
     if (i <= 0) return
+    snapshot() // merging destroys a layer — it MUST be undoable
     const below = layers[i - 1]
     const belowCtx = canvases.current.get(below.id)!.getContext('2d')!
+    belowCtx.save()
+    belowCtx.setTransform(1, 0, 0, 1, 0, 0) // never trust a leftover transform on a layer context
     belowCtx.globalAlpha = layers[i].opacity
+    belowCtx.globalCompositeOperation = layers[i].mode // honor the merged layer's blend mode
     belowCtx.drawImage(active(), 0, 0)
-    belowCtx.globalAlpha = 1
+    belowCtx.restore()
     canvases.current.delete(activeId)
-    setLayers((ls) => ls.filter((l) => l.id !== activeId))
+    // merging into a HIDDEN layer used to make the art silently vanish ("my scene got
+    // deleted") — the layer receiving the merge always becomes visible
+    setLayers((ls) => ls.filter((l) => l.id !== activeId).map((l) => (l.id === below.id ? { ...l, visible: true } : l)))
     setActiveId(below.id)
+    flashMsg(`Merged into “${below.name}”`)
   }
   // flip ONLY the active layer across the canvas centre (the bottom Flip H/V flip every layer)
   const flipLayer = (horizontal: boolean) => {

@@ -376,6 +376,8 @@ interface EditorState {
 
   // ---- images & slots ----
   addImage: (asset: ImageAsset) => void
+  /** Copy an asset under a unique "name copy" name (work on a copy, keep the original). */
+  duplicateImage: (id: string) => void
   /** Remove an image asset from the library; detaches it from any slot/skin using it. */
   deleteImage: (id: string) => void
   addSlot: (boneId: string, imageId: string | null, name?: string) => string
@@ -1388,6 +1390,19 @@ export const useStore = create<EditorState>((set, get) => ({
 
   addImage: (asset) =>
     set((s) => ({ doc: { ...s.doc, images: [...s.doc.images, asset] } })),
+
+  // copy an asset (same pixels, fresh id, unique "name copy" name) — work on a copy without
+  // touching the original that parts reference
+  duplicateImage: (id) =>
+    set((s) => {
+      const img = s.doc.images.find((i) => i.id === id)
+      if (!img) return s
+      const taken = new Set(s.doc.images.map((i) => i.name))
+      let name = `${img.name} copy`
+      for (let n = 2; taken.has(name); n++) name = `${img.name} copy ${n}`
+      const copy = { ...img, id: 'img-' + Math.random().toString(36).slice(2, 9), name }
+      return { doc: { ...s.doc, images: [...s.doc.images, copy] } }
+    }),
 
   // remove an asset from the library and detach it everywhere it was referenced
   deleteImage: (id) =>
