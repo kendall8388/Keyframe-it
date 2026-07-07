@@ -127,6 +127,11 @@ matching recipe (`recipes('walk-cycle')` etc.) — they encode the right ORDER o
 operations for slicing sheets, rigging, meshing/weights, idle loops and walks.
 `attachSlot(partName, boneName)` attaches parts to bones (world position kept).
 
+SAVING: the project AUTOSAVES to the browser continuously — there is no save button
+you need to press. (The "＋ save layout" button in the top bar saves the PANEL
+arrangement, not the project.) Deliverables leave through the API: exportSpineJson(),
+renderClip(), renderFrame() — or the human uses the Export menu.
+
 RULES THAT KEEP YOU OUT OF DEAD ENDS:
 
 1. NEVER drive the editor with synthesized mouse/keyboard events — canvas drags,

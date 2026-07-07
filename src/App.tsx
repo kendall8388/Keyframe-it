@@ -250,13 +250,13 @@ export default function App() {
           </div>
         </details>
         <ProjectTabs />
-        <select value={presetSel} onChange={(e) => onPreset(e.target.value)} title="Switch workspace layout">
+        <select value={presetSel} onChange={(e) => onPreset(e.target.value)} title="Switch workspace layout (panel arrangement — not your project)">
           <option value="">Layout…</option>
           <option value="__default__">Default</option>
           {Object.keys(presets).map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
-        <button className="mini" onClick={saveCurrentPreset} title="Save the current layout as a named preset">＋ save</button>
-        {presetSel && presets[presetSel] && <button className="mini danger" onClick={deletePreset} title="Delete this preset">✕</button>}
+        <button className="mini" onClick={saveCurrentPreset} title="Save the current PANEL LAYOUT as a workspace preset. This does NOT save your project — projects autosave, and files export from the 💾 menu.">＋ save layout</button>
+        {presetSel && presets[presetSel] && <button className="mini danger" onClick={deletePreset} title="Delete this layout preset">✕</button>}
       </div>
       <div className="main">
         <DockZone zone="left" dock={dock} style={{ width: hierW }} maximized={maxZone === 'left'} onMoveZone={moveToZone} onActivate={activate} onClose={closePanel} onToggleMax={toggleMax} onCtx={openCtx} onReorder={reorderPanel} onSplit={splitPanel} onJoinBody={joinBody} />
