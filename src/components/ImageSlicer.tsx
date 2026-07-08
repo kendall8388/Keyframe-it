@@ -182,7 +182,7 @@ export function ImageSlicer() {
   const draftRef = useRef<Slice | null>(null)
   const lassoRef = useRef<{ x: number; y: number }[]>([])
   const inter = useRef<
-    | { mode: 'draw' | 'move' | 'resize'; id?: string; sx: number; sy: number; orig?: Slice; tool?: SliceShape; merge?: boolean }
+    | { mode: 'draw' | 'move' | 'resize'; id?: string; sx: number; sy: number; orig?: Slice; tool?: SliceShape; op?: 'add' | 'sub' }
     | { mode: 'pan'; sx: number; sy: number; px0: number; py0: number }
     | null
   >(null)
@@ -387,9 +387,45 @@ export function ImageSlicer() {
     return { ...base, x: nx, y: ny, w: nw, h: nh, shape: 'lasso', pts: undefined, mask: mc, maskUrl: tintOf(mc) }
   }
 
+  /** Carve a region out of an existing slice; returns null if nothing remains. */
+  const subtractFrom = (base: Slice, subMask: HTMLCanvasElement, ax: number, ay: number, aw: number, ah: number): Slice | null => {
+    const mc = document.createElement('canvas')
+    mc.width = Math.max(1, Math.round(base.w))
+    mc.height = Math.max(1, Math.round(base.h))
+    const g = mc.getContext('2d')!
+    g.drawImage(sliceMaskCanvas(base), 0, 0)
+    g.globalCompositeOperation = 'destination-out'
+    g.drawImage(subMask, ax - base.x, ay - base.y, aw, ah)
+    // re-tighten the bbox around what's left
+    const d = g.getImageData(0, 0, mc.width, mc.height).data
+    let minX = mc.width, minY = mc.height, maxX = -1, maxY = -1
+    for (let y = 0; y < mc.height; y++) {
+      for (let x = 0; x < mc.width; x++) {
+        if (d[(y * mc.width + x) * 4 + 3] > 64) {
+          if (x < minX) minX = x
+          if (x > maxX) maxX = x
+          if (y < minY) minY = y
+          if (y > maxY) maxY = y
+        }
+      }
+    }
+    if (maxX < 0) return null
+    const tw = maxX - minX + 1, th = maxY - minY + 1
+    const tight = document.createElement('canvas')
+    tight.width = tw
+    tight.height = th
+    tight.getContext('2d')!.drawImage(mc, -minX, -minY)
+    return { ...base, x: base.x + minX, y: base.y + minY, w: tw, h: th, shape: 'lasso', pts: undefined, mask: tight, maskUrl: tintOf(tight) }
+  }
+  /** Apply a subtract result to the slice list (drop the part if it emptied). */
+  const applySubtract = (id: string, res: Slice | null) => {
+    setSlices((prev) => (res ? prev.map((s) => (s.id === id ? res : s)) : prev.filter((s) => s.id !== id)))
+    if (!res) setSelectedId(null)
+  }
+
   // magic wand: flood-fill contiguous similar colour from the clicked pixel, trace
   // the region's outline, and add it as a lasso slice cut exactly to the part
-  const wandAt = (p: { x: number; y: number }, merge = false) => {
+  const wandAt = (p: { x: number; y: number }, merge = false, subtract = false) => {
     const d = pixels.current
     if (!d) return
     const sx = Math.floor(clamp(p.x, 0, natW - 1))
@@ -486,8 +522,12 @@ export function ImageSlicer() {
       }
     }
     mc.getContext('2d')!.putImageData(mimg, 0, 0)
-    // Shift-click with a part selected: add this region to it instead of making a new part
-    const cur = merge ? slices.find((s) => s.id === selectedId) : undefined
+    // Shift-click with a part selected adds this region to it; Alt-click carves it out
+    const cur = merge || subtract ? slices.find((s) => s.id === selectedId) : undefined
+    if (cur && subtract) {
+      applySubtract(cur.id, subtractFrom(cur, mc, minX, minY, bw, bh))
+      return
+    }
     if (cur) {
       const merged = unionInto(cur, mc, minX, minY, bw, bh)
       setSlices((prev) => prev.map((s) => (s.id === cur.id ? merged : s)))
@@ -517,13 +557,14 @@ export function ImageSlicer() {
     const p = toLocal(e)
     if (drawTool === 'wand') {
       // wand always selects a region — switch to Box/Oval/Lasso to move existing slices.
-      // Shift-click adds the region to the selected part.
-      wandAt(p, e.shiftKey)
+      // Shift-click adds the region to the selected part; Alt-click carves it out.
+      wandAt(p, e.shiftKey, e.altKey)
       return
     }
-    // Shift with a part selected = add the drawn shape to it, so skip move/resize hits
-    const merge = e.shiftKey && !!selectedId
-    if (!merge) {
+    // Shift with a part selected = add the drawn shape to it, Alt = carve it out;
+    // both skip move/resize hits so drawing over the part doesn't drag it
+    const op = selectedId ? (e.shiftKey ? ('add' as const) : e.altKey ? ('sub' as const) : undefined) : undefined
+    if (!op) {
       for (const s of [...slices].reverse()) {
         if (nearHandle(s, p)) {
           inter.current = { mode: 'resize', id: s.id, sx: p.x, sy: p.y, orig: { ...s } }
@@ -539,8 +580,8 @@ export function ImageSlicer() {
         }
       }
     }
-    inter.current = { mode: 'draw', sx: p.x, sy: p.y, tool: drawTool, merge }
-    if (!merge) setSelectedId(null)
+    inter.current = { mode: 'draw', sx: p.x, sy: p.y, tool: drawTool, op }
+    if (!op) setSelectedId(null)
     if (drawTool === 'lasso') {
       lassoRef.current = [p]
       setDraftBoth({ id: '', x: p.x, y: p.y, w: 0, h: 0, name: '', shape: 'lasso', pts: [p] })
@@ -610,11 +651,16 @@ export function ImageSlicer() {
     if (it?.mode === 'draw') {
       const d = draftRef.current
       const valid = d && d.w > 3 && d.h > 3 && !(d.shape === 'lasso' && (d.pts?.length ?? 0) < 3)
-      const cur = it.merge ? slices.find((s) => s.id === selectedId) : undefined
+      const cur = it.op ? slices.find((s) => s.id === selectedId) : undefined
       if (valid && cur) {
-        // Shift-drag: add the drawn shape to the selected part
-        const merged = unionInto(cur, sliceMaskCanvas(d as Slice), d!.x, d!.y, d!.w, d!.h)
-        setSlices((prev) => prev.map((s) => (s.id === cur.id ? merged : s)))
+        // Shift-drag adds the drawn shape to the selected part; Alt-drag carves it out
+        const dm = sliceMaskCanvas(d as Slice)
+        if (it.op === 'sub') {
+          applySubtract(cur.id, subtractFrom(cur, dm, d!.x, d!.y, d!.w, d!.h))
+        } else {
+          const merged = unionInto(cur, dm, d!.x, d!.y, d!.w, d!.h)
+          setSlices((prev) => prev.map((s) => (s.id === cur.id ? merged : s)))
+        }
       } else if (valid) {
         const id = uid()
         const name = `part${counter.current++}` // named outside the updater: StrictMode runs updaters twice
@@ -898,8 +944,9 @@ export function ImageSlicer() {
             <div className="hint">
               Draw a box, oval or lasso — oval/lasso parts are cut to the shape, so you can
               grab a knob or an eye straight off the sheet. <b>🪄 Wand</b> does it with one
-              click on the part. <b>Shift</b>+click/drag adds the region to the selected part —
-              combine several picks into one part. Or use <b>Auto-detect</b> / <b>Grid</b>.{' '}
+              click on the part. <b>Shift</b>+click/drag adds the region to the selected part,{' '}
+              <b>Alt</b> carves it out — combine or trim picks into one part. Or use{' '}
+              <b>Auto-detect</b> / <b>Grid</b>.{' '}
               <b>Wheel</b> zooms,{' '}
               <b>Space</b>/middle-drag pans. Click a box to select; drag to move, corner to
               resize, <b>arrows</b> to nudge {selected ? '(Shift = 10px)' : ''}, Delete to
