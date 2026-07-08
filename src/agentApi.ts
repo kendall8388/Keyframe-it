@@ -9,7 +9,9 @@
 import { useStore } from './store'
 import { undo as historyUndo, redo as historyRedo } from './history'
 import { poseWorld, resolveLocals } from './engine/pose'
-import type { SkeletonDoc, Transform } from './types'
+import { DEFAULT_SPRING } from './engine/physics'
+import { applyToPoint, invert } from './math'
+import type { SkeletonDoc, SpringConfig, Transform } from './types'
 
 type Result = { ok: true } | { ok: false; error: string }
 const OK: Result = { ok: true }
@@ -61,6 +63,15 @@ const HELP: Record<string, string> = {
   'setKeyEasing(boneName, time, easing, bezier?)': "easing for an existing key: 'linear'|'step'|'easeIn'|'easeOut'|'easeInOut'|'bezier' (+ [x1,y1,x2,y2])",
   'validate()': "lint the document — the editor's Problems list as JSON. Run before declaring work done",
   'attachSlot(slotName, boneName)': 'attach a part to a bone (keeps its world position) — the core of rigging',
+  'setSpring(boneName, {stiffness?,damping?,gravity?,wind?,motion?}|null)': 'spring (sway) physics on a bone — automatic secondary motion for tails/hair/cloth/smoke; null removes. Springs bake to FK keys on Spine export',
+  'setWind({strength?, speed?})': 'global wind that drives spring bones (autosway); strength 0 = calm',
+  "setBlend(partName, 'normal'|'additive'|'multiply'|'screen')": 'compositing mode — additive/screen for glows, light, smoke',
+  'reorderPart(partName, -1|1)': 'move a part one step back/front in draw order. Setup edits; animate KEYS the order at the playhead',
+  'listPoints() / addPoint(boneName, {x,y,rotation?,name?}) / movePoint(name, {...}) / deletePoint(name)': 'point attachments in WORLD coords — spawn/anchor markers (muzzle flash, emitters); exported to Spine',
+  'listBoxes() / addBox(boneName, {points?,name?}) / deleteBox(name)': 'bounding-box hit areas (WORLD polygon ≥3 pts); exported to Spine',
+  'setClip(partName, worldPoints[], {endPart?, inverse?}) / clearClip(partName)': 'turn a part into a clipping mask over the parts drawn after it (a window/portal/iris)',
+  'addEvent(name, time, {string?,int?,float?,audio?,volume?,balance?}?) / deleteAnimEvent(name, time?)': 'named timeline markers with payloads (footsteps, sfx) — exported for game runtimes',
+  'listSkins() / setSkin(name|null)': 'per-part image override sets (outfits / imported multi-skin characters); renders + exports honor the active skin',
   'recipes(name?)': 'worked step-by-step task sequences (rig-character, walk-cycle, …). Read the matching one BEFORE starting a task',
   'listAssets()': 'the image library: names, sizes, which slots use each asset',
   'getAssetPng(name, maxSize?)': 'async — an asset as a PNG data URL (downscaled to maxSize, default 512) — LOOK at art without screenshots',
@@ -703,6 +714,245 @@ export function installAgentApi() {
       if (easing === 'bezier' && (!bezier || bezier.length !== 4)) return err('bezier easing needs [x1,y1,x2,y2] control points')
       s.setKeyEasing(b.id, key.time, easing)
       if (easing === 'bezier' && bezier) useStore.getState().setKeyBezier(b.id, key.time, bezier)
+      return OK
+    },
+
+    // ---- physics, blending, draw order ----
+
+    /** Spring (sway) physics on a bone — automatic secondary motion for tails/hair/cloth/smoke.
+     * Partial config merges over the bone's current spring (or sensible defaults); null removes. */
+    setSpring(boneName: string, cfg: Partial<SpringConfig> | null): Result {
+      const b = findBone(boneName)
+      if (!b) return err(`no bone named "${boneName}"`)
+      const s = useStore.getState()
+      if (cfg === null) {
+        s.setBoneSpring(b.id, null)
+        return OK
+      }
+      const base = (b as { spring?: SpringConfig }).spring ?? DEFAULT_SPRING
+      s.setBoneSpring(b.id, { ...base, ...cfg })
+      return OK
+    },
+
+    /** Global wind that drives spring bones (strength 0 = calm). */
+    setWind(opts: { strength?: number; speed?: number }): Result {
+      if (opts.strength !== undefined && !Number.isFinite(opts.strength)) return err('strength must be a number')
+      if (opts.speed !== undefined && !Number.isFinite(opts.speed)) return err('speed must be a number')
+      useStore.getState().setWind(opts)
+      return OK
+    },
+
+    setBlend(slotName: string, blend: 'normal' | 'additive' | 'multiply' | 'screen'): Result {
+      const s = useStore.getState()
+      const slot = s.doc.slots.find((sl) => sl.name === slotName)
+      if (!slot) return err(`no part named "${slotName}" (see getState().slots)`)
+      const valid = ['normal', 'additive', 'multiply', 'screen']
+      if (!valid.includes(blend)) return err(`blend must be one of: ${valid.join(', ')}`)
+      s.setSlotBlend(slot.id, blend)
+      return OK
+    },
+
+    /** Move a part one step back (-1) or front (+1) in draw order. Setup edits the rig;
+     * animate mode KEYS the resulting draw order at the playhead. */
+    reorderPart(slotName: string, dir: -1 | 1): Result {
+      const s = useStore.getState()
+      const slot = s.doc.slots.find((sl) => sl.name === slotName)
+      if (!slot) return err(`no part named "${slotName}" (see getState().slots)`)
+      if (dir !== -1 && dir !== 1) return err('dir must be -1 (back) or 1 (front)')
+      s.reorderSlot(slot.id, dir)
+      return OK
+    },
+
+    // ---- point + bounding-box attachments (game markers & hit areas) ----
+
+    listPoints() {
+      const s = useStore.getState()
+      const byId = new Map(s.doc.bones.map((b) => [b.id, b.name]))
+      const world = poseWorld(s.doc, null, 0)
+      return (s.doc.points ?? []).map((p) => {
+        const m = world.get(p.boneId)
+        const [wx, wy] = m ? applyToPoint(m, p.x, p.y) : [p.x, p.y]
+        const wrot = (m ? Math.atan2(m[1], m[0]) * (180 / Math.PI) : 0) + p.rotation
+        return { name: p.name, bone: byId.get(p.boneId) ?? null, x: r2(wx), y: r2(wy), rotation: r2(wrot) }
+      })
+    },
+
+    /** Add a point attachment at WORLD {x,y} (rotation in world degrees) on a bone. */
+    addPoint(boneName: string, opts: { x: number; y: number; rotation?: number; name?: string }) {
+      const b = findBone(boneName)
+      if (!b) return err(`no bone named "${boneName}"`)
+      if (!Number.isFinite(opts?.x) || !Number.isFinite(opts?.y)) return err('pass WORLD coords: {x, y}')
+      const s = useStore.getState()
+      const m = poseWorld(s.doc, null, 0).get(b.id)
+      const [lx, ly] = m ? applyToPoint(invert(m), opts.x, opts.y) : [opts.x, opts.y]
+      s.addPoint(b.id, lx, ly)
+      const pts = useStore.getState().doc.points!
+      const p = pts[pts.length - 1]
+      if (opts.rotation !== undefined) {
+        const wrot = m ? Math.atan2(m[1], m[0]) * (180 / Math.PI) : 0
+        useStore.getState().setPointRotation(p.id, opts.rotation - wrot)
+      }
+      if (opts.name) useStore.getState().renamePoint(p.id, opts.name)
+      return { ok: true, name: opts.name ?? p.name }
+    },
+
+    /** Move/re-aim a point attachment (WORLD coords; omitted fields stay put). */
+    movePoint(name: string, opts: { x?: number; y?: number; rotation?: number }) {
+      const s = useStore.getState()
+      const p = (s.doc.points ?? []).find((x) => x.name === name)
+      if (!p) return err(`no point named "${name}" (see listPoints())`)
+      const m = poseWorld(s.doc, null, 0).get(p.boneId)
+      const wrot = m ? Math.atan2(m[1], m[0]) * (180 / Math.PI) : 0
+      const [cwx, cwy] = m ? applyToPoint(m, p.x, p.y) : [p.x, p.y]
+      const [lx, ly] = m ? applyToPoint(invert(m), opts.x ?? cwx, opts.y ?? cwy) : [opts.x ?? cwx, opts.y ?? cwy]
+      s.setPointPos(p.id, lx, ly)
+      if (opts.rotation !== undefined) useStore.getState().setPointRotation(p.id, opts.rotation - wrot)
+      return OK
+    },
+
+    deletePoint(name: string): Result {
+      const s = useStore.getState()
+      const p = (s.doc.points ?? []).find((x) => x.name === name)
+      if (!p) return err(`no point named "${name}" (see listPoints())`)
+      s.deletePoint(p.id)
+      return OK
+    },
+
+    listBoxes() {
+      const s = useStore.getState()
+      const byId = new Map(s.doc.bones.map((b) => [b.id, b.name]))
+      const world = poseWorld(s.doc, null, 0)
+      return (s.doc.boundingBoxes ?? []).map((bb) => {
+        const m = world.get(bb.boneId)
+        return {
+          name: bb.name,
+          bone: byId.get(bb.boneId) ?? null,
+          points: bb.points.map((p) => {
+            const [wx, wy] = m ? applyToPoint(m, p.x, p.y) : [p.x, p.y]
+            return { x: r2(wx), y: r2(wy) }
+          }),
+        }
+      })
+    },
+
+    /** Add a bounding-box (hit area) on a bone. `points` are WORLD coords (≥3); omitted = a
+     * default box around the bone. */
+    addBox(boneName: string, opts: { name?: string; points?: { x: number; y: number }[] } = {}) {
+      const b = findBone(boneName)
+      if (!b) return err(`no bone named "${boneName}"`)
+      if (opts.points && opts.points.length < 3) return err('a box polygon needs at least 3 points')
+      const s = useStore.getState()
+      s.addBoundingBox(b.id)
+      const boxes = useStore.getState().doc.boundingBoxes!
+      const bb = boxes[boxes.length - 1]
+      const m = poseWorld(s.doc, null, 0).get(b.id)
+      const local = opts.points?.map((p) => {
+        const [lx, ly] = m ? applyToPoint(invert(m), p.x, p.y) : [p.x, p.y]
+        return { x: r2(lx), y: r2(ly) }
+      })
+      if (opts.name || local) useStore.getState().patchBBox(bb.id, { name: opts.name, points: local })
+      return { ok: true, name: opts.name ?? bb.name }
+    },
+
+    deleteBox(name: string): Result {
+      const s = useStore.getState()
+      const bb = (s.doc.boundingBoxes ?? []).find((x) => x.name === name)
+      if (!bb) return err(`no box named "${name}" (see listBoxes())`)
+      s.deleteBBox(bb.id)
+      return OK
+    },
+
+    // ---- clipping masks ----
+
+    /** Turn a part into a clipping MASK: a WORLD-space polygon (≥3 points) that hides whatever
+     * falls outside it (inverse: inside) for the parts drawn AFTER it in draw order, up to
+     * `endPart` (or the end). The masking part draws no image while it has a clip. */
+    setClip(slotName: string, points: { x: number; y: number }[], opts: { endPart?: string | null; inverse?: boolean } = {}) {
+      const s = useStore.getState()
+      const slot = s.doc.slots.find((sl) => sl.name === slotName)
+      if (!slot) return err(`no part named "${slotName}" (see getState().slots)`)
+      if (!Array.isArray(points) || points.length < 3) return err('pass at least 3 WORLD points [{x,y}, ...]')
+      const m = poseWorld(s.doc, null, 0).get(slot.boneId)
+      const local = points.map((p) => {
+        const [lx, ly] = m ? applyToPoint(invert(m), p.x, p.y) : [p.x, p.y]
+        return { x: r2(lx), y: r2(ly) }
+      })
+      s.setClipShape(slot.id, local)
+      if (opts.inverse !== undefined) useStore.getState().setClipInverse(slot.id, opts.inverse)
+      if (opts.endPart !== undefined) {
+        if (opts.endPart === null) useStore.getState().setClipEndSlot(slot.id, null)
+        else {
+          const end = s.doc.slots.find((sl) => sl.name === opts.endPart)
+          if (!end) return err(`no part named "${opts.endPart}" for endPart`)
+          useStore.getState().setClipEndSlot(slot.id, end.id)
+        }
+      }
+      return { ok: true, note: 'this part now draws as a mask (no image) — it clips the parts after it in draw order' }
+    },
+
+    clearClip(slotName: string): Result {
+      const s = useStore.getState()
+      const slot = s.doc.slots.find((sl) => sl.name === slotName)
+      if (!slot) return err(`no part named "${slotName}" (see getState().slots)`)
+      s.removeClip(slot.id)
+      return OK
+    },
+
+    // ---- animation events (game-runtime markers) ----
+
+    /** Add a named event at `time` in the ACTIVE clip, with an optional Spine-style payload. */
+    addEvent(name: string, time: number, payload: { string?: string; int?: number; float?: number; audio?: string; volume?: number; balance?: number } = {}) {
+      if (!name) return err('pass an event name')
+      if (!Number.isFinite(time)) return err('time must be a number (seconds)')
+      if (!activeAnim()) return err('no active animation (setActiveAnimation first)')
+      const s = useStore.getState()
+      s.addEvent(time, name)
+      const anim = activeAnim()!
+      const ev = [...(anim.events ?? [])].reverse().find((e) => e.name === name && Math.abs(e.time - time) < 1e-4)
+      if (ev && (payload.string !== undefined || payload.int !== undefined || payload.float !== undefined || payload.audio !== undefined)) {
+        useStore.getState().setEventPayload(ev.id, {
+          stringValue: payload.string,
+          intValue: payload.int,
+          floatValue: payload.float,
+          audioName: payload.audio,
+          volume: payload.volume,
+          balance: payload.balance,
+        })
+      }
+      return { ok: true, time: ev?.time ?? time }
+    },
+
+    /** Delete event(s) by name in the active clip (all of them, or just the one at `time`). */
+    deleteAnimEvent(name: string, time?: number): Result {
+      const anim = activeAnim()
+      if (!anim) return err('no active animation')
+      const hits = (anim.events ?? []).filter((e) => e.name === name && (time === undefined || Math.abs(e.time - time) < 1e-4))
+      if (!hits.length) return err(`no event named "${name}"${time !== undefined ? ` at t=${time}` : ''} (see getKeys().events)`)
+      for (const e of hits) useStore.getState().deleteEvent(e.id)
+      return OK
+    },
+
+    // ---- skins (per-part image override sets: outfits / characters) ----
+
+    listSkins() {
+      const s = useStore.getState()
+      return (s.doc.skins ?? []).map((sk) => ({
+        name: sk.name,
+        active: sk.id === s.activeSkinId,
+        overriddenParts: Object.keys(sk.attachments).length,
+      }))
+    },
+
+    /** Switch the active skin by name (null = base). Renders and exports honor it. */
+    setSkin(name: string | null): Result {
+      const s = useStore.getState()
+      if (name === null) {
+        s.setActiveSkin(null)
+        return OK
+      }
+      const sk = (s.doc.skins ?? []).find((k) => k.name === name)
+      if (!sk) return err(`no skin named "${name}" (have: ${(s.doc.skins ?? []).map((k) => k.name).join(', ') || 'none'})`)
+      s.setActiveSkin(sk.id)
       return OK
     },
 

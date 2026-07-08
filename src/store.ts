@@ -319,6 +319,8 @@ interface EditorState {
   addBoundingBox: (boneId: string) => void
   deleteBBox: (id: string) => void
   setBBoxPoint: (id: string, index: number, x: number, y: number) => void
+  /** Rename and/or replace a bounding box's polygon wholesale — agent API bulk setter. */
+  patchBBox: (id: string, patch: { name?: string; points?: { x: number; y: number }[] }) => void
   addBBoxPoint: (id: string) => void
   insertBBoxPoint: (id: string, afterIndex: number, x: number, y: number) => void
   deleteBBoxPoint: (id: string, index: number) => void
@@ -414,6 +416,8 @@ interface EditorState {
   addClip: (slotId: string) => void
   removeClip: (slotId: string) => void
   setClipPoint: (slotId: string, index: number, x: number, y: number) => void
+  /** Replace a slot's whole clip polygon (creates the clip if missing) — agent API bulk setter. */
+  setClipShape: (slotId: string, points: { x: number; y: number }[]) => void
   addClipPoint: (slotId: string) => void
   insertClipPoint: (slotId: string, afterIndex: number, x: number, y: number) => void
   deleteClipPoint: (slotId: string, index: number) => void
@@ -913,6 +917,18 @@ export const useStore = create<EditorState>((set, get) => ({
         boundingBoxes: (s.doc.boundingBoxes ?? []).map((b) =>
           b.id === id
             ? { ...b, points: b.points.map((p, i) => (i === index ? { x, y } : p)) }
+            : b,
+        ),
+      },
+    })),
+
+  patchBBox: (id, patch) =>
+    set((s) => ({
+      doc: {
+        ...s.doc,
+        boundingBoxes: (s.doc.boundingBoxes ?? []).map((b) =>
+          b.id === id
+            ? { ...b, ...(patch.name ? { name: patch.name } : {}), ...(patch.points?.length ? { points: patch.points } : {}) }
             : b,
         ),
       },
@@ -1687,6 +1703,17 @@ export const useStore = create<EditorState>((set, get) => ({
     set((s) => ({
       doc: { ...s.doc, slots: s.doc.slots.map((sl) =>
         sl.id === slotId && sl.clip ? { ...sl, clip: { ...sl.clip, points: sl.clip.points.map((p, i) => (i === index ? { x, y } : p)) } } : sl) },
+    })),
+  setClipShape: (slotId, points) =>
+    set((s) => ({
+      doc: {
+        ...s.doc,
+        slots: s.doc.slots.map((sl) =>
+          sl.id === slotId
+            ? { ...sl, clip: { inverse: false, endSlotId: null, ...(sl.clip ?? {}), points } }
+            : sl,
+        ),
+      },
     })),
   addClipPoint: (slotId) =>
     set((s) => ({

@@ -73,6 +73,29 @@ every page load, no setup):
   Plant feet / aim hands with IK targets instead of solving FK angles.
 - Curves: `setKeyEasing(bone, time, easing, bezier?)` — vary easing deliberately;
   uniform easeInOut everywhere reads as floaty.
+- Springs & wind: `setSpring(boneName, {stiffness?, damping?, gravity?, wind?,
+  motion?} | null)` puts sway physics on a bone — automatic secondary motion for
+  tails, hair, cloth, rising smoke (springs bake to FK keys on Spine export);
+  `setWind({strength?, speed?})` drives all spring bones globally.
+- Draw & blend: `reorderPart(partName, -1|1)` steps a part back/front in draw order
+  (animate mode keys it); `setBlend(partName, 'normal'|'additive'|'multiply'|
+  'screen')` — additive/screen for glows and smoke.
+- Game markers: `addPoint(boneName, {x, y, rotation?, name?})` / `movePoint` /
+  `deletePoint` / `listPoints()` — point attachments in WORLD coords (muzzle
+  flashes, emitters). `addBox(boneName, {points?, name?})` / `deleteBox` /
+  `listBoxes()` — bounding-box hit areas (WORLD polygons). Both export to Spine.
+- Clipping: `setClip(partName, worldPoints[], {endPart?, inverse?})` turns a part
+  into a mask over the parts drawn after it (windows, portals, iris wipes);
+  `clearClip(partName)` removes it.
+- Events: `addEvent(name, time, {string?, int?, float?, audio?, volume?,
+  balance?}?)` / `deleteAnimEvent(name, time?)` — named timeline markers with
+  payloads, exported for game runtimes (footsteps, sfx cues).
+- Skins: `listSkins()` / `setSkin(name|null)` — per-part image override sets
+  (outfits, or the characters of an imported multi-skin rig like goblins).
+  renderFrame/renderClip and exports honor the active skin.
+- NOT scriptable yet (ask the human instead of clicking): path constraints,
+  transform constraints, sliders, and the graph editor's bezier handles beyond
+  setKeyEasing.
 - `await validate()` — the editor's Problems lint as JSON. Run it before saying
   you're done, and fix what it reports.
 - `swapImage(partName, imageName|null, {fade?, time?})` — swap which image a part
