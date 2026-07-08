@@ -3,13 +3,20 @@ import { useStore } from '../store'
 import { ColorPicker } from './ColorPicker'
 import { Icon } from './Icon'
 
-type Tool = 'move' | 'brush' | 'eraser' | 'magic' | 'wand' | 'fill' | 'clone' | 'lasso' | 'poly' | 'rect' | 'ellipse' | 'shape' | 'maskpaint' | 'eyedropper' | 'pan'
+type Tool =
+  | 'move' | 'brush' | 'pencil' | 'pen' | 'eraser' | 'magic' | 'wand' | 'fill' | 'gradient' | 'clone'
+  | 'lasso' | 'poly' | 'rect' | 'ellipse' | 'shape'
+  | 'drect' | 'dellipse' | 'dline' | 'dstamp'
+  | 'maskpaint' | 'eyedropper' | 'pan'
 const NAV = 150
 const TOOL_LABELS: Record<Tool, string> = {
   move: '✥ Move layer',
   brush: '🖌 Brush',
+  pencil: '✎ Pencil (crisp pixels)',
+  pen: '✒ Pen (hard ink)',
   eraser: '🧽 Eraser',
   fill: '🪣 Fill',
+  gradient: '◧ Gradient fill',
   magic: '✨ Magic erase',
   wand: '🪄 Magic wand (select)',
   clone: '🅒 Clone stamp',
@@ -18,10 +25,51 @@ const TOOL_LABELS: Record<Tool, string> = {
   rect: '▭ Rectangle select',
   ellipse: '⬭ Ellipse select',
   shape: '☆ Custom shape select',
+  drect: '■ Draw rectangle',
+  dellipse: '● Draw ellipse',
+  dline: '╱ Draw line',
+  dstamp: '★ Stamp shape (paint)',
   maskpaint: '🎭 Select brush',
   eyedropper: '💧 Eyedropper',
   pan: '🖐 Pan',
 }
+// text glyphs for tools without an SVG icon (rendered in the toolbar / flyouts)
+const TOOL_GLYPH: Partial<Record<Tool, string>> = {
+  rect: '▭', ellipse: '⬭', shape: '☆',
+  pencil: '✎', pen: '✒', gradient: '◧',
+  drect: '■', dellipse: '●', dline: '╱', dstamp: '★',
+}
+// grouped toolbar slots (Photoshop-style): the slot shows the last-used variant; long-press /
+// right-click opens the flyout; the group's KEY cycles through its variants.
+const TOOL_GROUPS: { id: string; key: string; tools: { t: Tool; label: string; key: string }[] }[] = [
+  { id: 'brush', key: 'b', tools: [
+    { t: 'brush', label: 'Brush', key: 'B' },
+    { t: 'pencil', label: 'Pencil', key: 'B' },
+    { t: 'pen', label: 'Pen', key: 'B' },
+  ] },
+  { id: 'eraser', key: 'e', tools: [
+    { t: 'eraser', label: 'Eraser', key: 'E' },
+    { t: 'magic', label: 'Magic erase', key: 'K' },
+  ] },
+  { id: 'fill', key: 'g', tools: [
+    { t: 'fill', label: 'Fill (bucket)', key: 'G' },
+    { t: 'gradient', label: 'Gradient', key: 'G' },
+  ] },
+  { id: 'draw', key: 'r', tools: [
+    { t: 'drect', label: 'Rectangle', key: 'R' },
+    { t: 'dellipse', label: 'Ellipse', key: 'R' },
+    { t: 'dline', label: 'Line', key: 'R' },
+    { t: 'dstamp', label: 'Custom shape', key: 'R' },
+  ] },
+  { id: 'select', key: '', tools: [
+    { t: 'lasso', label: 'Lasso', key: 'L' },
+    { t: 'poly', label: 'Polygon', key: 'P' },
+    { t: 'rect', label: 'Rectangle', key: 'M' },
+    { t: 'ellipse', label: 'Ellipse', key: 'O' },
+    { t: 'shape', label: 'Custom shape…', key: 'U' },
+  ] },
+]
+const groupOf = (t: Tool) => TOOL_GROUPS.find((g) => g.tools.some((x) => x.t === t))
 type Pt2 = { x: number; y: number }
 
 /** Collapsible right-panel section; open state persists per section id. Most sections default
@@ -55,14 +103,6 @@ function IESec(props: { id: string; title: React.ReactNode; headExtra?: React.Re
   )
 }
 
-// the grouped selection tools that share ONE toolbar slot (Photoshop-style flyout)
-const SEL_GROUP: { t: Tool; label: string; key: string }[] = [
-  { t: 'lasso', label: 'Lasso', key: 'L' },
-  { t: 'poly', label: 'Polygon', key: 'P' },
-  { t: 'rect', label: 'Rectangle', key: 'M' },
-  { t: 'ellipse', label: 'Ellipse', key: 'O' },
-  { t: 'shape', label: 'Custom shape…', key: 'U' },
-]
 const clampN = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 const MAX_W = 760
 const MAX_H = 600
@@ -210,11 +250,16 @@ export function ImageEditor() {
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const [spacePan, setSpacePan] = useState(false) // hold Space → temporary pan
   const [navOpen, setNavOpen] = useState(false) // collapsible navigator
-  // grouped selection tools: the slot shows the last-used variant; long-press / right-click
-  // opens the flyout with the rest (Photoshop-style)
-  const [selVariant, setSelVariant] = useState<Tool>('lasso')
-  const [selFlyout, setSelFlyout] = useState(false)
+  // grouped toolbar slots: each shows its last-used variant; long-press / right-click opens the
+  // flyout; the group's key cycles variants (Photoshop-style)
+  const [groupVariant, setGroupVariant] = useState<Record<string, Tool>>(
+    () => Object.fromEntries(TOOL_GROUPS.map((g) => [g.id, g.tools[0].t])) as Record<string, Tool>,
+  )
+  const groupVariantRef = useRef(groupVariant)
+  groupVariantRef.current = groupVariant
+  const [openGroup, setOpenGroup] = useState<string | null>(null)
   const flyTimer = useRef<number | null>(null)
+  const toolRef = useRef<Tool>('move')
   // right-click context menu on the canvas (Photoshop-style; never disturbs the selection)
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null)
   const [transforming, setTransforming] = useState(false) // free-transform mode (active layer)
@@ -271,7 +316,7 @@ export function ImageEditor() {
   const ch = dims.h * effScale
   const filter = `brightness(${100 + bri}%) contrast(${100 + con}%) saturate(${100 + sat}%)`
   const drawTool: Tool = spacePan ? 'pan' : tool // Space temporarily forces the pan tool
-  const showBrushCursor = !transforming && (drawTool === 'brush' || drawTool === 'eraser' || drawTool === 'clone' || drawTool === 'maskpaint')
+  const showBrushCursor = !transforming && (drawTool === 'brush' || drawTool === 'pencil' || drawTool === 'pen' || drawTool === 'eraser' || drawTool === 'clone' || drawTool === 'maskpaint')
   // navigator thumbnail size (longest side = NAV)
   const navW = dims.w >= dims.h ? NAV : Math.round(NAV * (dims.w / dims.h))
   const navH = dims.w >= dims.h ? Math.round(NAV * (dims.h / dims.w)) : NAV
@@ -381,18 +426,19 @@ export function ImageEditor() {
   useEffect(recomposite, [layers, activeId, dims, bri, con, sat, transforming])
   // mirror the live canvas size into the size inputs whenever it changes
   useEffect(() => { setSzW(dims.w); setSzH(dims.h) }, [dims.w, dims.h])
-  // keyboard shortcuts (L/P/M/O) switch tools directly — keep the grouped slot showing whichever
-  // selection variant was used last
+  // however a tool gets activated (key, flyout, cycling), its group's slot keeps showing it
   useEffect(() => {
-    if (SEL_GROUP.some((g) => g.t === tool)) setSelVariant(tool)
+    toolRef.current = tool
+    const g = groupOf(tool)
+    if (g && groupVariantRef.current[g.id] !== tool) setGroupVariant((v) => ({ ...v, [g.id]: tool }))
   }, [tool])
-  // any click outside closes the selection-tool flyout
+  // any click outside closes an open tool flyout
   useEffect(() => {
-    if (!selFlyout) return
-    const close = () => setSelFlyout(false)
+    if (!openGroup) return
+    const close = () => setOpenGroup(null)
     window.addEventListener('pointerdown', close)
     return () => window.removeEventListener('pointerdown', close)
-  }, [selFlyout])
+  }, [openGroup])
   // any click outside closes the canvas context menu (the menu itself stops propagation)
   useEffect(() => {
     if (!ctxMenu) return
@@ -413,7 +459,7 @@ export function ImageEditor() {
     im.src = src
   }, [])
   useEffect(() => {
-    if (tool === 'shape' && !customShape.current) shapeInput.current?.click()
+    if ((tool === 'shape' || tool === 'dstamp') && !customShape.current) shapeInput.current?.click()
   }, [tool])
   const loadShapeFile = (f: File | undefined | null) => {
     if (!f) return
@@ -529,8 +575,18 @@ export function ImageEditor() {
       if (e.key === '-' || e.key === '_') { zoomCentered(zoom / 1.3); return }
       if (e.key === 'x' || e.key === 'X') { const c = color; setColor(bgColor); setBgColor(c); return } // swap fg/bg
       if (e.key === 'd' || e.key === 'D') { setColor('#000000'); setBgColor('#ffffff'); return } // default colours
-      const map: Record<string, Tool> = { v: 'move', b: 'brush', e: 'eraser', g: 'fill', w: 'wand', k: 'magic', s: 'clone', l: 'lasso', p: 'poly', m: 'rect', o: 'ellipse', u: 'shape', q: 'maskpaint', i: 'eyedropper', h: 'pan' }
-      const t = map[e.key.toLowerCase()]
+      const k = e.key.toLowerCase()
+      // group keys (B/E/G/R) cycle their variants Photoshop-style; pressed from outside the
+      // group they return to its last-used variant
+      const grp = TOOL_GROUPS.find((g) => g.key === k)
+      if (grp) {
+        const cur = toolRef.current
+        const i = grp.tools.findIndex((x) => x.t === cur)
+        setTool(i >= 0 ? grp.tools[(i + 1) % grp.tools.length].t : (groupVariantRef.current[grp.id] ?? grp.tools[0].t))
+        return
+      }
+      const map: Record<string, Tool> = { v: 'move', w: 'wand', k: 'magic', s: 'clone', l: 'lasso', p: 'poly', m: 'rect', o: 'ellipse', u: 'shape', q: 'maskpaint', i: 'eyedropper', h: 'pan' }
+      const t = map[k]
       if (t) setTool(t)
     }
     const onKeyUp = (e: KeyboardEvent) => { if (e.code === 'Space') setSpacePan(false) }
@@ -623,17 +679,33 @@ export function ImageEditor() {
       octx.lineTo(c.x, c.y + 6 / effScale)
       octx.stroke()
     }
-    // rect/ellipse/shape marquee: dashed live preview while dragging (shape shows a ghost stamp)
-    if (shapeSel.current && (tool === 'rect' || tool === 'ellipse' || tool === 'shape')) {
-      const r = shapeRect(shapeSel.current, tool === 'shape' ? shapeAspect() : undefined)
-      octx.strokeStyle = '#5cf'
+    // marquee / draw / gradient drags: dashed live preview (stamps show a ghost)
+    if (shapeSel.current && (tool === 'rect' || tool === 'ellipse' || tool === 'shape' || tool === 'gradient' || tool === 'drect' || tool === 'dellipse' || tool === 'dline' || tool === 'dstamp')) {
+      const sh = shapeSel.current
+      const isStamp = tool === 'shape' || tool === 'dstamp'
+      const r = shapeRect(sh, isStamp ? shapeAspect() : undefined)
+      octx.strokeStyle = tool.startsWith('d') || tool === 'gradient' ? color : '#5cf'
       octx.lineWidth = 1.5 / effScale
       octx.setLineDash([5 / effScale, 4 / effScale])
-      if (tool === 'rect') octx.strokeRect(r.x, r.y, r.w, r.h)
-      else if (tool === 'ellipse') {
+      if (tool === 'rect' || tool === 'drect') octx.strokeRect(r.x, r.y, r.w, r.h)
+      else if (tool === 'ellipse' || tool === 'dellipse') {
         octx.beginPath()
         octx.ellipse(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, r.h / 2, 0, 0, Math.PI * 2)
         octx.stroke()
+      } else if (tool === 'gradient' || tool === 'dline') {
+        const end = sh.shift ? snap45(sh) : { x1: sh.x1, y1: sh.y1 }
+        octx.beginPath()
+        octx.moveTo(sh.x0, sh.y0)
+        octx.lineTo(end.x1, end.y1)
+        octx.stroke()
+        if (tool === 'gradient') {
+          // dots mark start (foreground colour) and end (background colour)
+          octx.setLineDash([])
+          octx.fillStyle = color
+          octx.beginPath(); octx.arc(sh.x0, sh.y0, 4 / effScale, 0, Math.PI * 2); octx.fill()
+          octx.fillStyle = bgColor
+          octx.beginPath(); octx.arc(end.x1, end.y1, 4 / effScale, 0, Math.PI * 2); octx.fill()
+        }
       } else if (customShape.current) {
         octx.strokeRect(r.x, r.y, r.w, r.h)
         octx.globalAlpha = 0.45
@@ -666,7 +738,7 @@ export function ImageEditor() {
       }
     }
     // symmetry guide: dashed line down the mirror axis while mirror drawing is on
-    if (mirrorX && (tool === 'brush' || tool === 'eraser')) {
+    if (mirrorX && (tool === 'brush' || tool === 'pencil' || tool === 'pen' || tool === 'eraser')) {
       octx.strokeStyle = 'rgba(255, 204, 51, 0.7)'
       octx.lineWidth = 1 / effScale
       octx.setLineDash([8 / effScale, 6 / effScale])
@@ -782,8 +854,15 @@ export function ImageEditor() {
     const erase = drawTool === 'eraser'
     const col = erase ? '#000000' : color
     const r = size / 2
-    const h = hardness / 100
+    // pencil = crisp aliased squares (pixel art); pen = hard round ink (hardness locked 100)
+    const h = drawTool === 'pen' ? 1 : hardness / 100
     const shape = (ctx: CanvasRenderingContext2D, cx: number, cy: number) => {
+      if (drawTool === 'pencil') {
+        const s = Math.max(1, Math.round(size))
+        ctx.fillStyle = col
+        ctx.fillRect(Math.round(cx - s / 2), Math.round(cy - s / 2), s, s)
+        return
+      }
       ctx.beginPath()
       ctx.arc(cx, cy, r, 0, Math.PI * 2)
       if (h >= 0.99) {
@@ -1295,8 +1374,8 @@ export function ImageEditor() {
       floodFill(p.x, p.y)
       return
     }
-    if (drawTool === 'rect' || drawTool === 'ellipse' || drawTool === 'shape') {
-      if (drawTool === 'shape' && !customShape.current) {
+    if (drawTool === 'rect' || drawTool === 'ellipse' || drawTool === 'shape' || drawTool === 'gradient' || drawTool === 'drect' || drawTool === 'dellipse' || drawTool === 'dline' || drawTool === 'dstamp') {
+      if ((drawTool === 'shape' || drawTool === 'dstamp') && !customShape.current) {
         shapeInput.current?.click() // no stamp loaded yet — ask for one instead of dragging nothing
         return
       }
@@ -1350,9 +1429,9 @@ export function ImageEditor() {
       cloneDab(p.x, p.y)
       return
     }
-    // brush / eraser
+    // brush / pencil / pen / eraser stroke (pen is always full-opacity ink)
     snapshot()
-    if (strokeOpacity < 100) {
+    if (strokeOpacity < 100 && drawTool !== 'pen') {
       const snap = makeCanvas(dims.w, dims.h)
       snap.getContext('2d')!.drawImage(active(), 0, 0)
       strokeBuf.current = { snap, buf: makeCanvas(dims.w, dims.h), erase: drawTool === 'eraser', opacity: strokeOpacity / 100 }
@@ -1428,7 +1507,7 @@ export function ImageEditor() {
       cursorRef.current.style.transform = `translate(${e.clientX - sr.left}px, ${e.clientY - sr.top}px)`
     }
     if (!drawing.current) return
-    if ((drawTool === 'rect' || drawTool === 'ellipse' || drawTool === 'shape') && shapeSel.current) {
+    if ((drawTool === 'rect' || drawTool === 'ellipse' || drawTool === 'shape' || drawTool === 'gradient' || drawTool === 'drect' || drawTool === 'dellipse' || drawTool === 'dline' || drawTool === 'dstamp') && shapeSel.current) {
       shapeSel.current.x1 = p.x
       shapeSel.current.y1 = p.y
       shapeSel.current.shift = e.shiftKey
@@ -1476,12 +1555,24 @@ export function ImageEditor() {
       drawing.current = false
       return
     }
+    if (drawTool === 'gradient' && drawing.current) {
+      commitGradient()
+      drawOverlay()
+      drawing.current = false
+      return
+    }
+    if ((drawTool === 'drect' || drawTool === 'dellipse' || drawTool === 'dline' || drawTool === 'dstamp') && drawing.current) {
+      commitDraw(drawTool)
+      drawOverlay()
+      drawing.current = false
+      return
+    }
     if (drawTool === 'lasso' && drawing.current) {
       commitLasso()
       drawOverlay()
     }
     // remember where this stroke ended so Shift+click can stroke a straight line from it
-    if (drawing.current && lastPt.current && (drawTool === 'brush' || drawTool === 'eraser')) {
+    if (drawing.current && lastPt.current && (drawTool === 'brush' || drawTool === 'pencil' || drawTool === 'pen' || drawTool === 'eraser')) {
       lastEnd.current = lastPt.current
     }
     // finish a reduced-opacity stroke: bake the buffer into the layer one last time
@@ -1522,6 +1613,81 @@ export function ImageEditor() {
     selMask.current = mask
     setHasSel(true)
     drawOverlay()
+  }
+  /** Snap a drag's endpoint to the nearest 45° from its start (Shift on line/gradient drags). */
+  const snap45 = (s: { x0: number; y0: number; x1: number; y1: number }) => {
+    const dx = s.x1 - s.x0
+    const dy = s.y1 - s.y0
+    const ang = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4)
+    const len = Math.hypot(dx, dy)
+    return { x1: s.x0 + Math.cos(ang) * len, y1: s.y0 + Math.sin(ang) * len }
+  }
+  /** Paint a linear gradient (foreground → background colour) along the drag, clipped to the
+   * selection when one is active. */
+  const commitGradient = () => {
+    const sh = shapeSel.current
+    shapeSel.current = null
+    if (!sh || Math.hypot(sh.x1 - sh.x0, sh.y1 - sh.y0) < 4) return
+    const end = sh.shift ? snap45(sh) : { x1: sh.x1, y1: sh.y1 }
+    snapshot()
+    const buf = makeCanvas(dims.w, dims.h)
+    const b = buf.getContext('2d')!
+    const gr = b.createLinearGradient(sh.x0, sh.y0, end.x1, end.y1)
+    gr.addColorStop(0, color)
+    gr.addColorStop(1, bgColor)
+    b.fillStyle = gr
+    b.fillRect(0, 0, dims.w, dims.h)
+    if (selMask.current) {
+      b.globalCompositeOperation = 'destination-in'
+      b.drawImage(selMask.current, 0, 0)
+    }
+    actx().drawImage(buf, 0, 0)
+    recomposite()
+    flashMsg(`Gradient: foreground → background${selMask.current ? ' (in selection)' : ''}`)
+  }
+  /** Paint a filled shape (rect / ellipse / line / custom stamp) in the foreground colour,
+   * clipped to the selection when one is active. */
+  const commitDraw = (kind: 'drect' | 'dellipse' | 'dline' | 'dstamp') => {
+    const sh = shapeSel.current
+    shapeSel.current = null
+    if (!sh) return
+    const buf = makeCanvas(dims.w, dims.h)
+    const b = buf.getContext('2d')!
+    b.fillStyle = color
+    b.strokeStyle = color
+    if (kind === 'dline') {
+      const end = sh.shift ? snap45(sh) : { x1: sh.x1, y1: sh.y1 }
+      if (Math.hypot(end.x1 - sh.x0, end.y1 - sh.y0) < 2) return
+      b.lineWidth = Math.max(1, size)
+      b.lineCap = 'round'
+      b.beginPath()
+      b.moveTo(sh.x0, sh.y0)
+      b.lineTo(end.x1, end.y1)
+      b.stroke()
+    } else {
+      const r = shapeRect(sh, kind === 'dstamp' ? shapeAspect() : undefined)
+      if (r.w < 2 || r.h < 2) return
+      if (kind === 'drect') b.fillRect(r.x, r.y, r.w, r.h)
+      else if (kind === 'dellipse') {
+        b.beginPath()
+        b.ellipse(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, r.h / 2, 0, 0, Math.PI * 2)
+        b.fill()
+      } else {
+        if (!customShape.current) return
+        // the stamp's alpha, tinted in the foreground colour
+        b.drawImage(customShape.current, r.x, r.y, r.w, r.h)
+        b.globalCompositeOperation = 'source-in'
+        b.fillRect(0, 0, dims.w, dims.h)
+        b.globalCompositeOperation = 'source-over'
+      }
+    }
+    snapshot()
+    if (selMask.current) {
+      b.globalCompositeOperation = 'destination-in'
+      b.drawImage(selMask.current, 0, 0)
+    }
+    actx().drawImage(buf, 0, 0)
+    recomposite()
   }
   /** Erode a selection mask inward by n px (the inverse of grownMask's dilation). */
   const shrunkSelMask = (mask: HTMLCanvasElement, n: number) => {
@@ -2183,6 +2349,54 @@ export function ImageEditor() {
   transformingRef.current = transforming
   tfActions.current = { enter: enterTransform, apply: applyTransform, cancel: cancelTransform }
 
+  // toolbar helpers: an icon for any tool (SVG when we have one, glyph otherwise) and a
+  // grouped slot with a long-press / right-click flyout
+  const toolIcon = (t: Tool, px: number) => {
+    const glyph = TOOL_GLYPH[t]
+    if (glyph) return <span style={{ fontSize: px, lineHeight: 1 }}>{glyph}</span>
+    // every glyph-less tool maps onto an SVG icon name (magic/maskpaint differ from their ids)
+    type IconName = React.ComponentProps<typeof Icon>['name']
+    const name = (t === 'magic' ? 'magicErase' : t === 'maskpaint' ? 'maskbrush' : t) as IconName
+    return <Icon name={name} size={px + 3} />
+  }
+  const renderToolGroup = (gid: string) => {
+    const grp = TOOL_GROUPS.find((g) => g.id === gid)!
+    const cur = grp.tools.find((x) => x.t === groupVariant[gid]) ?? grp.tools[0]
+    return (
+      <div key={gid} className="ie-toolgroup" onPointerDown={(e) => e.stopPropagation()}>
+        <button
+          className={grp.tools.some((x) => x.t === tool) ? 'on' : ''}
+          onPointerDown={() => {
+            flyTimer.current = window.setTimeout(() => { flyTimer.current = null; setOpenGroup(gid) }, 350)
+          }}
+          onPointerUp={() => {
+            if (flyTimer.current !== null) {
+              clearTimeout(flyTimer.current)
+              flyTimer.current = null
+              if (openGroup !== gid) setTool(cur.t)
+            }
+          }}
+          onContextMenu={(e) => { e.preventDefault(); setOpenGroup(gid) }}
+          title={`${TOOL_LABELS[cur.t]} — click to use; long-press / right-click for ${grp.tools.map((x) => x.label).join(' / ')}${grp.key ? `. ${grp.key.toUpperCase()} cycles the group` : ''}`}
+        >
+          {toolIcon(cur.t, 17)}
+          <span className="ie-toolgroup-corner">◢</span>
+        </button>
+        {openGroup === gid && (
+          <div className="ie-flyout">
+            {grp.tools.map((x) => (
+              <button key={x.t} className={tool === x.t ? 'on' : ''} onClick={() => { setTool(x.t); setOpenGroup(null) }} title={`${TOOL_LABELS[x.t]} (${x.key})`}>
+                {toolIcon(x.t, 15)}
+                <span className="ie-flyout-lbl">{x.label}</span>
+                <span className="ie-flyout-key">{x.key}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className={'ie-fullscreen' + (editorView ? '' : ' ie-hidden')}>
       <div className="ie-topbar">
@@ -2203,54 +2417,14 @@ export function ImageEditor() {
         <div className="ie-tools">
           <button className={tool === 'move' ? 'on' : ''} onClick={() => setTool('move')} title="Move — drag to reposition the active layer (V)"><Icon name="move" size={20} /></button>
           <div className="ie-tools-sep" />
-          <button className={tool === 'brush' ? 'on' : ''} onClick={() => setTool('brush')} title="Brush (B)"><Icon name="brush" size={20} /></button>
-          <button className={tool === 'eraser' ? 'on' : ''} onClick={() => setTool('eraser')} title="Eraser (E)"><Icon name="eraser" size={20} /></button>
-          <button className={tool === 'fill' ? 'on' : ''} onClick={() => setTool('fill')} title="Fill — flood-fill a region with the colour (G)"><Icon name="fill" size={20} /></button>
+          {renderToolGroup('brush')}
+          {renderToolGroup('eraser')}
+          {renderToolGroup('fill')}
+          {renderToolGroup('draw')}
           <button className={tool === 'eyedropper' ? 'on' : ''} onClick={() => setTool('eyedropper')} title="Eyedropper — pick a colour from the image (I)"><Icon name="eyedropper" size={20} /></button>
           <div className="ie-tools-sep" />
-          <button className={tool === 'magic' ? 'on' : ''} onClick={() => setTool('magic')} title="Magic erase — click a colour to flood-remove it (K)"><Icon name="magicErase" size={20} /></button>
           <button className={tool === 'wand' ? 'on' : ''} onClick={() => setTool('wand')} title="Magic wand — click to select a similar-colour region (W)"><Icon name="wand" size={20} /></button>
-          {/* grouped selection tools — one slot; long-press or right-click for the flyout */}
-          <div className="ie-toolgroup" onPointerDown={(e) => e.stopPropagation()}>
-            <button
-              className={SEL_GROUP.some((g) => g.t === tool) ? 'on' : ''}
-              onPointerDown={() => {
-                flyTimer.current = window.setTimeout(() => { flyTimer.current = null; setSelFlyout(true) }, 350)
-              }}
-              onPointerUp={() => {
-                if (flyTimer.current !== null) {
-                  clearTimeout(flyTimer.current)
-                  flyTimer.current = null
-                  if (!selFlyout) setTool(selVariant)
-                }
-              }}
-              onContextMenu={(e) => { e.preventDefault(); setSelFlyout(true) }}
-              title={`${TOOL_LABELS[selVariant]} — click to use, long-press or right-click for Lasso / Polygon / Rectangle / Ellipse (${SEL_GROUP.find((g) => g.t === selVariant)?.key})`}
-            >
-              {selVariant === 'lasso' ? <Icon name="lasso" size={20} />
-                : selVariant === 'poly' ? <Icon name="poly" size={20} />
-                : <span style={{ fontSize: 17, lineHeight: 1 }}>{selVariant === 'rect' ? '▭' : selVariant === 'ellipse' ? '⬭' : '☆'}</span>}
-              <span className="ie-toolgroup-corner">◢</span>
-            </button>
-            {selFlyout && (
-              <div className="ie-flyout">
-                {SEL_GROUP.map((g) => (
-                  <button
-                    key={g.t}
-                    className={tool === g.t ? 'on' : ''}
-                    onClick={() => { setTool(g.t); setSelVariant(g.t); setSelFlyout(false) }}
-                    title={`${TOOL_LABELS[g.t]} (${g.key})`}
-                  >
-                    {g.t === 'lasso' ? <Icon name="lasso" size={18} />
-                      : g.t === 'poly' ? <Icon name="poly" size={18} />
-                      : <span style={{ fontSize: 15, lineHeight: 1 }}>{g.t === 'rect' ? '▭' : g.t === 'ellipse' ? '⬭' : '☆'}</span>}
-                    <span className="ie-flyout-lbl">{g.label}</span>
-                    <span className="ie-flyout-key">{g.key}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          {renderToolGroup('select')}
           <button className={tool === 'maskpaint' ? 'on' : ''} onClick={() => setTool('maskpaint')} title="Select brush — paint a selection with the brush; hold Alt to remove from it (Q)"><Icon name="maskbrush" size={20} /></button>
           <div className="ie-tools-sep" />
           <button className={tool === 'clone' ? 'on' : ''} onClick={() => setTool('clone')} title="Clone stamp — alt-click a source, then paint to copy (S)"><Icon name="clone" size={20} /></button>
@@ -2356,7 +2530,7 @@ export function ImageEditor() {
               </button>
             </div>
 
-            {(tool === 'brush' || tool === 'eraser' || tool === 'clone') && (
+            {(tool === 'brush' || tool === 'pencil' || tool === 'pen' || tool === 'eraser' || tool === 'clone' || tool === 'dline') && (
               <label className="field"><span>size</span><input type="range" min={1} max={200} value={size} onChange={(e) => setSize(+e.target.value)} /><span className="range-val">{size}</span></label>
             )}
             {tool === 'move' && (
@@ -2372,20 +2546,31 @@ export function ImageEditor() {
               </label>
             )}
             {(tool === 'brush' || tool === 'eraser') && (
+              <label className="field"><span>hardness</span><input type="range" min={0} max={100} value={hardness} onChange={(e) => setHardness(+e.target.value)} /><span className="range-val">{hardness}</span></label>
+            )}
+            {(tool === 'brush' || tool === 'pencil' || tool === 'eraser') && (
+              <label className="field" title="Per-stroke opacity — one pass erases/paints this faintly, no matter how much the stroke overlaps itself (the pen is always full-strength ink)"><span>opacity</span><input type="range" min={5} max={100} value={strokeOpacity} onChange={(e) => setStrokeOpacity(+e.target.value)} /><span className="range-val">{strokeOpacity}</span></label>
+            )}
+            {(tool === 'brush' || tool === 'pencil' || tool === 'pen' || tool === 'eraser') && (
+              <button
+                className={'mini' + (mirrorX ? ' on' : '')}
+                onClick={() => setMirrorX(!mirrorX)}
+                title="Symmetry: mirror every stroke across the vertical centre — great for faces and symmetrical parts. Shift+click also draws a straight line from your last stroke."
+              >
+                🪞 Mirror
+              </button>
+            )}
+            {(tool === 'brush' || tool === 'pencil' || tool === 'pen' || tool === 'fill' || tool === 'gradient' || tool === 'drect' || tool === 'dellipse' || tool === 'dline' || tool === 'dstamp') && (
+              <label className="field"><span>colour</span><input type="color" value={color} onChange={(e) => setColor(e.target.value)} /></label>
+            )}
+            {tool === 'gradient' && (
               <>
-                <label className="field"><span>hardness</span><input type="range" min={0} max={100} value={hardness} onChange={(e) => setHardness(+e.target.value)} /><span className="range-val">{hardness}</span></label>
-                <label className="field" title="Per-stroke opacity — one pass erases/paints this faintly, no matter how much the stroke overlaps itself"><span>opacity</span><input type="range" min={5} max={100} value={strokeOpacity} onChange={(e) => setStrokeOpacity(+e.target.value)} /><span className="range-val">{strokeOpacity}</span></label>
-                <button
-                  className={'mini' + (mirrorX ? ' on' : '')}
-                  onClick={() => setMirrorX(!mirrorX)}
-                  title="Symmetry: mirror every brush/eraser stroke across the vertical centre — great for faces and symmetrical parts. Shift+click also draws a straight line from your last stroke."
-                >
-                  🪞 Mirror
-                </button>
+                <label className="field"><span>to</span><input type="color" value={bgColor} onChange={(e) => setBgColor(e.target.value)} /></label>
+                <span className="ie-hint">Drag from where the FOREGROUND colour starts to where the BACKGROUND colour ends (Shift snaps 45°). Fills the layer, or just the selection.</span>
               </>
             )}
-            {(tool === 'brush' || tool === 'fill') && (
-              <label className="field"><span>colour</span><input type="color" value={color} onChange={(e) => setColor(e.target.value)} /></label>
+            {(tool === 'drect' || tool === 'dellipse' || tool === 'dline') && (
+              <span className="ie-hint">{tool === 'dline' ? 'Drag to draw a line (width = size, Shift snaps 45°).' : 'Drag to draw a filled shape (Shift = square/circle). Clips to the selection if one is active.'}</span>
             )}
             {(tool === 'magic' || tool === 'fill' || tool === 'wand') && (
               <label className="field"><span>tolerance</span><input type="range" min={0} max={120} value={tol} onChange={(e) => setTol(+e.target.value)} /><span className="range-val">{tol}</span></label>
@@ -2393,12 +2578,12 @@ export function ImageEditor() {
             {tool === 'clone' && (
               <div className="ie-hint">{hasCloneSrc ? 'Source set — paint to copy. Alt-click to move source.' : 'Alt-click (or click) to set the clone source.'}</div>
             )}
-            {tool === 'shape' && (
+            {(tool === 'shape' || tool === 'dstamp') && (
               <div className="ie-group">
-                <button className="mini" onClick={() => shapeInput.current?.click()} title="Upload a PNG whose silhouette (alpha) becomes the selection stamp — a star, heart, gear, knob template…">
+                <button className="mini" onClick={() => shapeInput.current?.click()} title="Upload a PNG whose silhouette (alpha) becomes the stamp — a star, heart, gear, knob template…">
                   ⬆ {customShape.current ? 'Replace shape…' : 'Load shape…'}
                 </button>
-                <span className="ie-hint">Drag to stamp the shape as a selection. Shift keeps its own proportions.</span>
+                <span className="ie-hint">{tool === 'shape' ? 'Drag to stamp the shape as a selection. Shift keeps its own proportions.' : 'Drag to PAINT the shape in the foreground colour. Shift keeps its proportions.'}</span>
               </div>
             )}
             {(tool === 'lasso' || tool === 'poly' || tool === 'rect' || tool === 'ellipse' || tool === 'shape' || tool === 'wand' || tool === 'maskpaint') && (
