@@ -3,7 +3,7 @@ import { useStore } from '../store'
 import { ColorPicker } from './ColorPicker'
 import { Icon } from './Icon'
 
-type Tool = 'move' | 'brush' | 'eraser' | 'magic' | 'wand' | 'fill' | 'clone' | 'lasso' | 'poly' | 'rect' | 'ellipse' | 'maskpaint' | 'eyedropper' | 'pan'
+type Tool = 'move' | 'brush' | 'eraser' | 'magic' | 'wand' | 'fill' | 'clone' | 'lasso' | 'poly' | 'rect' | 'ellipse' | 'shape' | 'maskpaint' | 'eyedropper' | 'pan'
 const NAV = 150
 const TOOL_LABELS: Record<Tool, string> = {
   move: '✥ Move layer',
@@ -17,6 +17,7 @@ const TOOL_LABELS: Record<Tool, string> = {
   poly: '⬠ Polygon lasso',
   rect: '▭ Rectangle select',
   ellipse: '⬭ Ellipse select',
+  shape: '☆ Custom shape select',
   maskpaint: '🎭 Select brush',
   eyedropper: '💧 Eyedropper',
   pan: '🖐 Pan',
@@ -60,6 +61,7 @@ const SEL_GROUP: { t: Tool; label: string; key: string }[] = [
   { t: 'poly', label: 'Polygon', key: 'P' },
   { t: 'rect', label: 'Rectangle', key: 'M' },
   { t: 'ellipse', label: 'Ellipse', key: 'O' },
+  { t: 'shape', label: 'Custom shape…', key: 'U' },
 ]
 const clampN = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 const MAX_W = 760
@@ -163,8 +165,11 @@ export function ImageEditor() {
   const scratchRef = useRef<HTMLCanvasElement | null>(null) // reused buffer for masked paint ops
   const lassoPts = useRef<Pt[]>([])
   const polyHover = useRef<Pt | null>(null) // polygon lasso: live rubber-band endpoint
-  // in-progress rect/ellipse marquee (image px; shift = perfect square/circle)
+  // in-progress rect/ellipse/shape marquee (image px; shift = square/circle/shape-aspect)
   const shapeSel = useRef<{ x0: number; y0: number; x1: number; y1: number; shift: boolean } | null>(null)
+  // the uploaded custom-shape stamp (its ALPHA becomes the selection); persists across sessions
+  const customShape = useRef<HTMLCanvasElement | null>(null)
+  const shapeInput = useRef<HTMLInputElement>(null)
   const lassoPix = useRef<ImageData | null>(null) // composite pixels cached for magnetic edge-snap
   const moveRef = useRef<{ x: number; y: number; src: HTMLCanvasElement; layerId: string } | null>(null) // move-tool drag
   // free-transform of the active layer
@@ -395,6 +400,38 @@ export function ImageEditor() {
     window.addEventListener('pointerdown', close)
     return () => window.removeEventListener('pointerdown', close)
   }, [ctxMenu])
+  // restore the persisted custom shape once; prompt for one the first time the tool is picked
+  useEffect(() => {
+    const src = localStorage.getItem('kf-ie-shape')
+    if (!src || customShape.current) return
+    const im = new Image()
+    im.onload = () => {
+      const c = makeCanvas(im.naturalWidth, im.naturalHeight)
+      c.getContext('2d')!.drawImage(im, 0, 0)
+      customShape.current = c
+    }
+    im.src = src
+  }, [])
+  useEffect(() => {
+    if (tool === 'shape' && !customShape.current) shapeInput.current?.click()
+  }, [tool])
+  const loadShapeFile = (f: File | undefined | null) => {
+    if (!f) return
+    const r = new FileReader()
+    r.onload = () => {
+      const im = new Image()
+      im.onload = () => {
+        const c = makeCanvas(im.naturalWidth, im.naturalHeight)
+        c.getContext('2d')!.drawImage(im, 0, 0)
+        customShape.current = c
+        const src = r.result as string
+        try { if (src.length < 400_000) localStorage.setItem('kf-ie-shape', src) } catch { /* full/private */ }
+        flashMsg(`Shape loaded (${im.naturalWidth}×${im.naturalHeight}) — drag to stamp it as a selection`)
+      }
+      im.src = r.result as string
+    }
+    r.readAsDataURL(f)
+  }
   // redraw the navigator rectangle when the view (zoom/pan) changes or it's expanded
   useEffect(updateNav, [zoom, pan, dims, navOpen])
   // keep pan in-bounds / re-centred when zoom, document, or viewport size changes
@@ -492,7 +529,7 @@ export function ImageEditor() {
       if (e.key === '-' || e.key === '_') { zoomCentered(zoom / 1.3); return }
       if (e.key === 'x' || e.key === 'X') { const c = color; setColor(bgColor); setBgColor(c); return } // swap fg/bg
       if (e.key === 'd' || e.key === 'D') { setColor('#000000'); setBgColor('#ffffff'); return } // default colours
-      const map: Record<string, Tool> = { v: 'move', b: 'brush', e: 'eraser', g: 'fill', w: 'wand', k: 'magic', s: 'clone', l: 'lasso', p: 'poly', m: 'rect', o: 'ellipse', q: 'maskpaint', i: 'eyedropper', h: 'pan' }
+      const map: Record<string, Tool> = { v: 'move', b: 'brush', e: 'eraser', g: 'fill', w: 'wand', k: 'magic', s: 'clone', l: 'lasso', p: 'poly', m: 'rect', o: 'ellipse', u: 'shape', q: 'maskpaint', i: 'eyedropper', h: 'pan' }
       const t = map[e.key.toLowerCase()]
       if (t) setTool(t)
     }
@@ -586,17 +623,22 @@ export function ImageEditor() {
       octx.lineTo(c.x, c.y + 6 / effScale)
       octx.stroke()
     }
-    // rect/ellipse marquee: dashed live preview while dragging
-    if (shapeSel.current && (tool === 'rect' || tool === 'ellipse')) {
-      const r = shapeRect(shapeSel.current)
+    // rect/ellipse/shape marquee: dashed live preview while dragging (shape shows a ghost stamp)
+    if (shapeSel.current && (tool === 'rect' || tool === 'ellipse' || tool === 'shape')) {
+      const r = shapeRect(shapeSel.current, tool === 'shape' ? shapeAspect() : undefined)
       octx.strokeStyle = '#5cf'
       octx.lineWidth = 1.5 / effScale
       octx.setLineDash([5 / effScale, 4 / effScale])
       if (tool === 'rect') octx.strokeRect(r.x, r.y, r.w, r.h)
-      else {
+      else if (tool === 'ellipse') {
         octx.beginPath()
         octx.ellipse(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, r.h / 2, 0, 0, Math.PI * 2)
         octx.stroke()
+      } else if (customShape.current) {
+        octx.strokeRect(r.x, r.y, r.w, r.h)
+        octx.globalAlpha = 0.45
+        octx.drawImage(customShape.current, r.x, r.y, r.w, r.h)
+        octx.globalAlpha = 1
       }
       octx.setLineDash([])
     }
@@ -1045,23 +1087,30 @@ export function ImageEditor() {
     setHasSel(true)
   }
 
-  /** Normalize the in-progress marquee to {x, y, w, h}, applying the Shift square/circle lock. */
-  const shapeRect = (s: { x0: number; y0: number; x1: number; y1: number; shift: boolean }) => {
+  /** Normalize the in-progress marquee to {x, y, w, h}. Shift locks a square/circle — or, when
+   * an `aspect` (h/w) is given (custom shape), locks the shape's own proportions. */
+  const shapeRect = (s: { x0: number; y0: number; x1: number; y1: number; shift: boolean }, aspect?: number) => {
     let w = s.x1 - s.x0
     let h = s.y1 - s.y0
     if (s.shift) {
-      const m = Math.max(Math.abs(w), Math.abs(h))
-      w = (w < 0 ? -1 : 1) * m
-      h = (h < 0 ? -1 : 1) * m
+      if (aspect && aspect > 0) {
+        h = (h < 0 ? -1 : 1) * Math.abs(w) * aspect
+      } else {
+        const m = Math.max(Math.abs(w), Math.abs(h))
+        w = (w < 0 ? -1 : 1) * m
+        h = (h < 0 ? -1 : 1) * m
+      }
     }
     return { x: Math.min(s.x0, s.x0 + w), y: Math.min(s.y0, s.y0 + h), w: Math.abs(w), h: Math.abs(h) }
   }
-  /** Finish a rect/ellipse marquee drag into a selection mask (tiny drag = clear). */
-  const commitShape = (kind: 'rect' | 'ellipse') => {
+  const shapeAspect = () =>
+    customShape.current && customShape.current.width > 0 ? customShape.current.height / customShape.current.width : undefined
+  /** Finish a rect/ellipse/shape marquee drag into a selection mask (tiny drag = clear). */
+  const commitShape = (kind: 'rect' | 'ellipse' | 'shape') => {
     const sh = shapeSel.current
     shapeSel.current = null
     if (!sh) return
-    const r = shapeRect(sh)
+    const r = shapeRect(sh, kind === 'shape' ? shapeAspect() : undefined)
     if (r.w < 3 || r.h < 3) {
       clearSel()
       return
@@ -1070,10 +1119,14 @@ export function ImageEditor() {
     const mctx = mask.getContext('2d')!
     mctx.fillStyle = '#fff'
     if (kind === 'rect') mctx.fillRect(r.x, r.y, r.w, r.h)
-    else {
+    else if (kind === 'ellipse') {
       mctx.beginPath()
       mctx.ellipse(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, r.h / 2, 0, 0, Math.PI * 2)
       mctx.fill()
+    } else {
+      if (!customShape.current) return
+      // the stamp's ALPHA is the selection (masks composite by alpha everywhere downstream)
+      mctx.drawImage(customShape.current, r.x, r.y, r.w, r.h)
     }
     selMask.current = mask
     setHasSel(true)
@@ -1242,7 +1295,11 @@ export function ImageEditor() {
       floodFill(p.x, p.y)
       return
     }
-    if (drawTool === 'rect' || drawTool === 'ellipse') {
+    if (drawTool === 'rect' || drawTool === 'ellipse' || drawTool === 'shape') {
+      if (drawTool === 'shape' && !customShape.current) {
+        shapeInput.current?.click() // no stamp loaded yet — ask for one instead of dragging nothing
+        return
+      }
       shapeSel.current = { x0: p.x, y0: p.y, x1: p.x, y1: p.y, shift: e.shiftKey }
       drawing.current = true
       return
@@ -1371,7 +1428,7 @@ export function ImageEditor() {
       cursorRef.current.style.transform = `translate(${e.clientX - sr.left}px, ${e.clientY - sr.top}px)`
     }
     if (!drawing.current) return
-    if ((drawTool === 'rect' || drawTool === 'ellipse') && shapeSel.current) {
+    if ((drawTool === 'rect' || drawTool === 'ellipse' || drawTool === 'shape') && shapeSel.current) {
       shapeSel.current.x1 = p.x
       shapeSel.current.y1 = p.y
       shapeSel.current.shift = e.shiftKey
@@ -1413,7 +1470,7 @@ export function ImageEditor() {
       drawing.current = false
       return
     }
-    if ((drawTool === 'rect' || drawTool === 'ellipse') && drawing.current) {
+    if ((drawTool === 'rect' || drawTool === 'ellipse' || drawTool === 'shape') && drawing.current) {
       commitShape(drawTool)
       drawOverlay()
       drawing.current = false
@@ -1465,6 +1522,52 @@ export function ImageEditor() {
     selMask.current = mask
     setHasSel(true)
     drawOverlay()
+  }
+  /** Erode a selection mask inward by n px (the inverse of grownMask's dilation). */
+  const shrunkSelMask = (mask: HTMLCanvasElement, n: number) => {
+    if (n <= 0) return mask
+    const invOf = (src: HTMLCanvasElement) => {
+      const out = makeCanvas(src.width, src.height)
+      const c = out.getContext('2d')!
+      c.fillStyle = '#fff'
+      c.fillRect(0, 0, src.width, src.height)
+      c.globalCompositeOperation = 'destination-out'
+      c.drawImage(src, 0, 0)
+      return out
+    }
+    return invOf(grownMask(invOf(mask), n))
+  }
+  /** Photoshop-style Modify: grow / shrink / feather the current selection. */
+  const modifySel = (op: 'grow' | 'shrink' | 'feather', px: number) => {
+    if (!selMask.current) return
+    if (op === 'grow') selMask.current = grownMask(selMask.current, px)
+    else if (op === 'shrink') selMask.current = shrunkSelMask(selMask.current, px)
+    else {
+      const m = makeCanvas(dims.w, dims.h)
+      const c = m.getContext('2d')!
+      c.filter = `blur(${px}px)`
+      c.drawImage(selMask.current, 0, 0)
+      c.filter = 'none'
+      selMask.current = m
+    }
+    drawOverlay()
+    flashMsg(op === 'grow' ? `Selection grown ${px}px` : op === 'shrink' ? `Selection shrunk ${px}px` : `Selection feathered ${px}px`)
+  }
+  /** Stroke the selection edge with the foreground colour onto the active layer. */
+  const strokeSel = (w: number) => {
+    if (!selMask.current) return
+    snapshot()
+    const ring = makeCanvas(dims.w, dims.h)
+    const rc = ring.getContext('2d')!
+    rc.drawImage(grownMask(selMask.current, Math.max(1, Math.ceil(w / 2))), 0, 0)
+    rc.globalCompositeOperation = 'destination-out'
+    rc.drawImage(shrunkSelMask(selMask.current, Math.max(1, Math.floor(w / 2))), 0, 0)
+    rc.globalCompositeOperation = 'source-in'
+    rc.fillStyle = color
+    rc.fillRect(0, 0, dims.w, dims.h)
+    actx().drawImage(ring, 0, 0)
+    recomposite()
+    flashMsg(`Stroked selection edge (${w}px)`)
   }
   /** Fill the selected pixels with the foreground colour on the active layer. */
   const fillSel = () => {
@@ -2126,7 +2229,7 @@ export function ImageEditor() {
             >
               {selVariant === 'lasso' ? <Icon name="lasso" size={20} />
                 : selVariant === 'poly' ? <Icon name="poly" size={20} />
-                : <span style={{ fontSize: 17, lineHeight: 1 }}>{selVariant === 'rect' ? '▭' : '⬭'}</span>}
+                : <span style={{ fontSize: 17, lineHeight: 1 }}>{selVariant === 'rect' ? '▭' : selVariant === 'ellipse' ? '⬭' : '☆'}</span>}
               <span className="ie-toolgroup-corner">◢</span>
             </button>
             {selFlyout && (
@@ -2140,7 +2243,7 @@ export function ImageEditor() {
                   >
                     {g.t === 'lasso' ? <Icon name="lasso" size={18} />
                       : g.t === 'poly' ? <Icon name="poly" size={18} />
-                      : <span style={{ fontSize: 15, lineHeight: 1 }}>{g.t === 'rect' ? '▭' : '⬭'}</span>}
+                      : <span style={{ fontSize: 15, lineHeight: 1 }}>{g.t === 'rect' ? '▭' : g.t === 'ellipse' ? '⬭' : '☆'}</span>}
                     <span className="ie-flyout-lbl">{g.label}</span>
                     <span className="ie-flyout-key">{g.key}</span>
                   </button>
@@ -2205,6 +2308,13 @@ export function ImageEditor() {
                 <button className="accent on" onClick={applyTransform} title="Apply (Enter)">✓ Apply</button>
               </div>
             )}
+            <input
+              ref={shapeInput}
+              type="file"
+              accept="image/*"
+              style={{ display: 'none' }}
+              onChange={(e) => { loadShapeFile(e.target.files?.[0]); e.target.value = '' }}
+            />
             {ctxMenu && (
               <div
                 className="dock-ctx"
@@ -2219,6 +2329,10 @@ export function ImageEditor() {
                     <button className="dock-ctx-item" onClick={() => { enterTransform(); setCtxMenu(null) }}>⛶ Transform selection <span className="ie-flyout-key">T</span></button>
                     <button className="dock-ctx-item" onClick={() => { selToLayer(false); setCtxMenu(null) }}>⧉ Copy → layer <span className="ie-flyout-key">Ctrl+J</span></button>
                     <button className="dock-ctx-item" onClick={() => { selToLayer(true); setCtxMenu(null) }}>✂ Cut → layer <span className="ie-flyout-key">Ctrl+Shift+J</span></button>
+                    <button className="dock-ctx-item" onClick={() => modifySel('grow', 2)} title="Expand the selection edge outward (repeatable — the menu stays open)">Grow 2px</button>
+                    <button className="dock-ctx-item" onClick={() => modifySel('shrink', 2)} title="Pull the selection edge inward (repeatable)">Shrink 2px</button>
+                    <button className="dock-ctx-item" onClick={() => modifySel('feather', 3)} title="Soften the selection edge — cuts and fills blend instead of ending hard (repeatable)">Feather 3px</button>
+                    <button className="dock-ctx-item" onClick={() => { strokeSel(Math.max(1, fxSize)); setCtxMenu(null) }} title="Outline the selection edge with the brush colour (width = the Effects 'w' slider)">Stroke edge ({Math.max(1, fxSize)}px)</button>
                     <button className="dock-ctx-item" onClick={() => { fillSel(); setCtxMenu(null) }}>Fill with colour</button>
                     <button className="dock-ctx-item" onClick={() => { deleteSel(true); setCtxMenu(null) }}>Delete inside</button>
                     <button className="dock-ctx-item danger" onClick={() => { deleteSel(false); setCtxMenu(null) }}>Keep only selection</button>
@@ -2279,7 +2393,15 @@ export function ImageEditor() {
             {tool === 'clone' && (
               <div className="ie-hint">{hasCloneSrc ? 'Source set — paint to copy. Alt-click to move source.' : 'Alt-click (or click) to set the clone source.'}</div>
             )}
-            {(tool === 'lasso' || tool === 'poly' || tool === 'rect' || tool === 'ellipse' || tool === 'wand' || tool === 'maskpaint') && (
+            {tool === 'shape' && (
+              <div className="ie-group">
+                <button className="mini" onClick={() => shapeInput.current?.click()} title="Upload a PNG whose silhouette (alpha) becomes the selection stamp — a star, heart, gear, knob template…">
+                  ⬆ {customShape.current ? 'Replace shape…' : 'Load shape…'}
+                </button>
+                <span className="ie-hint">Drag to stamp the shape as a selection. Shift keeps its own proportions.</span>
+              </div>
+            )}
+            {(tool === 'lasso' || tool === 'poly' || tool === 'rect' || tool === 'ellipse' || tool === 'shape' || tool === 'wand' || tool === 'maskpaint') && (
               <div className="ie-group">
                 <button className="mini" disabled={!hasSel} onClick={() => deleteSel(true)}>Delete in</button>
                 <button className="mini" disabled={!hasSel} onClick={() => deleteSel(false)}>Keep only</button>
