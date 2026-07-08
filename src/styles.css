@@ -1371,6 +1371,34 @@ input[type='number'] {
   border-color: #fff;
   background: rgba(255, 255, 255, 0.12);
 }
+.slice-rect.ell {
+  border-radius: 50%;
+}
+.slice-rect.free {
+  border-style: dotted;
+  border-width: 1px;
+  background: transparent;
+}
+.slice-lasso {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.slice-lasso polygon {
+  fill: rgba(255, 204, 51, 0.12);
+  stroke: var(--accent2);
+  stroke-width: 2;
+}
+.slice-rect.draft .slice-lasso polygon {
+  fill: rgba(90, 169, 230, 0.12);
+  stroke: var(--accent);
+  stroke-dasharray: 4 3;
+}
+.slice-rect.sel .slice-lasso polygon {
+  fill: rgba(255, 255, 255, 0.12);
+  stroke: #fff;
+}
 .slice-handle {
   position: absolute;
   right: -6px;

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 
+type SliceShape = 'rect' | 'ellipse' | 'lasso'
 interface Slice {
   id: string
   x: number // SOURCE-pixel coords (the sheet's own pixels — zoom-independent)
@@ -8,6 +9,8 @@ interface Slice {
   w: number
   h: number
   name: string
+  shape?: SliceShape // default 'rect'; ellipse/lasso mask the crop to the shape
+  pts?: { x: number; y: number }[] // lasso outline, absolute source px
 }
 interface Box {
   x: number
@@ -18,6 +21,14 @@ interface Box {
 
 const uid = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2, 10)
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+
+/** Translate a slice (and its lasso outline, if any) by a delta. */
+const shifted = (s: Slice, dx: number, dy: number): Slice => ({
+  ...s,
+  x: s.x + dx,
+  y: s.y + dy,
+  pts: s.pts?.map((p) => ({ x: p.x + dx, y: p.y + dy })),
+})
 
 const HANDLE = 12 // px grab radius for the resize corner (screen px, zoom-independent)
 
@@ -85,25 +96,6 @@ function autoDetectBoxes(d: Uint8ClampedArray, w: number, h: number): Box[] {
   return boxes.sort((a, b) => a.y - b.y || a.x - b.x)
 }
 
-/** Tight non-transparent bounds inside a source rectangle (for trim-to-content). */
-function trimBox(d: Uint8ClampedArray, w: number, b: Box): Box {
-  let minX = b.x + b.w,
-    minY = b.y + b.h,
-    maxX = -1,
-    maxY = -1
-  for (let y = b.y; y < b.y + b.h; y++) {
-    for (let x = b.x; x < b.x + b.w; x++) {
-      if (d[(y * w + x) * 4 + 3] > 12) {
-        if (x < minX) minX = x
-        if (x > maxX) maxX = x
-        if (y < minY) minY = y
-        if (y > maxY) maxY = y
-      }
-    }
-  }
-  if (maxX < 0) return b
-  return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 }
-}
 
 /**
  * Modal to cut a sprite/part sheet into individual images. Draw boxes, auto-detect
@@ -129,13 +121,16 @@ export function ImageSlicer() {
   const [addMode, setAddMode] = useState<'scene' | 'rig' | 'assemble' | 'library'>('scene')
   const [rows, setRows] = useState(2)
   const [cols, setCols] = useState(4)
+  // shape used when drawing a new slice: box, oval, or freehand lasso
+  const [drawTool, setDrawTool] = useState<SliceShape>('rect')
   // stage view: zoom + pan (screen px), fitted to the viewport when the sheet loads
   const [view, setView] = useState({ z: 1, px: 0, py: 0 })
   const [spaceDown, setSpaceDown] = useState(false)
 
   const draftRef = useRef<Slice | null>(null)
+  const lassoRef = useRef<{ x: number; y: number }[]>([])
   const inter = useRef<
-    | { mode: 'draw' | 'move' | 'resize'; id?: string; sx: number; sy: number; orig?: Slice }
+    | { mode: 'draw' | 'move' | 'resize'; id?: string; sx: number; sy: number; orig?: Slice; tool?: SliceShape }
     | { mode: 'pan'; sx: number; sy: number; px0: number; py0: number }
     | null
   >(null)
@@ -188,9 +183,12 @@ export function ImageSlicer() {
       const step = e.shiftKey ? 10 : 1
       const nudge = (dx: number, dy: number) => {
         e.preventDefault()
-        setSlices((prev) => prev.map((s) => (s.id === selectedId
-          ? { ...s, x: clamp(s.x + dx, 0, natW - s.w), y: clamp(s.y + dy, 0, natH - s.h) }
-          : s)))
+        setSlices((prev) => prev.map((s) => {
+          if (s.id !== selectedId) return s
+          const nx = clamp(s.x + dx, 0, natW - s.w)
+          const ny = clamp(s.y + dy, 0, natH - s.h)
+          return shifted(s, nx - s.x, ny - s.y)
+        }))
       }
       if (e.key === 'ArrowLeft') nudge(-step, 0)
       else if (e.key === 'ArrowRight') nudge(step, 0)
@@ -315,9 +313,14 @@ export function ImageSlicer() {
         return
       }
     }
-    inter.current = { mode: 'draw', sx: p.x, sy: p.y }
+    inter.current = { mode: 'draw', sx: p.x, sy: p.y, tool: drawTool }
     setSelectedId(null)
-    setDraftBoth({ id: '', x: p.x, y: p.y, w: 0, h: 0, name: '' })
+    if (drawTool === 'lasso') {
+      lassoRef.current = [p]
+      setDraftBoth({ id: '', x: p.x, y: p.y, w: 0, h: 0, name: '', shape: 'lasso', pts: [p] })
+    } else {
+      setDraftBoth({ id: '', x: p.x, y: p.y, w: 0, h: 0, name: '', shape: drawTool })
+    }
   }
   const onMove = (e: React.PointerEvent) => {
     const it = inter.current
@@ -328,24 +331,51 @@ export function ImageSlicer() {
     }
     const p = toLocal(e)
     if (it.mode === 'draw') {
-      setDraftBoth({
-        id: '',
-        x: Math.min(it.sx, p.x),
-        y: Math.min(it.sy, p.y),
-        w: Math.abs(p.x - it.sx),
-        h: Math.abs(p.y - it.sy),
-        name: '',
-      })
+      if (it.tool === 'lasso') {
+        const pts = lassoRef.current
+        const last = pts[pts.length - 1]
+        // decimate by screen distance so zoomed-out strokes don't collect noise
+        if (Math.hypot((p.x - last.x) * view.z, (p.y - last.y) * view.z) >= 2) pts.push(p)
+        let minX = pts[0].x, minY = pts[0].y, maxX = pts[0].x, maxY = pts[0].y
+        for (const q of pts) {
+          if (q.x < minX) minX = q.x
+          if (q.x > maxX) maxX = q.x
+          if (q.y < minY) minY = q.y
+          if (q.y > maxY) maxY = q.y
+        }
+        setDraftBoth({
+          id: '', x: minX, y: minY, w: maxX - minX, h: maxY - minY, name: '',
+          shape: 'lasso', pts: [...pts],
+        })
+      } else {
+        setDraftBoth({
+          id: '',
+          x: Math.min(it.sx, p.x),
+          y: Math.min(it.sy, p.y),
+          w: Math.abs(p.x - it.sx),
+          h: Math.abs(p.y - it.sy),
+          name: '',
+          shape: it.tool,
+        })
+      }
     } else if (it.mode === 'move' && it.orig) {
-      update(it.id!, {
-        x: clamp(it.orig.x + (p.x - it.sx), 0, natW - it.orig.w),
-        y: clamp(it.orig.y + (p.y - it.sy), 0, natH - it.orig.h),
-      })
+      const o = it.orig
+      const nx = clamp(o.x + (p.x - it.sx), 0, natW - o.w)
+      const ny = clamp(o.y + (p.y - it.sy), 0, natH - o.h)
+      setSlices((prev) => prev.map((s) => (s.id === it.id ? shifted(o, nx - o.x, ny - o.y) : s)))
     } else if (it.mode === 'resize' && it.orig) {
-      update(it.id!, {
-        w: clamp(it.orig.w + (p.x - it.sx), 2, natW - it.orig.x),
-        h: clamp(it.orig.h + (p.y - it.sy), 2, natH - it.orig.y),
-      })
+      const o = it.orig
+      const w = clamp(o.w + (p.x - it.sx), 2, natW - o.x)
+      const h = clamp(o.h + (p.y - it.sy), 2, natH - o.y)
+      setSlices((prev) => prev.map((s) => (s.id === it.id
+        ? {
+            ...o, w, h,
+            pts: o.pts?.map((pt) => ({
+              x: o.x + (pt.x - o.x) * (w / o.w),
+              y: o.y + (pt.y - o.y) * (h / o.h),
+            })),
+          }
+        : s)))
     }
   }
   const onUp = () => {
@@ -353,7 +383,7 @@ export function ImageSlicer() {
     inter.current = null
     if (it?.mode === 'draw') {
       const d = draftRef.current
-      if (d && d.w > 3 && d.h > 3) {
+      if (d && d.w > 3 && d.h > 3 && !(d.shape === 'lasso' && (d.pts?.length ?? 0) < 3)) {
         const id = uid()
         setSlices((prev) => [...prev, { ...d, id, name: `part${counter.current++}` }])
         setSelectedId(id)
@@ -362,17 +392,59 @@ export function ImageSlicer() {
     }
   }
 
-  // crop a slice to a PNG, applying trim; returns the kept box (source px) + image
+  // crop a slice to a PNG — ellipse/lasso slices are masked to their shape — then
+  // optionally trim to the remaining content; returns the kept box (source px) + image
   const prepared = (sl: Slice) => {
-    let b: Box = { x: sl.x, y: sl.y, w: sl.w, h: sl.h }
-    if (trim && pixels.current) b = trimBox(pixels.current, natW, {
-      x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h),
-    })
+    const b: Box = {
+      x: Math.round(sl.x),
+      y: Math.round(sl.y),
+      w: Math.max(1, Math.round(sl.w)),
+      h: Math.max(1, Math.round(sl.h)),
+    }
     const c = document.createElement('canvas')
-    c.width = Math.max(1, Math.round(b.w))
-    c.height = Math.max(1, Math.round(b.h))
-    c.getContext('2d')!.drawImage(img!, b.x, b.y, b.w, b.h, 0, 0, c.width, c.height)
-    return { box: b, src: c.toDataURL('image/png'), w: c.width, h: c.height }
+    c.width = b.w
+    c.height = b.h
+    const ctx = c.getContext('2d')!
+    ctx.drawImage(img!, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h)
+    if (sl.shape === 'ellipse' || (sl.shape === 'lasso' && sl.pts && sl.pts.length >= 3)) {
+      ctx.globalCompositeOperation = 'destination-in'
+      ctx.beginPath()
+      if (sl.shape === 'ellipse') {
+        ctx.ellipse(b.w / 2, b.h / 2, b.w / 2, b.h / 2, 0, 0, Math.PI * 2)
+      } else {
+        sl.pts!.forEach((p, i) =>
+          i ? ctx.lineTo(p.x - b.x, p.y - b.y) : ctx.moveTo(p.x - b.x, p.y - b.y),
+        )
+        ctx.closePath()
+      }
+      ctx.fill()
+      ctx.globalCompositeOperation = 'source-over'
+    }
+    let out = c
+    let box = b
+    if (trim) {
+      const d = ctx.getImageData(0, 0, b.w, b.h).data
+      let minX = b.w, minY = b.h, maxX = -1, maxY = -1
+      for (let y = 0; y < b.h; y++) {
+        for (let x = 0; x < b.w; x++) {
+          if (d[(y * b.w + x) * 4 + 3] > 12) {
+            if (x < minX) minX = x
+            if (x > maxX) maxX = x
+            if (y < minY) minY = y
+            if (y > maxY) maxY = y
+          }
+        }
+      }
+      if (maxX >= 0 && (minX > 0 || minY > 0 || maxX < b.w - 1 || maxY < b.h - 1)) {
+        const t = document.createElement('canvas')
+        t.width = maxX - minX + 1
+        t.height = maxY - minY + 1
+        t.getContext('2d')!.drawImage(c, -minX, -minY)
+        out = t
+        box = { x: b.x + minX, y: b.y + minY, w: t.width, h: t.height }
+      }
+    }
+    return { box, src: out.toDataURL('image/png'), w: out.width, h: out.height }
   }
 
   const addAll = () => {
@@ -411,6 +483,22 @@ export function ImageSlicer() {
   })
   const selected = slices.find((s) => s.id === selectedId)
 
+  const shapeClass = (s: Slice) =>
+    s.shape === 'ellipse' ? ' ell' : s.shape === 'lasso' ? ' free' : ''
+  // lasso outline drawn in screen px inside the slice's bounding-box div
+  const lassoSvg = (s: Slice) =>
+    s.shape === 'lasso' && s.pts && s.pts.length >= 2 ? (
+      <svg
+        className="slice-lasso"
+        width={Math.max(1, s.w * view.z)}
+        height={Math.max(1, s.h * view.z)}
+      >
+        <polygon
+          points={s.pts.map((p) => `${(p.x - s.x) * view.z},${(p.y - s.y) * view.z}`).join(' ')}
+        />
+      </svg>
+    ) : null
+
   return (
     <div className="modal-overlay" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal slicer">
@@ -436,15 +524,17 @@ export function ImageSlicer() {
               {slices.map((sl) => (
                 <div
                   key={sl.id}
-                  className={'slice-rect' + (sl.id === selectedId ? ' sel' : '')}
+                  className={'slice-rect' + (sl.id === selectedId ? ' sel' : '') + shapeClass(sl)}
                   style={rect(sl)}
                 >
+                  {lassoSvg(sl)}
                   <span>{sl.name}{sl.id === selectedId ? ` · ${Math.round(sl.w)}×${Math.round(sl.h)}` : ''}</span>
                   {sl.id === selectedId && <i className="slice-handle" />}
                 </div>
               ))}
               {draft && (
-                <div className="slice-rect draft" style={rect(draft)}>
+                <div className={'slice-rect draft' + shapeClass(draft)} style={rect(draft)}>
+                  {lassoSvg(draft)}
                   <span>{Math.round(draft.w)}×{Math.round(draft.h)}</span>
                 </div>
               )}
@@ -456,6 +546,30 @@ export function ImageSlicer() {
           </div>
           <div className="slicer-side">
             <div className="slicer-tools">
+              <div className="grid-row">
+                <span>cut</span>
+                <button
+                  className={'mini' + (drawTool === 'rect' ? ' on' : '')}
+                  onClick={() => setDrawTool('rect')}
+                  title="Drag a rectangle"
+                >
+                  ▭ Box
+                </button>
+                <button
+                  className={'mini' + (drawTool === 'ellipse' ? ' on' : '')}
+                  onClick={() => setDrawTool('ellipse')}
+                  title="Drag an oval — the part is cut to the oval (e.g. a knob or an eye)"
+                >
+                  ⬭ Oval
+                </button>
+                <button
+                  className={'mini' + (drawTool === 'lasso' ? ' on' : '')}
+                  onClick={() => setDrawTool('lasso')}
+                  title="Draw freehand around the part — it's cut to your outline"
+                >
+                  ➰ Lasso
+                </button>
+              </div>
               <button className="mini" onClick={autoDetect} title="Find every sprite automatically (transparent or solid background)">
                 ✨ Auto-detect
               </button>
@@ -515,7 +629,9 @@ export function ImageSlicer() {
               )}
             </div>
             <div className="hint">
-              Draw a box, or use <b>Auto-detect</b> / <b>Grid</b>. <b>Wheel</b> zooms,{' '}
+              Draw a box, oval or lasso — oval/lasso parts are cut to the shape, so you can
+              grab a knob or an eye straight off the sheet. Or use <b>Auto-detect</b> /{' '}
+              <b>Grid</b>. <b>Wheel</b> zooms,{' '}
               <b>Space</b>/middle-drag pans. Click a box to select; drag to move, corner to
               resize, <b>arrows</b> to nudge {selected ? '(Shift = 10px)' : ''}, Delete to
               remove. Sheet is {natW}×{natH}px.
