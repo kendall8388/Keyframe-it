@@ -72,6 +72,7 @@ const HELP: Record<string, string> = {
   'setClip(partName, worldPoints[], {endPart?, inverse?}) / clearClip(partName)': 'turn a part into a clipping mask over the parts drawn after it (a window/portal/iris)',
   'addEvent(name, time, {string?,int?,float?,audio?,volume?,balance?}?) / deleteAnimEvent(name, time?)': 'named timeline markers with payloads (footsteps, sfx) — exported for game runtimes',
   'listSkins() / setSkin(name|null)': 'per-part image override sets (outfits / imported multi-skin characters); renders + exports honor the active skin',
+  'listFx() / addFx(id, {count?,intensity?,tint?,strength?}) / removeFx(id)': "async — one-click win-FX packs (payline streak, electric arcs, star burst, orbiting sparkles, coin shower, confetti, glow, rays…) keyed into the 'win' clip. Idempotent; re-apply to retune. The FINISHER after animating",
   'recipes(name?)': 'worked step-by-step task sequences (rig-character, walk-cycle, …). Read the matching one BEFORE starting a task',
   'listAssets()': 'the image library: names, sizes, which slots use each asset',
   'getAssetPng(name, maxSize?)': 'async — an asset as a PNG data URL (downscaled to maxSize, default 512) — LOOK at art without screenshots',
@@ -953,6 +954,31 @@ export function installAgentApi() {
       const sk = (s.doc.skins ?? []).find((k) => k.name === name)
       if (!sk) return err(`no skin named "${name}" (have: ${(s.doc.skins ?? []).map((k) => k.name).join(', ') || 'none'})`)
       s.setActiveSkin(sk.id)
+      return OK
+    },
+
+    // ---- win-FX packs (one-click juice for slot symbols) ----
+
+    async listFx() {
+      const { FX_PACKS } = await import('./fx')
+      return FX_PACKS.map((p) => ({ id: p.id, label: p.label, desc: p.desc }))
+    },
+
+    /** Apply a win-FX pack (see listFx). Idempotent — re-apply with new opts to retune. */
+    async addFx(id: string, opts: { intensity?: number; count?: number; strength?: number; tint?: { r: number; g: number; b: number } } = {}) {
+      const { FX_PACKS } = await import('./fx')
+      const pack = FX_PACKS.find((p) => p.id === id)
+      if (!pack) return err(`unknown FX "${id}" (have: ${FX_PACKS.map((p) => p.id).join(', ')})`)
+      useStore.getState().addFx(pack.id, opts)
+      return { ok: true, applied: pack.label, clip: pack.id === 'anticipation' ? 'anticipation' : 'win' }
+    },
+
+    /** Remove ONE FX pack's bones/slots/keys, leaving other packs intact. */
+    async removeFx(id: string): Promise<Result> {
+      const { FX_PACKS } = await import('./fx')
+      const pack = FX_PACKS.find((p) => p.id === id)
+      if (!pack) return err(`unknown FX "${id}" (have: ${FX_PACKS.map((p) => p.id).join(', ')})`)
+      useStore.getState().removeFx(pack.id)
       return OK
     },
 

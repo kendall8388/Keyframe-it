@@ -79,6 +79,9 @@ export function FxPanel() {
   const [antic, setAntic] = useState(1)
   const [coins, setCoins] = useState(6)
   const [conf, setConf] = useState(10)
+  const [bolts, setBolts] = useState(5)
+  const [stars, setStars] = useState(5)
+  const [orbits, setOrbits] = useState(4)
 
   const tint = hexToRgb(color)
   const matchSymbol = async () => {
@@ -194,6 +197,33 @@ export function FxPanel() {
         <div className="hint" style={{ margin: 0 }}>Shimmy + building glow on the <b>anticipation</b> clip (near-win tension).</div>
         <label className="field"><span>intensity {antic.toFixed(1)}×</span>
           <input type="range" min={0.4} max={1.8} step={0.1} value={antic} onChange={(e) => setAntic(+e.target.value)} />
+        </label>
+      </div>
+
+      <div className="fx-row">
+        <FxHead label="💥 Payline streak" id="lightStreak" onRemove={removeFx} onApply={() => addFx('lightStreak', { tint })} />
+        <div className="hint" style={{ margin: 0 }}>The classic payline hit: a hot beam sweeps across the symbol with an echo behind it (uses the tint).</div>
+      </div>
+
+      <div className="fx-row">
+        <FxHead label="⚡ Electric arcs" id="electric" onRemove={removeFx} onApply={() => addFx('electric', { count: bolts })} />
+        <label className="field"><span>bolts {bolts}</span>
+          <input type="range" min={3} max={8} step={1} value={bolts} onChange={(e) => setBolts(+e.target.value)} />
+        </label>
+      </div>
+
+      <div className="fx-row">
+        <FxHead label="🌠 Star burst" id="starBurst" onRemove={removeFx} onApply={() => addFx('starBurst', { count: stars, tint })} />
+        <label className="field"><span>stars {stars}</span>
+          <input type="range" min={3} max={10} step={1} value={stars} onChange={(e) => setStars(+e.target.value)} />
+        </label>
+      </div>
+
+      <div className="fx-row">
+        <FxHead label="🪐 Orbiting sparkles" id="orbit" onRemove={removeFx} onApply={() => addFx('orbit', { count: orbits, tint })} />
+        <div className="hint" style={{ margin: 0 }}>Circle the symbol for the whole win clip — spins exactly 360°, so it loops clean.</div>
+        <label className="field"><span>sparkles {orbits}</span>
+          <input type="range" min={2} max={8} step={1} value={orbits} onChange={(e) => setOrbits(+e.target.value)} />
         </label>
       </div>
 

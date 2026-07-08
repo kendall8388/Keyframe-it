@@ -93,6 +93,12 @@ every page load, no setup):
 - Skins: `listSkins()` / `setSkin(name|null)` — per-part image override sets
   (outfits, or the characters of an imported multi-skin rig like goblins).
   renderFrame/renderClip and exports honor the active skin.
+- Win FX: `await listFx()` catalogs the one-click effect packs (win glow, light
+  rays, sparkle & star bursts, shockwave/pulse rings, coin shower, confetti,
+  payline streak, electric arcs, orbiting sparkles, shine sweep, hit flash, pop,
+  anticipation). `await addFx(id, {count?, intensity?, tint?, strength?})` keys
+  one into the `win` clip (idempotent — re-apply to retune); `await removeFx(id)`
+  removes just that pack. Apply these as the FINISHER after the motion is done.
 - NOT scriptable yet (ask the human instead of clicking): path constraints,
   transform constraints, sliders, and the graph editor's bezier handles beyond
   setKeyEasing.

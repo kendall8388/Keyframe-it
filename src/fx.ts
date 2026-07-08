@@ -123,6 +123,84 @@ function fxConfettiImage(): ImageAsset {
   return { id: 'fx-confetti', name: 'fxConfetti', src: c.toDataURL('image/png'), width: W, height: H }
 }
 
+function fxStreakImage(): ImageAsset {
+  // a hot horizontal beam: soft white core fading out along x and y — the payline-hit streak
+  const W = 260, H = 56
+  const c = document.createElement('canvas')
+  c.width = W; c.height = H
+  const ctx = c.getContext('2d')!
+  const gx = ctx.createLinearGradient(0, 0, W, 0)
+  gx.addColorStop(0, 'rgba(255,255,255,0)')
+  gx.addColorStop(0.35, 'rgba(255,255,255,0.9)')
+  gx.addColorStop(0.5, 'rgba(255,255,255,1)')
+  gx.addColorStop(0.65, 'rgba(255,255,255,0.9)')
+  gx.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = gx
+  ctx.fillRect(0, 0, W, H)
+  // vertical falloff: punch the band into a lens shape
+  const gy = ctx.createLinearGradient(0, 0, 0, H)
+  gy.addColorStop(0, 'rgba(0,0,0,1)')
+  gy.addColorStop(0.5, 'rgba(0,0,0,0)')
+  gy.addColorStop(1, 'rgba(0,0,0,1)')
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.fillStyle = gy
+  ctx.fillRect(0, 0, W, H)
+  ctx.globalCompositeOperation = 'source-over'
+  return { id: 'fx-streak', name: 'fxStreak', src: c.toDataURL('image/png'), width: W, height: H }
+}
+
+function fxBoltImage(): ImageAsset {
+  // a jagged lightning bolt segment with a soft glow
+  const W = 96, H = 30
+  const c = document.createElement('canvas')
+  c.width = W; c.height = H
+  const ctx = c.getContext('2d')!
+  const pts = [[2, 15], [18, 8], [30, 20], [46, 6], [60, 22], [76, 10], [94, 16]]
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)'
+  ctx.lineWidth = 2.4
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+  ctx.shadowColor = 'rgba(255,255,255,0.9)'
+  ctx.shadowBlur = 7
+  ctx.beginPath()
+  pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
+  ctx.stroke()
+  ctx.stroke() // second pass thickens the glow
+  return { id: 'fx-bolt', name: 'fxBolt', src: c.toDataURL('image/png'), width: W, height: H }
+}
+
+function fxStarImage(): ImageAsset {
+  // a 4-point star with a soft core — bigger, showier sibling of the sparkle
+  const S = 96
+  const c = document.createElement('canvas')
+  c.width = S; c.height = S
+  const ctx = c.getContext('2d')!
+  const m = S / 2
+  const R = m - 4, r = R * 0.18
+  ctx.fillStyle = 'rgba(255,255,255,0.95)'
+  ctx.shadowColor = 'rgba(255,255,255,0.85)'
+  ctx.shadowBlur = 10
+  ctx.beginPath()
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 - Math.PI / 2
+    const rad = i % 2 === 0 ? R : r
+    const x = m + Math.cos(a) * rad
+    const y = m + Math.sin(a) * rad
+    if (i) ctx.lineTo(x, y)
+    else ctx.moveTo(x, y)
+  }
+  ctx.closePath()
+  ctx.fill()
+  const g = ctx.createRadialGradient(m, m, 0, m, m, R * 0.5)
+  g.addColorStop(0, 'rgba(255,255,255,1)')
+  g.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = g
+  ctx.beginPath()
+  ctx.arc(m, m, R * 0.5, 0, Math.PI * 2)
+  ctx.fill()
+  return { id: 'fx-star', name: 'fxStar', src: c.toDataURL('image/png'), width: S, height: S }
+}
+
 const clampN = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 
 /** Coins rain down past the symbol on win. Each coin is its own bone (no track conflicts). */
@@ -197,6 +275,124 @@ function addConfetti(doc: SkeletonDoc, o: FxOptions): string {
     win.colorTracks![sId] = { slotId: sId, keys: [TC(0, 0, col, 'step'), TC(d * 0.04, 0, col), TC(d * 0.1, 1, col), TC(d * 0.8, 1, col), TC(d * 0.96, 0, col)] }
   }
   return `confetti ×${count}`
+}
+
+/** The classic payline hit: a hot beam sweeps across the symbol, with a fainter echo behind. */
+function addLightStreak(doc: SkeletonDoc, o: FxOptions): string {
+  const tint = o.tint ?? { r: 1, g: 0.95, b: 0.75 }
+  if (!doc.images.some((i) => i.id === 'fx-streak')) doc.images.push(fxStreakImage())
+  const root = doc.bones[0]
+  const win = ensureWin(doc); const d = win.duration
+  win.tracks = win.tracks ?? {}; win.colorTracks = win.colorTracks ?? {}
+  const layers = [
+    { suffix: 'a', t0: 0.06, alpha: 1, scale: 1 },
+    { suffix: 'b', t0: 0.14, alpha: 0.45, scale: 0.7 }, // the echo
+  ]
+  for (const L of layers) {
+    const bId = `fx-streak-${L.suffix}-bone`, sId = `fx-streak-${L.suffix}-slot`
+    if (!doc.bones.some((b) => b.id === bId)) doc.bones.push({ id: bId, name: `fxStreak${L.suffix.toUpperCase()}`, parentId: root.id, length: 0, setup: T({ rotation: -18 }) })
+    if (!doc.slots.some((s) => s.id === sId)) doc.slots.push({ id: sId, name: `fxStreak${L.suffix.toUpperCase()}`, boneId: bId, imageId: 'fx-streak', offset: T({ scaleY: L.scale }), order: maxOrder(doc) + 1, blend: 'additive', color: { ...tint, a: 0 } })
+    const t1 = L.t0 + 0.3
+    win.tracks![bId] = { boneId: bId, keys: [K(0, T({ x: -240, rotation: -18 }), 'step'), K(d * L.t0, T({ x: -240, rotation: -18 })), K(d * t1, T({ x: 240, rotation: -18 }), 'easeInOut'), K(d, T({ x: 240, rotation: -18 }))] }
+    win.colorTracks![sId] = { slotId: sId, keys: [TC(0, 0, tint, 'step'), TC(d * L.t0, 0, tint), TC(d * (L.t0 + 0.08), L.alpha, tint), TC(d * (t1 - 0.06), L.alpha, tint), TC(d * t1, 0, tint)] }
+  }
+  return 'payline streak'
+}
+
+/** Electric arcs crackle around the symbol — deterministic flicker, no two bolts in sync. */
+function addElectric(doc: SkeletonDoc, o: FxOptions): string {
+  const count = clampN(Math.round(o.count ?? 5), 3, 8)
+  const tint = o.tint ?? { r: 0.55, g: 0.8, b: 1 }
+  if (!doc.images.some((i) => i.id === 'fx-bolt')) doc.images.push(fxBoltImage())
+  const root = doc.bones[0]
+  const win = ensureWin(doc); const d = win.duration
+  win.tracks = win.tracks ?? {}; win.colorTracks = win.colorTracks ?? {}
+  for (let i = count; i < 8; i++) {
+    const bId = `fx-bolt${i + 1}-bone`, sId = `fx-bolt${i + 1}-slot`
+    doc.bones = doc.bones.filter((b) => b.id !== bId); doc.slots = doc.slots.filter((s) => s.id !== sId)
+    delete win.tracks![bId]; delete win.colorTracks![sId]
+  }
+  const spots = ringSpots(count)
+  for (let i = 0; i < count; i++) {
+    const bId = `fx-bolt${i + 1}-bone`, sId = `fx-bolt${i + 1}-slot`
+    const p = spots[i]
+    const tangent = (Math.atan2(p.y, p.x) * 180) / Math.PI + 90 + ((i % 3) - 1) * 14
+    const sc = 0.8 + ((i * 3) % 5) / 10
+    if (!doc.bones.some((b) => b.id === bId)) doc.bones.push({ id: bId, name: `fxBolt${i + 1}`, parentId: root.id, length: 0, setup: T({ x: p.x, y: p.y, rotation: tangent }) })
+    if (!doc.slots.some((s) => s.id === sId)) doc.slots.push({ id: sId, name: `fxBolt${i + 1}`, boneId: bId, imageId: 'fx-bolt', offset: T({ scaleX: sc, scaleY: sc }), order: maxOrder(doc) + 1, blend: 'additive', color: { ...tint, a: 0 } })
+    // strobe: each bolt flashes on/off at its own deterministic beat within 0.08..0.85 of the clip
+    const beat = 0.09 + ((i * 5) % 7) / 60
+    const start = 0.08 + (i / count) * 0.1
+    const keys: ColorKeyframe[] = [TC(0, 0, tint, 'step')]
+    for (let t = start; t < 0.85; t += beat) {
+      keys.push(TC(d * t, 0, tint, 'step'), TC(d * Math.min(0.86, t + beat * 0.35), 0.9, tint, 'step'), TC(d * Math.min(0.87, t + beat * 0.7), 0, tint, 'step'))
+    }
+    keys.push(TC(d * 0.9, 0, tint, 'step'))
+    win.colorTracks![sId] = { slotId: sId, keys }
+    // a tiny scale jitter so the arcs feel alive
+    win.tracks![bId] = { boneId: bId, keys: [K(0, T({ x: p.x, y: p.y, rotation: tangent, scaleX: 1, scaleY: 1 }), 'step'), K(d * 0.45, T({ x: p.x, y: p.y, rotation: tangent + ((i % 2) * 2 - 1) * 6, scaleX: 1.12, scaleY: 1.12 })), K(d * 0.9, T({ x: p.x, y: p.y, rotation: tangent, scaleX: 1, scaleY: 1 }))] }
+  }
+  return `electric arcs ×${count}`
+}
+
+/** Big four-point stars shoot outward from the symbol, spin, and fade — showier than sparkles. */
+function addStarBurst(doc: SkeletonDoc, o: FxOptions): string {
+  const count = clampN(Math.round(o.count ?? 5), 3, 10)
+  const tint = o.tint ?? GOLD
+  if (!doc.images.some((i) => i.id === 'fx-star')) doc.images.push(fxStarImage())
+  const root = doc.bones[0]
+  const win = ensureWin(doc); const d = win.duration
+  win.tracks = win.tracks ?? {}; win.colorTracks = win.colorTracks ?? {}
+  for (let i = count; i < 10; i++) {
+    const bId = `fx-star${i + 1}-bone`, sId = `fx-star${i + 1}-slot`
+    doc.bones = doc.bones.filter((b) => b.id !== bId); doc.slots = doc.slots.filter((s) => s.id !== sId)
+    delete win.tracks![bId]; delete win.colorTracks![sId]
+  }
+  for (let i = 0; i < count; i++) {
+    const bId = `fx-star${i + 1}-bone`, sId = `fx-star${i + 1}-slot`
+    const ang = -Math.PI / 2 + (i / count) * Math.PI * 2 + (i % 2 ? 0.22 : 0)
+    const dist = 95 + (i % 3) * 30
+    const ex = Math.cos(ang) * dist, ey = Math.sin(ang) * dist * 0.9
+    const spin = ((i % 2) * 2 - 1) * (60 + (i % 3) * 25)
+    const t0 = 0.05 + (i / count) * 0.22
+    const t1 = Math.min(0.95, t0 + 0.55)
+    if (!doc.bones.some((b) => b.id === bId)) doc.bones.push({ id: bId, name: `fxStar${i + 1}`, parentId: root.id, length: 0, setup: T() })
+    if (!doc.slots.some((s) => s.id === sId)) doc.slots.push({ id: sId, name: `fxStar${i + 1}`, boneId: bId, imageId: 'fx-star', offset: T(), order: maxOrder(doc) + 1, blend: 'additive', color: { ...tint, a: 0 } })
+    win.tracks![bId] = { boneId: bId, keys: [K(0, T({ scaleX: 0.2, scaleY: 0.2 }), 'step'), K(d * t0, T({ scaleX: 0.2, scaleY: 0.2 })), K(d * (t0 + 0.28), T({ x: ex * 0.8, y: ey * 0.8, rotation: spin * 0.6, scaleX: 1.05, scaleY: 1.05 }), 'easeOut'), K(d * t1, T({ x: ex, y: ey, rotation: spin, scaleX: 0.7, scaleY: 0.7 }), 'easeInOut'), K(d, T({ x: ex, y: ey, rotation: spin, scaleX: 0.7, scaleY: 0.7 }))] }
+    win.colorTracks![sId] = { slotId: sId, keys: [TC(0, 0, tint, 'step'), TC(d * t0, 0, tint), TC(d * (t0 + 0.07), 1, tint), TC(d * (t1 - 0.14), 0.85, tint), TC(d * t1, 0, tint)] }
+  }
+  return `star burst ×${count}`
+}
+
+/** Sparkles orbit the symbol for the whole win clip — spins exactly 360°, so it loops clean. */
+function addOrbit(doc: SkeletonDoc, o: FxOptions): string {
+  const count = clampN(Math.round(o.count ?? 4), 2, 8)
+  const tint = o.tint ?? GOLD
+  if (!doc.images.some((i) => i.id === 'fx-sparkle')) doc.images.push(fxSparkleImage())
+  const root = doc.bones[0]
+  const win = ensureWin(doc); const d = win.duration
+  win.tracks = win.tracks ?? {}; win.colorTracks = win.colorTracks ?? {}
+  const rotId = 'fx-orbit-rot'
+  if (!doc.bones.some((b) => b.id === rotId)) doc.bones.push({ id: rotId, name: 'fxOrbit', parentId: root.id, length: 0, setup: T() })
+  // one full revolution across the clip (linear) — first and last frames match, so it loops
+  win.tracks![rotId] = { boneId: rotId, keys: [K(0, T({ rotation: 0 }), 'linear'), K(d, T({ rotation: 360 }), 'linear')] }
+  for (let i = count; i < 8; i++) {
+    const bId = `fx-orbit${i + 1}-bone`, sId = `fx-orbit${i + 1}-slot`
+    doc.bones = doc.bones.filter((b) => b.id !== bId); doc.slots = doc.slots.filter((s) => s.id !== sId)
+    delete win.colorTracks![sId]
+  }
+  for (let i = 0; i < count; i++) {
+    const bId = `fx-orbit${i + 1}-bone`, sId = `fx-orbit${i + 1}-slot`
+    const a = (i / count) * Math.PI * 2
+    const R = 92 + (i % 2) * 14
+    const sc = 0.55 + ((i * 3) % 4) / 10
+    if (!doc.bones.some((b) => b.id === bId)) doc.bones.push({ id: bId, name: `fxOrbitSpk${i + 1}`, parentId: rotId, length: 0, setup: T({ x: Math.cos(a) * R, y: Math.sin(a) * R * 0.85 }) })
+    if (!doc.slots.some((s) => s.id === sId)) doc.slots.push({ id: sId, name: `fxOrbitSpk${i + 1}`, boneId: bId, imageId: 'fx-sparkle', offset: T({ scaleX: sc, scaleY: sc }), order: maxOrder(doc) + 1, blend: 'additive', color: { ...tint, a: 0 } })
+    // twinkle with a phase offset per sparkle; ends where it starts for a clean loop
+    const ph = i / count
+    win.colorTracks![sId] = { slotId: sId, keys: [TC(0, 0.35 + 0.5 * Math.abs(Math.sin(ph * Math.PI)), tint), TC(d * ((ph + 0.25) % 1 * 0.5 + 0.25), 1, tint), TC(d * 0.75, 0.5, tint), TC(d, 0.35 + 0.5 * Math.abs(Math.sin(ph * Math.PI)), tint)] }
+  }
+  return `orbiting sparkles ×${count}`
 }
 
 /** Tunable knobs for the FX packs (all optional, sensible defaults). */
@@ -275,6 +471,10 @@ export function removeFx(doc: SkeletonDoc, id: FxId): SkeletonDoc {
     case 'hitFlash': dropByPrefix('fx-flash'); break
     case 'coinShower': dropByPrefix('fx-coin'); break
     case 'confetti': dropByPrefix('fx-conf'); break
+    case 'lightStreak': dropByPrefix('fx-streak'); break
+    case 'electric': dropByPrefix('fx-bolt'); break
+    case 'starBurst': dropByPrefix('fx-star'); break
+    case 'orbit': dropByPrefix('fx-orbit'); break
   }
   // prune fx- images no remaining slot references (handles images shared across packs, e.g. fx-ring)
   const used = new Set(d.slots.map((s) => s.imageId).filter(Boolean) as string[])
@@ -487,7 +687,7 @@ function addHitFlash(doc: SkeletonDoc, o: FxOptions): string {
   return 'hit flash'
 }
 
-export type FxId = 'winGlow' | 'rays' | 'sparkleBurst' | 'shockwave' | 'shineSweep' | 'hitFlash' | 'pop' | 'anticipation' | 'coinShower' | 'pulseRing' | 'confetti'
+export type FxId = 'winGlow' | 'rays' | 'sparkleBurst' | 'shockwave' | 'shineSweep' | 'hitFlash' | 'pop' | 'anticipation' | 'coinShower' | 'pulseRing' | 'confetti' | 'lightStreak' | 'electric' | 'starBurst' | 'orbit'
 export const FX_PACKS: { id: FxId; label: string; desc: string }[] = [
   { id: 'winGlow', label: '✨ Win glow', desc: 'A warm additive glow behind the symbol that flares on win' },
   { id: 'rays', label: '🔆 Light rays', desc: 'Radiating light rays behind the symbol that flare & rotate on win' },
@@ -500,6 +700,10 @@ export const FX_PACKS: { id: FxId; label: string; desc: string }[] = [
   { id: 'hitFlash', label: '⚡ Hit flash', desc: 'A bright additive flash of the symbol at the moment it wins' },
   { id: 'pop', label: '🎉 Pop', desc: 'A squash-&-stretch scale pop on the main bone in the win clip' },
   { id: 'anticipation', label: '😬 Anticipation', desc: 'A nervous shimmy + building glow on the anticipation clip (near-win tension)' },
+  { id: 'lightStreak', label: '💥 Payline streak', desc: 'The classic payline hit: a hot beam sweeps across the symbol, with an echo behind it' },
+  { id: 'electric', label: '⚡ Electric arcs', desc: 'Lightning bolts crackle & strobe around the symbol on win' },
+  { id: 'starBurst', label: '🌠 Star burst', desc: 'Big four-point stars shoot outward, spin and fade — showier than sparkles' },
+  { id: 'orbit', label: '🪐 Orbiting sparkles', desc: 'Sparkles circle the symbol for the whole win clip (spins exactly 360°, loops clean)' },
 ]
 
 /** Apply an FX pack to a copy of `doc`, returning the new doc + a short label + the clip it touched
@@ -517,6 +721,10 @@ export function applyFx(doc: SkeletonDoc, id: FxId, opts: FxOptions = {}): { doc
     : id === 'coinShower' ? addCoinShower(d, opts)
     : id === 'pulseRing' ? addPulseRing(d)
     : id === 'confetti' ? addConfetti(d, opts)
+    : id === 'lightStreak' ? addLightStreak(d, opts)
+    : id === 'electric' ? addElectric(d, opts)
+    : id === 'starBurst' ? addStarBurst(d, opts)
+    : id === 'orbit' ? addOrbit(d, opts)
     : addPop(d, opts)
   const clip = id === 'anticipation' ? 'anticipation' : 'win'
   const anim = d.animations.find((a) => a.name === clip) ?? d.animations.find((a) => a.name === 'win')
