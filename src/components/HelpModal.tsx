@@ -309,7 +309,8 @@ const SECTIONS: DocSection[] = [
       { t: 'sub', text: 'Image editor (full-screen)' },
       { t: 'keys', items: [
         { k: 'B / E / G / R', d: 'Cycle a tool group: Brush→Pencil→Pen · Eraser→Magic erase · Fill→Gradient · Draw rect→ellipse→line→shape stamp (long-press a toolbar slot for the menu)' },
-        { k: 'V W K S L P M O U Q I H', d: 'Move · Wand · Magic erase · Clone · Lasso · Polygon · Rect select · Ellipse select · Shape select · Select brush · Eyedropper · Pan' },
+        { k: 'V A W K S L P M O U Q I H', d: 'Move · Pen (paths) · Wand · Magic erase · Clone · Lasso · Polygon · Rect select · Ellipse select · Shape select · Select brush · Eyedropper · Pan' },
+        { k: 'A (Pen) workflow', d: 'Click places corner points, click-DRAG pulls out curves; drag a point to move, Alt-drag to reshape its curve, Backspace removes the last, Enter makes a selection — or Fill / Stroke the path from the tool options' },
         { k: 'Gradient / Line drags', d: 'Gradient paints foreground → background along the drag; Line draws at brush size — Shift snaps both to 45°. Draw tools clip to the selection when one is active' },
         { k: 'M / O + drag', d: 'Rectangle / ellipse select (Shift = perfect square / circle) — e.g. circle a knob, then Cut → layer' },
         { k: 'U + drag', d: 'Custom shape select — upload any PNG silhouette once, then stamp its alpha as the selection (Shift keeps its proportions)' },

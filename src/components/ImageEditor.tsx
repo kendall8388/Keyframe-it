@@ -4,7 +4,7 @@ import { ColorPicker } from './ColorPicker'
 import { Icon } from './Icon'
 
 type Tool =
-  | 'move' | 'brush' | 'pencil' | 'pen' | 'eraser' | 'magic' | 'wand' | 'fill' | 'gradient' | 'clone'
+  | 'move' | 'brush' | 'pencil' | 'pen' | 'pathpen' | 'eraser' | 'magic' | 'wand' | 'fill' | 'gradient' | 'clone'
   | 'lasso' | 'poly' | 'rect' | 'ellipse' | 'shape'
   | 'drect' | 'dellipse' | 'dline' | 'dstamp'
   | 'maskpaint' | 'eyedropper' | 'pan'
@@ -13,7 +13,8 @@ const TOOL_LABELS: Record<Tool, string> = {
   move: '✥ Move layer',
   brush: '🖌 Brush',
   pencil: '✎ Pencil (crisp pixels)',
-  pen: '✒ Pen (hard ink)',
+  pen: '✒ Ink (hard brush)',
+  pathpen: '🖋 Pen (paths & curves)',
   eraser: '🧽 Eraser',
   fill: '🪣 Fill',
   gradient: '◧ Gradient fill',
@@ -36,7 +37,7 @@ const TOOL_LABELS: Record<Tool, string> = {
 // text glyphs for tools without an SVG icon (rendered in the toolbar / flyouts)
 const TOOL_GLYPH: Partial<Record<Tool, string>> = {
   rect: '▭', ellipse: '⬭', shape: '☆',
-  pencil: '✎', pen: '✒', gradient: '◧',
+  pencil: '✎', pen: '✒', pathpen: '🖋', gradient: '◧',
   drect: '■', dellipse: '●', dline: '╱', dstamp: '★',
 }
 // grouped toolbar slots (Photoshop-style): the slot shows the last-used variant; long-press /
@@ -45,7 +46,7 @@ const TOOL_GROUPS: { id: string; key: string; tools: { t: Tool; label: string; k
   { id: 'brush', key: 'b', tools: [
     { t: 'brush', label: 'Brush', key: 'B' },
     { t: 'pencil', label: 'Pencil', key: 'B' },
-    { t: 'pen', label: 'Pen', key: 'B' },
+    { t: 'pen', label: 'Ink', key: 'B' },
   ] },
   { id: 'eraser', key: 'e', tools: [
     { t: 'eraser', label: 'Eraser', key: 'E' },
@@ -202,6 +203,8 @@ export function ImageEditor() {
   const selToLayerRef = useRef<(cut: boolean) => void>(() => {}) // latest selToLayer, for the keyboard handler
   const selectAllRef = useRef<() => void>(() => {}) // latest selectAll / invertSel, same reason
   const invertSelRef = useRef<() => void>(() => {})
+  const commitPenRef = useRef<(a: 'fill' | 'stroke' | 'select') => void>(() => {})
+  const clearPenRef = useRef<() => void>(() => {})
   const scratchRef = useRef<HTMLCanvasElement | null>(null) // reused buffer for masked paint ops
   const lassoPts = useRef<Pt[]>([])
   const polyHover = useRef<Pt | null>(null) // polygon lasso: live rubber-band endpoint
@@ -210,6 +213,12 @@ export function ImageEditor() {
   // the uploaded custom-shape stamp (its ALPHA becomes the selection); persists across sessions
   const customShape = useRef<HTMLCanvasElement | null>(null)
   const shapeInput = useRef<HTMLInputElement>(null)
+  // bezier Pen path: anchors with symmetric out-handles (in-handle mirrors). Click = corner
+  // (h = 0), click-drag = smooth point, drag anchor = move, Alt-drag anchor = reshape handles.
+  const penPts = useRef<{ x: number; y: number; hx: number; hy: number }[]>([])
+  const penDrag = useRef<{ index: number; mode: 'move' | 'handle' } | null>(null)
+  const penHover = useRef<Pt | null>(null)
+  const [penCount, setPenCount] = useState(0) // mirrors penPts.length so buttons re-render
   const lassoPix = useRef<ImageData | null>(null) // composite pixels cached for magnetic edge-snap
   const moveRef = useRef<{ x: number; y: number; src: HTMLCanvasElement; layerId: string } | null>(null) // move-tool drag
   // free-transform of the active layer
@@ -560,6 +569,15 @@ export function ImageEditor() {
       // polygon lasso: Enter closes the outline, Backspace removes the last vertex,
       // Escape abandons it (all before the generic Escape)
       if (e.key === 'Enter' && lassoPts.current.length >= 3) { e.preventDefault(); commitLasso(); drawOverlayRef.current(); return }
+      if (e.key === 'Enter' && penPts.current.length >= 3) { e.preventDefault(); commitPenRef.current('select'); return }
+      if (e.key === 'Backspace' && penPts.current.length && !drawing.current) {
+        e.preventDefault()
+        penPts.current.pop()
+        setPenCount(penPts.current.length)
+        if (!penPts.current.length) penHover.current = null
+        drawOverlayRef.current()
+        return
+      }
       if (e.key === 'Backspace' && lassoPts.current.length && !drawing.current) {
         e.preventDefault()
         lassoPts.current.pop()
@@ -567,6 +585,7 @@ export function ImageEditor() {
         drawOverlayRef.current()
         return
       }
+      if (e.key === 'Escape' && penPts.current.length) { e.preventDefault(); clearPenRef.current(); return }
       if (e.key === 'Escape' && lassoPts.current.length) { e.preventDefault(); lassoPts.current = []; polyHover.current = null; drawOverlayRef.current(); return }
       if (e.key === 'Escape') { e.preventDefault(); if (selMask.current) clearSel(); else setEditorView(false); return }
       if (e.key === '[') { setSize((s) => Math.max(1, s - Math.max(1, Math.round(s * 0.18)))); return }
@@ -585,7 +604,7 @@ export function ImageEditor() {
         setTool(i >= 0 ? grp.tools[(i + 1) % grp.tools.length].t : (groupVariantRef.current[grp.id] ?? grp.tools[0].t))
         return
       }
-      const map: Record<string, Tool> = { v: 'move', w: 'wand', k: 'magic', s: 'clone', l: 'lasso', p: 'poly', m: 'rect', o: 'ellipse', u: 'shape', q: 'maskpaint', i: 'eyedropper', h: 'pan' }
+      const map: Record<string, Tool> = { v: 'move', a: 'pathpen', w: 'wand', k: 'magic', s: 'clone', l: 'lasso', p: 'poly', m: 'rect', o: 'ellipse', u: 'shape', q: 'maskpaint', i: 'eyedropper', h: 'pan' }
       const t = map[k]
       if (t) setTool(t)
     }
@@ -713,6 +732,43 @@ export function ImageEditor() {
         octx.globalAlpha = 1
       }
       octx.setLineDash([])
+    }
+    // bezier Pen: the curve so far, anchors (squares), curve handles, and a rubber band
+    if (tool === 'pathpen' && penPts.current.length) {
+      const pts = penPts.current
+      octx.strokeStyle = '#5cf'
+      octx.lineWidth = 1.5 / effScale
+      octx.stroke(buildPenPath(false))
+      if (penHover.current && !drawing.current) {
+        octx.setLineDash([4 / effScale, 4 / effScale])
+        octx.beginPath()
+        octx.moveTo(pts[pts.length - 1].x, pts[pts.length - 1].y)
+        octx.lineTo(penHover.current.x, penHover.current.y)
+        octx.stroke()
+        octx.setLineDash([])
+      }
+      for (const a of pts) {
+        if (a.hx || a.hy) {
+          octx.strokeStyle = 'rgba(90,200,255,0.55)'
+          octx.lineWidth = 1 / effScale
+          octx.beginPath()
+          octx.moveTo(a.x - a.hx, a.y - a.hy)
+          octx.lineTo(a.x + a.hx, a.y + a.hy)
+          octx.stroke()
+          for (const [hx, hy] of [[a.x + a.hx, a.y + a.hy], [a.x - a.hx, a.y - a.hy]]) {
+            octx.beginPath()
+            octx.arc(hx, hy, 2.5 / effScale, 0, Math.PI * 2)
+            octx.fillStyle = '#5cf'
+            octx.fill()
+          }
+        }
+        const s = 4 / effScale
+        octx.fillStyle = '#fff'
+        octx.strokeStyle = '#5cf'
+        octx.lineWidth = 1.2 / effScale
+        octx.fillRect(a.x - s, a.y - s, s * 2, s * 2)
+        octx.strokeRect(a.x - s, a.y - s, s * 2, s * 2)
+      }
     }
     // polygon lasso: vertex dots, a rubber-band to the cursor, and a "click to close" ring
     if (tool === 'poly' && lassoPts.current.length) {
@@ -1374,6 +1430,22 @@ export function ImageEditor() {
       floodFill(p.x, p.y)
       return
     }
+    if (drawTool === 'pathpen') {
+      const pts = penPts.current
+      const hitR = 8 / effScale
+      const hit = pts.findIndex((a) => Math.hypot(a.x - p.x, a.y - p.y) <= hitR)
+      if (hit >= 0) {
+        // existing anchor: drag moves it; Alt-drag re-pulls its curve handles (convert point)
+        penDrag.current = { index: hit, mode: e.altKey ? 'handle' : 'move' }
+      } else {
+        pts.push({ x: p.x, y: p.y, hx: 0, hy: 0 })
+        penDrag.current = { index: pts.length - 1, mode: 'handle' } // dragging pulls out a curve
+        setPenCount(pts.length)
+      }
+      drawing.current = true
+      drawOverlay()
+      return
+    }
     if (drawTool === 'rect' || drawTool === 'ellipse' || drawTool === 'shape' || drawTool === 'gradient' || drawTool === 'drect' || drawTool === 'dellipse' || drawTool === 'dline' || drawTool === 'dstamp') {
       if ((drawTool === 'shape' || drawTool === 'dstamp') && !customShape.current) {
         shapeInput.current?.click() // no stamp loaded yet — ask for one instead of dragging nothing
@@ -1506,7 +1578,26 @@ export function ImageEditor() {
       const sr = stageRef.current!.getBoundingClientRect()
       cursorRef.current.style.transform = `translate(${e.clientX - sr.left}px, ${e.clientY - sr.top}px)`
     }
+    // pen hover: rubber-band from the last anchor to the cursor while not dragging
+    if (drawTool === 'pathpen' && !drawing.current && penPts.current.length) {
+      penHover.current = p
+      scheduleOverlay()
+    }
     if (!drawing.current) return
+    if (drawTool === 'pathpen' && penDrag.current) {
+      const a = penPts.current[penDrag.current.index]
+      if (a) {
+        if (penDrag.current.mode === 'move') {
+          a.x = p.x
+          a.y = p.y
+        } else {
+          a.hx = p.x - a.x
+          a.hy = p.y - a.y
+        }
+        scheduleOverlay()
+      }
+      return
+    }
     if ((drawTool === 'rect' || drawTool === 'ellipse' || drawTool === 'shape' || drawTool === 'gradient' || drawTool === 'drect' || drawTool === 'dellipse' || drawTool === 'dline' || drawTool === 'dstamp') && shapeSel.current) {
       shapeSel.current.x1 = p.x
       shapeSel.current.y1 = p.y
@@ -1546,6 +1637,11 @@ export function ImageEditor() {
     }
     if (drawTool === 'pan') {
       panStart.current = null
+      drawing.current = false
+      return
+    }
+    if (drawTool === 'pathpen') {
+      penDrag.current = null
       drawing.current = false
       return
     }
@@ -1614,6 +1710,68 @@ export function ImageEditor() {
     setHasSel(true)
     drawOverlay()
   }
+  /** The Pen path as a Path2D — bezier segments between anchors; `close` adds the return
+   * segment for fills/selections (stroking leaves the path open). */
+  const buildPenPath = (close: boolean) => {
+    const pts = penPts.current
+    const p = new Path2D()
+    if (!pts.length) return p
+    const seg = (a: (typeof pts)[number], b: (typeof pts)[number]) =>
+      p.bezierCurveTo(a.x + a.hx, a.y + a.hy, b.x - b.hx, b.y - b.hy, b.x, b.y)
+    p.moveTo(pts[0].x, pts[0].y)
+    for (let i = 0; i < pts.length - 1; i++) seg(pts[i], pts[i + 1])
+    if (close && pts.length > 2) {
+      seg(pts[pts.length - 1], pts[0])
+      p.closePath()
+    }
+    return p
+  }
+  const clearPen = () => {
+    penPts.current = []
+    penDrag.current = null
+    penHover.current = null
+    setPenCount(0)
+    drawOverlay()
+  }
+  /** Turn the Pen path into paint or a selection: fill / stroke (brush size) / marching ants. */
+  const commitPen = (action: 'fill' | 'stroke' | 'select') => {
+    const pts = penPts.current
+    if (pts.length < 2 || (action !== 'stroke' && pts.length < 3)) {
+      flashMsg(action === 'stroke' ? 'Place at least 2 points first' : 'Place at least 3 points first')
+      return
+    }
+    const path = buildPenPath(action !== 'stroke')
+    if (action === 'select') {
+      const mask = makeCanvas(dims.w, dims.h)
+      const m = mask.getContext('2d')!
+      m.fillStyle = '#fff'
+      m.fill(path)
+      selMask.current = mask
+      setHasSel(true)
+    } else {
+      snapshot()
+      const buf = makeCanvas(dims.w, dims.h)
+      const b = buf.getContext('2d')!
+      if (action === 'fill') {
+        b.fillStyle = color
+        b.fill(path)
+      } else {
+        b.strokeStyle = color
+        b.lineWidth = Math.max(1, size)
+        b.lineJoin = 'round'
+        b.lineCap = 'round'
+        b.stroke(path)
+      }
+      if (selMask.current) {
+        b.globalCompositeOperation = 'destination-in'
+        b.drawImage(selMask.current, 0, 0)
+      }
+      actx().drawImage(buf, 0, 0)
+      recomposite()
+    }
+    clearPen()
+  }
+
   /** Snap a drag's endpoint to the nearest 45° from its start (Shift on line/gradient drags). */
   const snap45 = (s: { x0: number; y0: number; x1: number; y1: number }) => {
     const dx = s.x1 - s.x0
@@ -1811,6 +1969,8 @@ export function ImageEditor() {
   selToLayerRef.current = selToLayer
   selectAllRef.current = selectAll
   invertSelRef.current = invertSel
+  commitPenRef.current = commitPen
+  clearPenRef.current = clearPen
   // defringe the active layer: drop faint (<th) pixels, then erode `n` px off every edge that
   // borders transparency — removes a leftover anti-aliased halo without needing a selection.
   const cleanEdges = () => {
@@ -2421,6 +2581,7 @@ export function ImageEditor() {
           {renderToolGroup('eraser')}
           {renderToolGroup('fill')}
           {renderToolGroup('draw')}
+          <button className={tool === 'pathpen' ? 'on' : ''} onClick={() => setTool('pathpen')} title="Pen — paths & curves: click to place corner points, click-DRAG to pull out curves. Drag a point to move it, Alt-drag a point to reshape its curve, Backspace removes the last. Then Fill / Stroke / Make selection from the tool options (A)"><span style={{ fontSize: 17, lineHeight: 1 }}>🖋</span></button>
           <button className={tool === 'eyedropper' ? 'on' : ''} onClick={() => setTool('eyedropper')} title="Eyedropper — pick a colour from the image (I)"><Icon name="eyedropper" size={20} /></button>
           <div className="ie-tools-sep" />
           <button className={tool === 'wand' ? 'on' : ''} onClick={() => setTool('wand')} title="Magic wand — click to select a similar-colour region (W)"><Icon name="wand" size={20} /></button>
@@ -2577,6 +2738,15 @@ export function ImageEditor() {
             )}
             {tool === 'clone' && (
               <div className="ie-hint">{hasCloneSrc ? 'Source set — paint to copy. Alt-click to move source.' : 'Alt-click (or click) to set the clone source.'}</div>
+            )}
+            {tool === 'pathpen' && (
+              <div className="ie-group">
+                <button className="mini accent" disabled={penCount < 3} onClick={() => commitPen('fill')} title="Fill the closed path with the foreground colour">⬛ Fill path</button>
+                <button className="mini" disabled={penCount < 2} onClick={() => commitPen('stroke')} title="Stroke along the path with the foreground colour at brush size (path stays open)">〰 Stroke path</button>
+                <button className="mini" disabled={penCount < 3} onClick={() => commitPen('select')} title="Turn the closed path into a selection (Enter)">⬚ Make selection</button>
+                <button className="mini" disabled={!penCount} onClick={clearPen} title="Discard the path (Esc)">✕ Clear</button>
+                <span className="ie-hint">Click = corner · click-drag = curve · drag a point = move · Alt-drag a point = reshape · Backspace = remove last</span>
+              </div>
             )}
             {(tool === 'shape' || tool === 'dstamp') && (
               <div className="ie-group">
