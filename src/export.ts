@@ -282,7 +282,10 @@ export async function exportGif(doc: SkeletonDoc, anim: Animation, opts: ExportO
   return { frames: frames.length, w: cellW, h: cellH, bytes: blob.size }
 }
 
-/** Export a WebM video (records the canvas in real time over one loop). */
+/** Export a WebM video. Recording is wall-clock (MediaRecorder), but the CONTENT is sampled
+ * deterministically: the same exact frame times and fixed-step spring simulation as the GIF
+ * export, so the video matches what the editor plays — a slow machine can at worst show a
+ * frame slightly late, never a wrongly-sampled pose, a skipped spring step, or a start flash. */
 export async function exportWebM(doc: SkeletonDoc, anim: Animation, opts: ExportOpts) {
   await preloadImages(doc)
   const { cellW, cellH, center } = framing(doc, anim, opts.size, opts.skinId ?? null)
@@ -290,6 +293,18 @@ export async function exportWebM(doc: SkeletonDoc, anim: Animation, opts: Export
   canvas.width = cellW
   canvas.height = cellH
   const ctx = canvas.getContext('2d')!
+  const base = center(cellW, cellH)
+  const times = frameTimes(anim, opts.fps)
+  const seq = springSequence(doc, anim, times)
+  // MediaRecorder WebM carries NO alpha: "transparent" would premultiply additive glows into
+  // dark fringes and play on black anyway — composite on an opaque background instead.
+  const bg = opts.background || '#000000'
+  const drawFrame = (i: number) => {
+    ctx.fillStyle = bg
+    ctx.fillRect(0, 0, cellW, cellH)
+    drawPose(ctx, doc, anim, times[i], base, opts.skinId ?? null, seq[i])
+  }
+  drawFrame(0) // the first frame must be on the canvas BEFORE recording starts (no blank flash)
   const stream = canvas.captureStream(opts.fps)
   const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
     ? 'video/webm;codecs=vp9'
@@ -301,22 +316,19 @@ export async function exportWebM(doc: SkeletonDoc, anim: Animation, opts: Export
     rec.onstop = () => res(new Blob(chunks, { type: 'video/webm' }))
   })
   rec.start()
-  const base = center(cellW, cellH)
-  const hasSprings = doc.bones.some((b) => b.spring)
-  const springState = new Map<string, SpringState>()
-  let lastElapsed = 0
-  const start = performance.now()
   await new Promise<void>((resolve) => {
+    const t0 = performance.now()
+    let shown = 0
+    const frameDur = anim.duration / times.length
     const tick = () => {
-      const elapsed = (performance.now() - start) / 1000
-      const t = elapsed % anim.duration
-      const ov = hasSprings ? stepSprings(doc, constrainedLocals(doc, anim, t), springState, elapsed - lastElapsed, t) : null
-      lastElapsed = elapsed
-      ctx.clearRect(0, 0, cellW, cellH)
-      ctx.fillStyle = opts.background || '#00000000'
-      if (opts.background) ctx.fillRect(0, 0, cellW, cellH)
-      drawPose(ctx, doc, anim, t, base, opts.skinId ?? null, ov)
-      if (elapsed >= anim.duration) resolve()
+      const elapsed = (performance.now() - t0) / 1000
+      const due = Math.min(times.length - 1, Math.floor(elapsed / frameDur))
+      if (due > shown) {
+        shown = due
+        drawFrame(due)
+      }
+      // hold the LAST frame for its full duration before stopping, so the loop reads complete
+      if (elapsed >= anim.duration + frameDur * 0.5) resolve()
       else requestAnimationFrame(tick)
     }
     requestAnimationFrame(tick)
