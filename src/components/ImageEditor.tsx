@@ -118,9 +118,11 @@ const MAX_H = 600
 type Pt = { x: number; y: number }
 // a live text layer: its pixels are always regenerated from this meta, so the text stays
 // editable (string, font, styling, position) until the layer is painted on (→ rasterized)
+type TextWarp = { kind: 'arc' | 'wave'; bend: number } // bend -100..100
 type TextMeta = {
   str: string; font: string; size: number; bold: boolean; italic: boolean
   outline: number; fill: string; stroke: string; x: number; y: number
+  warp?: TextWarp // undefined = straight
 }
 type Layer = { id: string; name: string; visible: boolean; opacity: number; mode: GlobalCompositeOperation; text?: TextMeta }
 
@@ -245,6 +247,8 @@ export function ImageEditor() {
   const [fontBold, setFontBold] = useState(true)
   const [fontItalic, setFontItalic] = useState(false)
   const [textOutline, setTextOutline] = useState(6)
+  const [textWarp, setTextWarp] = useState<'none' | 'arc' | 'wave'>('none')
+  const [textBend, setTextBend] = useState(50)
   const [customFonts, setCustomFonts] = useState<string[]>([])
   const lassoPix = useRef<ImageData | null>(null) // composite pixels cached for magnetic edge-snap
   const moveRef = useRef<{ x: number; y: number; src: HTMLCanvasElement; layerId: string; dx: number; dy: number } | null>(null) // move-tool drag
@@ -684,6 +688,8 @@ export function ImageEditor() {
     setTextOutline(m.outline)
     setColor(m.fill)
     setBgColor(m.stroke)
+    setTextWarp(m.warp?.kind ?? 'none')
+    setTextBend(m.warp?.bend ?? 50)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool, activeId])
 
@@ -691,7 +697,7 @@ export function ImageEditor() {
   useEffect(() => {
     applyTextEditRef.current()
     if (textAnchor.current) drawOverlayRef.current()
-  }, [textStr, fontFamily, fontSize, fontBold, fontItalic, textOutline, color, bgColor])
+  }, [textStr, fontFamily, fontSize, fontBold, fontItalic, textOutline, textWarp, textBend, color, bgColor])
 
   if (!session) return null
 
@@ -1978,24 +1984,72 @@ export function ImageEditor() {
     recomposite()
   }
   /** Render a text layer's meta: outline in its stroke colour (thick, rounded — the
-   * slot-symbol look), fill on top, centred on its anchor. */
+   * slot-symbol look), fill on top, centred on its anchor. Arc/Wave warps place each
+   * character along the curve with tangent rotation; the outline pass runs for ALL
+   * characters before any fill so thick outlines never cover a neighbour's fill. */
   const renderTextMeta = (g: CanvasRenderingContext2D, m: TextMeta) => {
     g.font = `${m.italic ? 'italic ' : ''}${m.bold ? 'bold ' : ''}${m.size}px "${m.font}"`
     g.textAlign = 'center'
     g.textBaseline = 'middle'
     g.lineJoin = 'round'
-    if (m.outline > 0) {
-      g.strokeStyle = m.stroke
-      g.lineWidth = m.outline
-      g.strokeText(m.str, m.x, m.y)
+    const bend = m.warp ? clampN(m.warp.bend, -100, 100) : 0
+    if (!m.warp || Math.abs(bend) < 3) {
+      if (m.outline > 0) {
+        g.strokeStyle = m.stroke
+        g.lineWidth = m.outline
+        g.strokeText(m.str, m.x, m.y)
+      }
+      g.fillStyle = m.fill
+      g.fillText(m.str, m.x, m.y)
+      return
     }
-    g.fillStyle = m.fill
-    g.fillText(m.str, m.x, m.y)
+    const chars = [...m.str]
+    const widths = chars.map((c) => g.measureText(c).width)
+    const total = Math.max(1, widths.reduce((a, b) => a + b, 0))
+    // each character's placement: position on the curve + tangent rotation
+    const place = (s: number): { px: number; py: number; rot: number } => {
+      if (m.warp!.kind === 'arc') {
+        // bend>0 arcs upward (rainbow): circle centre sits |R| below the anchor
+        const angTotal = (bend / 100) * Math.PI // up to ±180° across the whole string
+        const R = total / Math.abs(angTotal)
+        const sign = bend > 0 ? 1 : -1
+        const a = s / R
+        return { px: m.x + R * Math.sin(a), py: m.y + sign * R * (1 - Math.cos(a)), rot: sign * a }
+      }
+      // wave: one full sine across the string, amplitude scaled by bend
+      const amp = (bend / 100) * m.size * 0.6
+      const ph = (s / total) * Math.PI * 2
+      return { px: m.x + s, py: m.y + amp * Math.sin(ph), rot: Math.atan((amp * Math.cos(ph) * Math.PI * 2) / total) }
+    }
+    const pass = (mode: 'stroke' | 'fill') => {
+      let cum = 0
+      for (let i = 0; i < chars.length; i++) {
+        const s = cum + widths[i] / 2 - total / 2
+        cum += widths[i]
+        if (chars[i].trim() === '') continue
+        const { px, py, rot } = place(s)
+        g.save()
+        g.translate(px, py)
+        g.rotate(rot)
+        if (mode === 'stroke') {
+          g.strokeStyle = m.stroke
+          g.lineWidth = m.outline
+          g.strokeText(chars[i], 0, 0)
+        } else {
+          g.fillStyle = m.fill
+          g.fillText(chars[i], 0, 0)
+        }
+        g.restore()
+      }
+    }
+    if (m.outline > 0) pass('stroke')
+    pass('fill')
   }
   /** The current tool-options as a TextMeta anchored at `at`. */
   const currentTextMeta = (at: Pt): TextMeta => ({
     str: textStr, font: fontFamily, size: fontSize, bold: fontBold, italic: fontItalic,
     outline: textOutline, fill: color, stroke: bgColor, x: at.x, y: at.y,
+    warp: textWarp === 'none' ? undefined : { kind: textWarp, bend: textBend },
   })
   /** Drafting preview (before a layer exists) — exactly what Place will create. */
   const drawTextInto = (g: CanvasRenderingContext2D, at: Pt) => renderTextMeta(g, currentTextMeta(at))
@@ -2051,6 +2105,7 @@ export function ImageEditor() {
     updateTextLayer({
       str: textStr, font: fontFamily, size: fontSize, bold: fontBold, italic: fontItalic,
       outline: textOutline, fill: color, stroke: bgColor,
+      warp: textWarp === 'none' ? undefined : { kind: textWarp, bend: textBend },
     })
   }
   applyTextEditRef.current = applyTextEdit
@@ -3014,6 +3069,14 @@ export function ImageEditor() {
                 <button className={'mini' + (fontBold ? ' on' : '')} onClick={() => setFontBold(!fontBold)} title="Bold"><b>B</b></button>
                 <button className={'mini' + (fontItalic ? ' on' : '')} onClick={() => setFontItalic(!fontItalic)} title="Italic"><i>I</i></button>
                 <label className="field tiny"><span>outline</span><input type="range" min={0} max={40} value={textOutline} onChange={(e) => setTextOutline(+e.target.value)} /><span className="range-val">{textOutline}</span></label>
+                <select value={textWarp} onChange={(e) => setTextWarp(e.target.value as typeof textWarp)} title="Warp the text along a curve — Arc curves it over a badge, Wave makes it undulate">
+                  <option value="none">Straight</option>
+                  <option value="arc">⌒ Arc</option>
+                  <option value="wave">〜 Wave</option>
+                </select>
+                {textWarp !== 'none' && (
+                  <label className="field tiny"><span>bend</span><input type="range" min={-100} max={100} value={textBend} onChange={(e) => setTextBend(+e.target.value)} /><span className="range-val">{textBend}</span></label>
+                )}
                 {layers.find((l) => l.id === activeId)?.text ? (
                   <>
                     <button className="mini" onClick={() => { textAnchor.current = { x: dims.w / 2, y: dims.h / 2 }; commitText() }} title="Start another text layer (placed at the centre — click the canvas to move it)">＋ New text</button>
