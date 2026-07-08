@@ -12,6 +12,8 @@ interface Slice {
   name: string
   shape?: SliceShape // default 'rect'; ellipse/lasso mask the crop to the shape
   pts?: { x: number; y: number }[] // lasso outline, absolute source px
+  mask?: HTMLCanvasElement // wand: exact pixel mask (bbox-sized) — crop uses this, pts is display-only
+  maskUrl?: string // wand: tinted mask preview for the overlay
 }
 interface Box {
   x: number
@@ -22,6 +24,53 @@ interface Box {
 
 const uid = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2, 10)
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+
+/** 4-neighbour binary erosion (1px). Border pixels always erode. */
+function erode1(m: Uint8Array, w: number, h: number): Uint8Array {
+  const out = new Uint8Array(m.length)
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const q = y * w + x
+      if (m[q] && m[q - 1] && m[q + 1] && m[q - w] && m[q + w]) out[q] = 1
+    }
+  }
+  return out
+}
+
+/** 4-neighbour binary dilation (1px). */
+function dilate1(m: Uint8Array, w: number, h: number): Uint8Array {
+  const out = new Uint8Array(m.length)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const q = y * w + x
+      if (
+        m[q] ||
+        (x > 0 && m[q - 1]) ||
+        (x < w - 1 && m[q + 1]) ||
+        (y > 0 && m[q - w]) ||
+        (y < h - 1 && m[q + w])
+      )
+        out[q] = 1
+    }
+  }
+  return out
+}
+
+/** Flood the 4-connected component of `m` containing `seed` into a fresh mask. */
+function component(m: Uint8Array, w: number, h: number, seed: number): Uint8Array {
+  const out = new Uint8Array(m.length)
+  const stack = [seed]
+  out[seed] = 1
+  while (stack.length) {
+    const q = stack.pop()!
+    const qx = q % w, qy = (q / w) | 0
+    if (qx > 0 && m[q - 1] && !out[q - 1]) { out[q - 1] = 1; stack.push(q - 1) }
+    if (qx < w - 1 && m[q + 1] && !out[q + 1]) { out[q + 1] = 1; stack.push(q + 1) }
+    if (qy > 0 && m[q - w] && !out[q - w]) { out[q - w] = 1; stack.push(q - w) }
+    if (qy < h - 1 && m[q + w] && !out[q + w]) { out[q + w] = 1; stack.push(q + w) }
+  }
+  return out
+}
 
 /** Translate a slice (and its lasso outline, if any) by a delta. */
 const shifted = (s: Slice, dx: number, dy: number): Slice => ({
@@ -323,32 +372,85 @@ export function ImageSlicer() {
       )
     }
     const seed = sy * natW + sx
-    const mask = new Uint8Array(natW * natH)
+    const flood = new Uint8Array(natW * natH)
     const stack = [seed]
-    mask[seed] = 1
+    flood[seed] = 1
     while (stack.length) {
       const q = stack.pop()!
       const qx = q % natW, qy = (q / natW) | 0
-      if (qx > 0 && !mask[q - 1] && match(q - 1)) { mask[q - 1] = 1; stack.push(q - 1) }
-      if (qx < natW - 1 && !mask[q + 1] && match(q + 1)) { mask[q + 1] = 1; stack.push(q + 1) }
-      if (qy > 0 && !mask[q - natW] && match(q - natW)) { mask[q - natW] = 1; stack.push(q - natW) }
-      if (qy < natH - 1 && !mask[q + natW] && match(q + natW)) { mask[q + natW] = 1; stack.push(q + natW) }
+      if (qx > 0 && !flood[q - 1] && match(q - 1)) { flood[q - 1] = 1; stack.push(q - 1) }
+      if (qx < natW - 1 && !flood[q + 1] && match(q + 1)) { flood[q + 1] = 1; stack.push(q + 1) }
+      if (qy > 0 && !flood[q - natW] && match(q - natW)) { flood[q - natW] = 1; stack.push(q - natW) }
+      if (qy < natH - 1 && !flood[q + natW] && match(q + natW)) { flood[q + natW] = 1; stack.push(q + natW) }
     }
-    const pts = outlineFromMask(mask, natW, natH, seed)
+    // morphological opening: erode 1px to cut thin corner bridges between same-colour
+    // areas, keep only the piece under the click, then grow back within the flood —
+    // so clicking one face of a shape selects that face, not everything it touches
+    const eroded = erode1(flood, natW, natH)
+    let s2 = -1
+    outer: for (let r = 0; r <= 3 && s2 < 0; r++) {
+      for (let oy = -r; oy <= r; oy++) {
+        for (let ox = -r; ox <= r; ox++) {
+          const nx = sx + ox, ny = sy + oy
+          if (nx < 0 || ny < 0 || nx >= natW || ny >= natH) continue
+          if (eroded[ny * natW + nx]) { s2 = ny * natW + nx; break outer }
+        }
+      }
+    }
+    let mask: Uint8Array
+    if (s2 >= 0) {
+      const core = component(eroded, natW, natH, s2)
+      const grown = dilate1(core, natW, natH)
+      for (let i = 0; i < grown.length; i++) grown[i] = grown[i] && flood[i] ? 1 : 0
+      mask = dilate1(grown, natW, natH) // 1px past the flood covers the antialiased fringe
+    } else {
+      mask = dilate1(flood, natW, natH) // region thinner than 2px everywhere — keep it all
+    }
+    const maskSeed = mask[seed] ? seed : s2 >= 0 ? s2 : seed
+    const pts = outlineFromMask(mask, natW, natH, maskSeed)
     if (pts.length < 3) return
-    let minX = pts[0].x, minY = pts[0].y, maxX = pts[0].x, maxY = pts[0].y
-    for (const q of pts) {
-      if (q.x < minX) minX = q.x
-      if (q.x > maxX) maxX = q.x
-      if (q.y < minY) minY = q.y
-      if (q.y > maxY) maxY = q.y
+    // bbox from the mask itself (pts hug the outer contour but the crop uses the mask)
+    let minX = natW, minY = natH, maxX = -1, maxY = -1
+    for (let y = 0; y < natH; y++) {
+      for (let x = 0; x < natW; x++) {
+        if (mask[y * natW + x]) {
+          if (x < minX) minX = x
+          if (x > maxX) maxX = x
+          if (y < minY) minY = y
+          if (y > maxY) maxY = y
+        }
+      }
     }
     if (maxX - minX <= 3 || maxY - minY <= 3) return
+    const bw = maxX - minX + 1, bh = maxY - minY + 1
+    // exact pixel mask (bbox-sized) — the crop applies THIS, so holes stay holes
+    const mc = document.createElement('canvas')
+    mc.width = bw
+    mc.height = bh
+    const mimg = mc.getContext('2d')!.createImageData(bw, bh)
+    for (let y = 0; y < bh; y++) {
+      for (let x = 0; x < bw; x++) {
+        if (mask[(minY + y) * natW + minX + x]) {
+          const i = (y * bw + x) * 4
+          mimg.data[i] = mimg.data[i + 1] = mimg.data[i + 2] = mimg.data[i + 3] = 255
+        }
+      }
+    }
+    mc.getContext('2d')!.putImageData(mimg, 0, 0)
+    // tinted copy for the overlay so the user sees the exact selected region
+    const tc = document.createElement('canvas')
+    tc.width = bw
+    tc.height = bh
+    const tg = tc.getContext('2d')!
+    tg.drawImage(mc, 0, 0)
+    tg.globalCompositeOperation = 'source-in'
+    tg.fillStyle = '#ffcc33'
+    tg.fillRect(0, 0, bw, bh)
     const id = uid()
     const name = `part${counter.current++}` // named outside the updater: StrictMode runs updaters twice
     setSlices((prev) => [...prev, {
-      id, x: minX, y: minY, w: maxX - minX, h: maxY - minY,
-      name, shape: 'lasso' as const, pts,
+      id, x: minX, y: minY, w: bw, h: bh,
+      name, shape: 'lasso' as const, pts, mask: mc, maskUrl: tc.toDataURL(),
     }])
     setSelectedId(id)
   }
@@ -479,7 +581,15 @@ export function ImageSlicer() {
     c.height = b.h
     const ctx = c.getContext('2d')!
     ctx.drawImage(img!, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h)
-    if (sl.shape === 'ellipse' || (sl.shape === 'lasso' && sl.pts && sl.pts.length >= 3)) {
+    if (sl.mask) {
+      // wand slice: cut by the exact pixel mask (holes preserved); slight blur
+      // softens the hard mask edge like natural antialiasing
+      ctx.globalCompositeOperation = 'destination-in'
+      ctx.filter = 'blur(0.5px)'
+      ctx.drawImage(sl.mask, 0, 0, sl.mask.width, sl.mask.height, 0, 0, b.w, b.h)
+      ctx.filter = 'none'
+      ctx.globalCompositeOperation = 'source-over'
+    } else if (sl.shape === 'ellipse' || (sl.shape === 'lasso' && sl.pts && sl.pts.length >= 3)) {
       ctx.globalCompositeOperation = 'destination-in'
       ctx.beginPath()
       if (sl.shape === 'ellipse') {
@@ -600,7 +710,11 @@ export function ImageSlicer() {
                   className={'slice-rect' + (sl.id === selectedId ? ' sel' : '') + shapeClass(sl)}
                   style={rect(sl)}
                 >
-                  {lassoSvg(sl)}
+                  {sl.maskUrl ? (
+                    <img className="slice-mask" src={sl.maskUrl} draggable={false} alt="" />
+                  ) : (
+                    lassoSvg(sl)
+                  )}
                   <span>{sl.name}{sl.id === selectedId ? ` · ${Math.round(sl.w)}×${Math.round(sl.h)}` : ''}</span>
                   {sl.id === selectedId && <i className="slice-handle" />}
                 </div>
