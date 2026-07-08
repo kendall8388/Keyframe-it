@@ -22,6 +22,45 @@ const TOOL_LABELS: Record<Tool, string> = {
   pan: '🖐 Pan',
 }
 type Pt2 = { x: number; y: number }
+
+/** Collapsible right-panel section; open state persists per section id. Most sections default
+ * CLOSED to keep the panel scannable — Layers stays open (it's the one you live in). */
+function IESec(props: { id: string; title: React.ReactNode; headExtra?: React.ReactNode; defaultOpen?: boolean; className?: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState<boolean>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('kf-ie-secs') || '{}') as Record<string, boolean>
+      return saved[props.id] ?? props.defaultOpen ?? false
+    } catch {
+      return props.defaultOpen ?? false
+    }
+  })
+  const toggle = () => {
+    const next = !open
+    setOpen(next)
+    try {
+      const saved = JSON.parse(localStorage.getItem('kf-ie-secs') || '{}') as Record<string, boolean>
+      saved[props.id] = next
+      localStorage.setItem('kf-ie-secs', JSON.stringify(saved))
+    } catch { /* private mode etc. */ }
+  }
+  return (
+    <div className={'ie-sec' + (props.className ? ' ' + props.className : '')}>
+      <div className="ie-sec-h ie-sec-toggle" onClick={toggle} role="button" title={open ? 'Collapse' : 'Expand'}>
+        <span className="chev">{open ? '▾' : '▸'}</span> {props.title}
+        {props.headExtra && <span onClick={(e) => e.stopPropagation()}>{props.headExtra}</span>}
+      </div>
+      {open && props.children}
+    </div>
+  )
+}
+
+// the grouped selection tools that share ONE toolbar slot (Photoshop-style flyout)
+const SEL_GROUP: { t: Tool; label: string; key: string }[] = [
+  { t: 'lasso', label: 'Lasso', key: 'L' },
+  { t: 'poly', label: 'Polygon', key: 'P' },
+  { t: 'rect', label: 'Rectangle', key: 'M' },
+  { t: 'ellipse', label: 'Ellipse', key: 'O' },
+]
 const clampN = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 const MAX_W = 760
 const MAX_H = 600
@@ -164,6 +203,11 @@ export function ImageEditor() {
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const [spacePan, setSpacePan] = useState(false) // hold Space → temporary pan
   const [navOpen, setNavOpen] = useState(false) // collapsible navigator
+  // grouped selection tools: the slot shows the last-used variant; long-press / right-click
+  // opens the flyout with the rest (Photoshop-style)
+  const [selVariant, setSelVariant] = useState<Tool>('lasso')
+  const [selFlyout, setSelFlyout] = useState(false)
+  const flyTimer = useRef<number | null>(null)
   const [transforming, setTransforming] = useState(false) // free-transform mode (active layer)
   const [picker, setPicker] = useState<{ which: 'fg' | 'bg'; x: number; y: number } | null>(null)
   const [layers, setLayers] = useState<Layer[]>([])
@@ -328,6 +372,18 @@ export function ImageEditor() {
   useEffect(recomposite, [layers, activeId, dims, bri, con, sat, transforming])
   // mirror the live canvas size into the size inputs whenever it changes
   useEffect(() => { setSzW(dims.w); setSzH(dims.h) }, [dims.w, dims.h])
+  // keyboard shortcuts (L/P/M/O) switch tools directly — keep the grouped slot showing whichever
+  // selection variant was used last
+  useEffect(() => {
+    if (SEL_GROUP.some((g) => g.t === tool)) setSelVariant(tool)
+  }, [tool])
+  // any click outside closes the selection-tool flyout
+  useEffect(() => {
+    if (!selFlyout) return
+    const close = () => setSelFlyout(false)
+    window.addEventListener('pointerdown', close)
+    return () => window.removeEventListener('pointerdown', close)
+  }, [selFlyout])
   // redraw the navigator rectangle when the view (zoom/pan) changes or it's expanded
   useEffect(updateNav, [zoom, pan, dims, navOpen])
   // keep pan in-bounds / re-centred when zoom, document, or viewport size changes
@@ -1996,10 +2052,47 @@ export function ImageEditor() {
           <div className="ie-tools-sep" />
           <button className={tool === 'magic' ? 'on' : ''} onClick={() => setTool('magic')} title="Magic erase — click a colour to flood-remove it (K)"><Icon name="magicErase" size={20} /></button>
           <button className={tool === 'wand' ? 'on' : ''} onClick={() => setTool('wand')} title="Magic wand — click to select a similar-colour region (W)"><Icon name="wand" size={20} /></button>
-          <button className={tool === 'lasso' ? 'on' : ''} onClick={() => setTool('lasso')} title="Lasso — drag a freeform selection (L)"><Icon name="lasso" size={20} /></button>
-          <button className={tool === 'poly' ? 'on' : ''} onClick={() => setTool('poly')} title="Polygon lasso — click to place points; click the first point, double-click or press Enter to close; Backspace removes the last point; Esc cancels (P)"><Icon name="poly" size={20} /></button>
-          <button className={tool === 'rect' ? 'on' : ''} onClick={() => setTool('rect')} title="Rectangle select — drag a box; hold Shift for a perfect square (M)"><span style={{ fontSize: 17, lineHeight: 1 }}>▭</span></button>
-          <button className={tool === 'ellipse' ? 'on' : ''} onClick={() => setTool('ellipse')} title="Ellipse select — drag an oval (e.g. around a knob or button); hold Shift for a perfect circle (O)"><span style={{ fontSize: 17, lineHeight: 1 }}>⬭</span></button>
+          {/* grouped selection tools — one slot; long-press or right-click for the flyout */}
+          <div className="ie-toolgroup" onPointerDown={(e) => e.stopPropagation()}>
+            <button
+              className={SEL_GROUP.some((g) => g.t === tool) ? 'on' : ''}
+              onPointerDown={() => {
+                flyTimer.current = window.setTimeout(() => { flyTimer.current = null; setSelFlyout(true) }, 350)
+              }}
+              onPointerUp={() => {
+                if (flyTimer.current !== null) {
+                  clearTimeout(flyTimer.current)
+                  flyTimer.current = null
+                  if (!selFlyout) setTool(selVariant)
+                }
+              }}
+              onContextMenu={(e) => { e.preventDefault(); setSelFlyout(true) }}
+              title={`${TOOL_LABELS[selVariant]} — click to use, long-press or right-click for Lasso / Polygon / Rectangle / Ellipse (${SEL_GROUP.find((g) => g.t === selVariant)?.key})`}
+            >
+              {selVariant === 'lasso' ? <Icon name="lasso" size={20} />
+                : selVariant === 'poly' ? <Icon name="poly" size={20} />
+                : <span style={{ fontSize: 17, lineHeight: 1 }}>{selVariant === 'rect' ? '▭' : '⬭'}</span>}
+              <span className="ie-toolgroup-corner">◢</span>
+            </button>
+            {selFlyout && (
+              <div className="ie-flyout">
+                {SEL_GROUP.map((g) => (
+                  <button
+                    key={g.t}
+                    className={tool === g.t ? 'on' : ''}
+                    onClick={() => { setTool(g.t); setSelVariant(g.t); setSelFlyout(false) }}
+                    title={`${TOOL_LABELS[g.t]} (${g.key})`}
+                  >
+                    {g.t === 'lasso' ? <Icon name="lasso" size={18} />
+                      : g.t === 'poly' ? <Icon name="poly" size={18} />
+                      : <span style={{ fontSize: 15, lineHeight: 1 }}>{g.t === 'rect' ? '▭' : '⬭'}</span>}
+                    <span className="ie-flyout-lbl">{g.label}</span>
+                    <span className="ie-flyout-key">{g.key}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <button className={tool === 'maskpaint' ? 'on' : ''} onClick={() => setTool('maskpaint')} title="Select brush — paint a selection with the brush; hold Alt to remove from it (Q)"><Icon name="maskbrush" size={20} /></button>
           <div className="ie-tools-sep" />
           <button className={tool === 'clone' ? 'on' : ''} onClick={() => setTool('clone')} title="Clone stamp — alt-click a source, then paint to copy (S)"><Icon name="clone" size={20} /></button>
@@ -2115,8 +2208,7 @@ export function ImageEditor() {
               </div>
             )}
 
-            <div className="ie-sec">
-              <div className="ie-sec-h">Effects <span className="muted">(active layer)</span></div>
+            <IESec id="effects" title={<>Effects <span className="muted">(active layer)</span></>}>
               <div className="ie-group">
                 <button className="mini" onClick={effectOutline} title="Add a coloured outline (uses the brush colour)">▢ Outline</button>
                 <button className="mini" onClick={effectShadow}>◍ Shadow</button>
@@ -2129,10 +2221,9 @@ export function ImageEditor() {
                   <input className="ie-num" type="number" min={0} max={20} value={edgePx} onChange={(e) => setEdgePx(Math.max(0, Math.min(20, Math.round(+e.target.value) || 0)))} />
                 </label>
               </div>
-            </div>
+            </IESec>
 
-            <div className="ie-sec">
-              <div className="ie-sec-h">Active layer</div>
+            <IESec id="layer" title="Active layer">
               <div className="ie-group">
                 <button className="mini" onClick={() => flipLayer(true)} title="Flip just this layer horizontally">⇄ Flip H</button>
                 <button className="mini" onClick={() => flipLayer(false)} title="Flip just this layer vertically">⇅ Flip V</button>
@@ -2141,17 +2232,7 @@ export function ImageEditor() {
               <div className="ie-group">
                 <button className="mini wide" onClick={splitToLayers} title="Separate the disconnected pieces in this layer into one layer each">⊞ Split into layers</button>
               </div>
-            </div>
-
-            <div className="ie-group">
-              <button className="mini" onClick={() => flip(true)} title="Flip ALL layers horizontally">⇄ Flip H (all)</button>
-              <button className="mini" onClick={() => flip(false)} title="Flip ALL layers vertically">⇅ Flip V (all)</button>
-              <button className="mini" onClick={() => rotateAll(true)} title="Rotate everything 90° clockwise (canvas width/height swap)">⟳ 90°</button>
-              <button className="mini" onClick={() => rotateAll(false)} title="Rotate everything 90° counter-clockwise (canvas width/height swap)">⟲ 90°</button>
-              <button className="mini" onClick={trim} title="Crop transparent margins">⌑ Trim</button>
-              <button className="mini" onClick={expand} title="Add a transparent margin all round so art can extend further">⤢ Expand</button>
-              <input className="ie-num" type="number" min={0} max={500} value={margin} onChange={(e) => setMargin(+e.target.value)} title="Expand margin (px)" />
-            </div>
+            </IESec>
 
             <div className="ie-group">
               <button
@@ -2163,8 +2244,7 @@ export function ImageEditor() {
               </button>
             </div>
 
-            <div className="ie-sec ie-canvas-size">
-              <div className="ie-sec-h">Canvas <span className="muted">(art scales to fit)</span></div>
+            <IESec id="canvas" className="ie-canvas-size" title={<>Canvas <span className="muted">(art scales to fit)</span></>}>
               <div className="ie-size-row">
                 <input type="number" min={1} max={4096} value={szW || ''} onChange={(e) => setSzW(Math.round(+e.target.value) || 0)} title="Width (px)" />
                 <span className="ie-size-x">×</span>
@@ -2175,30 +2255,35 @@ export function ImageEditor() {
                 <button className="mini" onClick={() => resizeCanvas(dims.w * 2, dims.h * 2)} title="Double the canvas">2×</button>
                 <button className="mini" onClick={() => resizeCanvas(dims.w / 2, dims.h / 2)} title="Halve the canvas">½×</button>
               </div>
-            </div>
-
-            <div className="ie-adjust">
-              <div className="ie-sec-h">
-                Adjust <span className="muted">(0 = no change)</span>
-                <button className="mini" onClick={() => { setBri(0); setCon(0); setSat(0) }} title="Reset to 0">↺</button>
+              <div className="ie-group">
+                <button className="mini" onClick={() => flip(true)} title="Flip ALL layers horizontally">⇄ Flip H (all)</button>
+                <button className="mini" onClick={() => flip(false)} title="Flip ALL layers vertically">⇅ Flip V (all)</button>
+                <button className="mini" onClick={() => rotateAll(true)} title="Rotate everything 90° clockwise (canvas width/height swap)">⟳ 90°</button>
+                <button className="mini" onClick={() => rotateAll(false)} title="Rotate everything 90° counter-clockwise (canvas width/height swap)">⟲ 90°</button>
+                <button className="mini" onClick={trim} title="Crop transparent margins">⌑ Trim</button>
+                <button className="mini" onClick={expand} title="Add a transparent margin all round so art can extend further">⤢ Expand</button>
+                <input className="ie-num" type="number" min={0} max={500} value={margin} onChange={(e) => setMargin(+e.target.value)} title="Expand margin (px)" />
               </div>
+            </IESec>
+
+            <IESec id="adjust" className="ie-adjust" title={<>Adjust <span className="muted">(0 = no change)</span></>} headExtra={
+              <button className="mini" onClick={() => { setBri(0); setCon(0); setSat(0) }} title="Reset to 0">↺</button>
+            }>
               <label className="field"><span>bright</span><input type="range" min={-100} max={100} value={bri} onChange={(e) => setBri(+e.target.value)} /><input className="ie-adjnum" type="number" min={-100} max={100} value={bri} onChange={(e) => setBri(Math.max(-100, Math.min(100, Math.round(+e.target.value) || 0)))} /></label>
               <label className="field"><span>contrast</span><input type="range" min={-100} max={100} value={con} onChange={(e) => setCon(+e.target.value)} /><input className="ie-adjnum" type="number" min={-100} max={100} value={con} onChange={(e) => setCon(Math.max(-100, Math.min(100, Math.round(+e.target.value) || 0)))} /></label>
               <label className="field"><span>saturate</span><input type="range" min={-100} max={100} value={sat} onChange={(e) => setSat(+e.target.value)} /><input className="ie-adjnum" type="number" min={-100} max={100} value={sat} onChange={(e) => setSat(Math.max(-100, Math.min(100, Math.round(+e.target.value) || 0)))} /></label>
-            </div>
+            </IESec>
 
-            <div className="ie-sec">
-              <div className="ie-sec-h">
-                Layers
-                <span className="ie-layer-btns">
-                  <button className="mini" onClick={addLayer} title="Add a layer">＋</button>
-                  <button className="mini" onClick={duplicateLayer} title="Duplicate active layer">⧉</button>
-                  <button className="mini" onClick={() => moveLayer(1)} title="Move up">▲</button>
-                  <button className="mini" onClick={() => moveLayer(-1)} title="Move down">▼</button>
-                  <button className="mini" onClick={mergeDown} title="Merge active layer down" disabled={layers.findIndex((l) => l.id === activeId) <= 0}>⤓</button>
-                  <button className="mini danger" onClick={deleteLayer} title="Delete active layer" disabled={layers.length <= 1}>✕</button>
-                </span>
-              </div>
+            <IESec id="layers" defaultOpen title="Layers" headExtra={
+              <span className="ie-layer-btns">
+                <button className="mini" onClick={addLayer} title="Add a layer">＋</button>
+                <button className="mini" onClick={duplicateLayer} title="Duplicate active layer">⧉</button>
+                <button className="mini" onClick={() => moveLayer(1)} title="Move up">▲</button>
+                <button className="mini" onClick={() => moveLayer(-1)} title="Move down">▼</button>
+                <button className="mini" onClick={mergeDown} title="Merge active layer down" disabled={layers.findIndex((l) => l.id === activeId) <= 0}>⤓</button>
+                <button className="mini danger" onClick={deleteLayer} title="Delete active layer" disabled={layers.length <= 1}>✕</button>
+              </span>
+            }>
               <div className="ie-layers">
                 {layers.slice().reverse().map((L) => (
                   <div key={L.id} className={'ie-layer' + (L.id === activeId ? ' on' : '')} onClick={() => setActiveId(L.id)}>
@@ -2229,7 +2314,7 @@ export function ImageEditor() {
               <button className="mini wide" onClick={saveLayerAsImage} title="Pull the active layer out as its own image asset you can place on a bone, move and recolour">
                 ⤴ Save layer as new image
               </button>
-            </div>
+            </IESec>
 
             <div className="ie-group">
               <button className="mini" disabled={!canUndo} onClick={undo} title="Undo (Ctrl+Z)">↶ Undo</button>
