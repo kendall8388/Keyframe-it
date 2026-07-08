@@ -3,7 +3,7 @@ import { useStore } from '../store'
 import { ColorPicker } from './ColorPicker'
 import { Icon } from './Icon'
 
-type Tool = 'move' | 'brush' | 'eraser' | 'magic' | 'wand' | 'fill' | 'clone' | 'lasso' | 'poly' | 'maskpaint' | 'eyedropper' | 'pan'
+type Tool = 'move' | 'brush' | 'eraser' | 'magic' | 'wand' | 'fill' | 'clone' | 'lasso' | 'poly' | 'rect' | 'ellipse' | 'maskpaint' | 'eyedropper' | 'pan'
 const NAV = 150
 const TOOL_LABELS: Record<Tool, string> = {
   move: '✥ Move layer',
@@ -15,6 +15,8 @@ const TOOL_LABELS: Record<Tool, string> = {
   clone: '🅒 Clone stamp',
   lasso: '🪢 Lasso select',
   poly: '⬠ Polygon lasso',
+  rect: '▭ Rectangle select',
+  ellipse: '⬭ Ellipse select',
   maskpaint: '🎭 Select brush',
   eyedropper: '💧 Eyedropper',
   pan: '🖐 Pan',
@@ -120,6 +122,8 @@ export function ImageEditor() {
   const scratchRef = useRef<HTMLCanvasElement | null>(null) // reused buffer for masked paint ops
   const lassoPts = useRef<Pt[]>([])
   const polyHover = useRef<Pt | null>(null) // polygon lasso: live rubber-band endpoint
+  // in-progress rect/ellipse marquee (image px; shift = perfect square/circle)
+  const shapeSel = useRef<{ x0: number; y0: number; x1: number; y1: number; shift: boolean } | null>(null)
   const lassoPix = useRef<ImageData | null>(null) // composite pixels cached for magnetic edge-snap
   const moveRef = useRef<{ x: number; y: number; src: HTMLCanvasElement; layerId: string } | null>(null) // move-tool drag
   // free-transform of the active layer
@@ -418,7 +422,7 @@ export function ImageEditor() {
       if (e.key === '-' || e.key === '_') { zoomCentered(zoom / 1.3); return }
       if (e.key === 'x' || e.key === 'X') { const c = color; setColor(bgColor); setBgColor(c); return } // swap fg/bg
       if (e.key === 'd' || e.key === 'D') { setColor('#000000'); setBgColor('#ffffff'); return } // default colours
-      const map: Record<string, Tool> = { v: 'move', b: 'brush', e: 'eraser', g: 'fill', w: 'wand', k: 'magic', s: 'clone', l: 'lasso', p: 'poly', q: 'maskpaint', i: 'eyedropper', h: 'pan' }
+      const map: Record<string, Tool> = { v: 'move', b: 'brush', e: 'eraser', g: 'fill', w: 'wand', k: 'magic', s: 'clone', l: 'lasso', p: 'poly', m: 'rect', o: 'ellipse', q: 'maskpaint', i: 'eyedropper', h: 'pan' }
       const t = map[e.key.toLowerCase()]
       if (t) setTool(t)
     }
@@ -511,6 +515,20 @@ export function ImageEditor() {
       octx.moveTo(c.x, c.y - 6 / effScale)
       octx.lineTo(c.x, c.y + 6 / effScale)
       octx.stroke()
+    }
+    // rect/ellipse marquee: dashed live preview while dragging
+    if (shapeSel.current && (tool === 'rect' || tool === 'ellipse')) {
+      const r = shapeRect(shapeSel.current)
+      octx.strokeStyle = '#5cf'
+      octx.lineWidth = 1.5 / effScale
+      octx.setLineDash([5 / effScale, 4 / effScale])
+      if (tool === 'rect') octx.strokeRect(r.x, r.y, r.w, r.h)
+      else {
+        octx.beginPath()
+        octx.ellipse(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, r.h / 2, 0, 0, Math.PI * 2)
+        octx.stroke()
+      }
+      octx.setLineDash([])
     }
     // polygon lasso: vertex dots, a rubber-band to the cursor, and a "click to close" ring
     if (tool === 'poly' && lassoPts.current.length) {
@@ -957,6 +975,40 @@ export function ImageEditor() {
     setHasSel(true)
   }
 
+  /** Normalize the in-progress marquee to {x, y, w, h}, applying the Shift square/circle lock. */
+  const shapeRect = (s: { x0: number; y0: number; x1: number; y1: number; shift: boolean }) => {
+    let w = s.x1 - s.x0
+    let h = s.y1 - s.y0
+    if (s.shift) {
+      const m = Math.max(Math.abs(w), Math.abs(h))
+      w = (w < 0 ? -1 : 1) * m
+      h = (h < 0 ? -1 : 1) * m
+    }
+    return { x: Math.min(s.x0, s.x0 + w), y: Math.min(s.y0, s.y0 + h), w: Math.abs(w), h: Math.abs(h) }
+  }
+  /** Finish a rect/ellipse marquee drag into a selection mask (tiny drag = clear). */
+  const commitShape = (kind: 'rect' | 'ellipse') => {
+    const sh = shapeSel.current
+    shapeSel.current = null
+    if (!sh) return
+    const r = shapeRect(sh)
+    if (r.w < 3 || r.h < 3) {
+      clearSel()
+      return
+    }
+    const mask = makeCanvas(dims.w, dims.h)
+    const mctx = mask.getContext('2d')!
+    mctx.fillStyle = '#fff'
+    if (kind === 'rect') mctx.fillRect(r.x, r.y, r.w, r.h)
+    else {
+      mctx.beginPath()
+      mctx.ellipse(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, r.h / 2, 0, 0, Math.PI * 2)
+      mctx.fill()
+    }
+    selMask.current = mask
+    setHasSel(true)
+  }
+
   // ---- free-transform of the active layer (or just the current SELECTION) ----
   /** Alpha bounds of one canvas (the selection mask is opaque where selected). */
   const alphaBounds = (cv: HTMLCanvasElement) => {
@@ -1118,6 +1170,11 @@ export function ImageEditor() {
       floodFill(p.x, p.y)
       return
     }
+    if (drawTool === 'rect' || drawTool === 'ellipse') {
+      shapeSel.current = { x0: p.x, y0: p.y, x1: p.x, y1: p.y, shift: e.shiftKey }
+      drawing.current = true
+      return
+    }
     if (drawTool === 'lasso') {
       if (magnet) captureLassoPix()
       lassoPts.current = [snapToEdge(p)]
@@ -1242,6 +1299,13 @@ export function ImageEditor() {
       cursorRef.current.style.transform = `translate(${e.clientX - sr.left}px, ${e.clientY - sr.top}px)`
     }
     if (!drawing.current) return
+    if ((drawTool === 'rect' || drawTool === 'ellipse') && shapeSel.current) {
+      shapeSel.current.x1 = p.x
+      shapeSel.current.y1 = p.y
+      shapeSel.current.shift = e.shiftKey
+      scheduleOverlay()
+      return
+    }
     if (drawTool === 'lasso') {
       lassoPts.current.push(snapToEdge(p))
       scheduleOverlay()
@@ -1274,6 +1338,12 @@ export function ImageEditor() {
     }
     if (drawTool === 'pan') {
       panStart.current = null
+      drawing.current = false
+      return
+    }
+    if ((drawTool === 'rect' || drawTool === 'ellipse') && drawing.current) {
+      commitShape(drawTool)
+      drawOverlay()
       drawing.current = false
       return
     }
@@ -1928,6 +1998,8 @@ export function ImageEditor() {
           <button className={tool === 'wand' ? 'on' : ''} onClick={() => setTool('wand')} title="Magic wand — click to select a similar-colour region (W)"><Icon name="wand" size={20} /></button>
           <button className={tool === 'lasso' ? 'on' : ''} onClick={() => setTool('lasso')} title="Lasso — drag a freeform selection (L)"><Icon name="lasso" size={20} /></button>
           <button className={tool === 'poly' ? 'on' : ''} onClick={() => setTool('poly')} title="Polygon lasso — click to place points; click the first point, double-click or press Enter to close; Backspace removes the last point; Esc cancels (P)"><Icon name="poly" size={20} /></button>
+          <button className={tool === 'rect' ? 'on' : ''} onClick={() => setTool('rect')} title="Rectangle select — drag a box; hold Shift for a perfect square (M)"><span style={{ fontSize: 17, lineHeight: 1 }}>▭</span></button>
+          <button className={tool === 'ellipse' ? 'on' : ''} onClick={() => setTool('ellipse')} title="Ellipse select — drag an oval (e.g. around a knob or button); hold Shift for a perfect circle (O)"><span style={{ fontSize: 17, lineHeight: 1 }}>⬭</span></button>
           <button className={tool === 'maskpaint' ? 'on' : ''} onClick={() => setTool('maskpaint')} title="Select brush — paint a selection with the brush; hold Alt to remove from it (Q)"><Icon name="maskbrush" size={20} /></button>
           <div className="ie-tools-sep" />
           <button className={tool === 'clone' ? 'on' : ''} onClick={() => setTool('clone')} title="Clone stamp — alt-click a source, then paint to copy (S)"><Icon name="clone" size={20} /></button>
@@ -2032,7 +2104,7 @@ export function ImageEditor() {
             {tool === 'clone' && (
               <div className="ie-hint">{hasCloneSrc ? 'Source set — paint to copy. Alt-click to move source.' : 'Alt-click (or click) to set the clone source.'}</div>
             )}
-            {(tool === 'lasso' || tool === 'poly' || tool === 'wand' || tool === 'maskpaint') && (
+            {(tool === 'lasso' || tool === 'poly' || tool === 'rect' || tool === 'ellipse' || tool === 'wand' || tool === 'maskpaint') && (
               <div className="ie-group">
                 <button className="mini" disabled={!hasSel} onClick={() => deleteSel(true)}>Delete in</button>
                 <button className="mini" disabled={!hasSel} onClick={() => deleteSel(false)}>Keep only</button>
