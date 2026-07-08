@@ -182,7 +182,7 @@ export function ImageSlicer() {
   const draftRef = useRef<Slice | null>(null)
   const lassoRef = useRef<{ x: number; y: number }[]>([])
   const inter = useRef<
-    | { mode: 'draw' | 'move' | 'resize'; id?: string; sx: number; sy: number; orig?: Slice; tool?: SliceShape }
+    | { mode: 'draw' | 'move' | 'resize'; id?: string; sx: number; sy: number; orig?: Slice; tool?: SliceShape; merge?: boolean }
     | { mode: 'pan'; sx: number; sy: number; px0: number; py0: number }
     | null
   >(null)
@@ -338,9 +338,58 @@ export function ImageSlicer() {
     }
   }
 
+  // ---- combining selections: any slice rasterizes to a mask, so "add to part" is a union ----
+  const sliceMaskCanvas = (sl: Slice): HTMLCanvasElement => {
+    const c = document.createElement('canvas')
+    c.width = Math.max(1, Math.round(sl.w))
+    c.height = Math.max(1, Math.round(sl.h))
+    const g = c.getContext('2d')!
+    g.fillStyle = '#fff'
+    if (sl.mask) {
+      g.drawImage(sl.mask, 0, 0, sl.mask.width, sl.mask.height, 0, 0, c.width, c.height)
+    } else if (sl.shape === 'ellipse') {
+      g.beginPath()
+      g.ellipse(c.width / 2, c.height / 2, c.width / 2, c.height / 2, 0, 0, Math.PI * 2)
+      g.fill()
+    } else if (sl.shape === 'lasso' && sl.pts && sl.pts.length >= 3) {
+      g.beginPath()
+      sl.pts.forEach((p, i) => (i ? g.lineTo(p.x - sl.x, p.y - sl.y) : g.moveTo(p.x - sl.x, p.y - sl.y)))
+      g.closePath()
+      g.fill()
+    } else {
+      g.fillRect(0, 0, c.width, c.height)
+    }
+    return c
+  }
+  const tintOf = (mask: HTMLCanvasElement): string => {
+    const t = document.createElement('canvas')
+    t.width = mask.width
+    t.height = mask.height
+    const g = t.getContext('2d')!
+    g.drawImage(mask, 0, 0)
+    g.globalCompositeOperation = 'source-in'
+    g.fillStyle = '#ffcc33'
+    g.fillRect(0, 0, t.width, t.height)
+    return t.toDataURL()
+  }
+  /** Union a new region (mask + its source-px box) into an existing slice → one combined part. */
+  const unionInto = (base: Slice, addMask: HTMLCanvasElement, ax: number, ay: number, aw: number, ah: number): Slice => {
+    const nx = Math.min(base.x, ax)
+    const ny = Math.min(base.y, ay)
+    const nw = Math.max(base.x + base.w, ax + aw) - nx
+    const nh = Math.max(base.y + base.h, ay + ah) - ny
+    const mc = document.createElement('canvas')
+    mc.width = Math.max(1, Math.round(nw))
+    mc.height = Math.max(1, Math.round(nh))
+    const g = mc.getContext('2d')!
+    g.drawImage(sliceMaskCanvas(base), base.x - nx, base.y - ny, base.w, base.h)
+    g.drawImage(addMask, ax - nx, ay - ny, aw, ah)
+    return { ...base, x: nx, y: ny, w: nw, h: nh, shape: 'lasso', pts: undefined, mask: mc, maskUrl: tintOf(mc) }
+  }
+
   // magic wand: flood-fill contiguous similar colour from the clicked pixel, trace
   // the region's outline, and add it as a lasso slice cut exactly to the part
-  const wandAt = (p: { x: number; y: number }) => {
+  const wandAt = (p: { x: number; y: number }, merge = false) => {
     const d = pixels.current
     if (!d) return
     const sx = Math.floor(clamp(p.x, 0, natW - 1))
@@ -437,20 +486,18 @@ export function ImageSlicer() {
       }
     }
     mc.getContext('2d')!.putImageData(mimg, 0, 0)
-    // tinted copy for the overlay so the user sees the exact selected region
-    const tc = document.createElement('canvas')
-    tc.width = bw
-    tc.height = bh
-    const tg = tc.getContext('2d')!
-    tg.drawImage(mc, 0, 0)
-    tg.globalCompositeOperation = 'source-in'
-    tg.fillStyle = '#ffcc33'
-    tg.fillRect(0, 0, bw, bh)
+    // Shift-click with a part selected: add this region to it instead of making a new part
+    const cur = merge ? slices.find((s) => s.id === selectedId) : undefined
+    if (cur) {
+      const merged = unionInto(cur, mc, minX, minY, bw, bh)
+      setSlices((prev) => prev.map((s) => (s.id === cur.id ? merged : s)))
+      return
+    }
     const id = uid()
     const name = `part${counter.current++}` // named outside the updater: StrictMode runs updaters twice
     setSlices((prev) => [...prev, {
       id, x: minX, y: minY, w: bw, h: bh,
-      name, shape: 'lasso' as const, pts, mask: mc, maskUrl: tc.toDataURL(),
+      name, shape: 'lasso' as const, pts, mask: mc, maskUrl: tintOf(mc),
     }])
     setSelectedId(id)
   }
@@ -469,26 +516,31 @@ export function ImageSlicer() {
     }
     const p = toLocal(e)
     if (drawTool === 'wand') {
-      // wand always selects a region — switch to Box/Oval/Lasso to move existing slices
-      wandAt(p)
+      // wand always selects a region — switch to Box/Oval/Lasso to move existing slices.
+      // Shift-click adds the region to the selected part.
+      wandAt(p, e.shiftKey)
       return
     }
-    for (const s of [...slices].reverse()) {
-      if (nearHandle(s, p)) {
-        inter.current = { mode: 'resize', id: s.id, sx: p.x, sy: p.y, orig: { ...s } }
-        setSelectedId(s.id)
-        return
+    // Shift with a part selected = add the drawn shape to it, so skip move/resize hits
+    const merge = e.shiftKey && !!selectedId
+    if (!merge) {
+      for (const s of [...slices].reverse()) {
+        if (nearHandle(s, p)) {
+          inter.current = { mode: 'resize', id: s.id, sx: p.x, sy: p.y, orig: { ...s } }
+          setSelectedId(s.id)
+          return
+        }
+      }
+      for (const s of [...slices].reverse()) {
+        if (inside(s, p)) {
+          inter.current = { mode: 'move', id: s.id, sx: p.x, sy: p.y, orig: { ...s } }
+          setSelectedId(s.id)
+          return
+        }
       }
     }
-    for (const s of [...slices].reverse()) {
-      if (inside(s, p)) {
-        inter.current = { mode: 'move', id: s.id, sx: p.x, sy: p.y, orig: { ...s } }
-        setSelectedId(s.id)
-        return
-      }
-    }
-    inter.current = { mode: 'draw', sx: p.x, sy: p.y, tool: drawTool }
-    setSelectedId(null)
+    inter.current = { mode: 'draw', sx: p.x, sy: p.y, tool: drawTool, merge }
+    if (!merge) setSelectedId(null)
     if (drawTool === 'lasso') {
       lassoRef.current = [p]
       setDraftBoth({ id: '', x: p.x, y: p.y, w: 0, h: 0, name: '', shape: 'lasso', pts: [p] })
@@ -557,10 +609,16 @@ export function ImageSlicer() {
     inter.current = null
     if (it?.mode === 'draw') {
       const d = draftRef.current
-      if (d && d.w > 3 && d.h > 3 && !(d.shape === 'lasso' && (d.pts?.length ?? 0) < 3)) {
+      const valid = d && d.w > 3 && d.h > 3 && !(d.shape === 'lasso' && (d.pts?.length ?? 0) < 3)
+      const cur = it.merge ? slices.find((s) => s.id === selectedId) : undefined
+      if (valid && cur) {
+        // Shift-drag: add the drawn shape to the selected part
+        const merged = unionInto(cur, sliceMaskCanvas(d as Slice), d!.x, d!.y, d!.w, d!.h)
+        setSlices((prev) => prev.map((s) => (s.id === cur.id ? merged : s)))
+      } else if (valid) {
         const id = uid()
         const name = `part${counter.current++}` // named outside the updater: StrictMode runs updaters twice
-        setSlices((prev) => [...prev, { ...d, id, name }])
+        setSlices((prev) => [...prev, { ...d!, id, name }])
         setSelectedId(id)
       }
       setDraftBoth(null)
@@ -840,7 +898,9 @@ export function ImageSlicer() {
             <div className="hint">
               Draw a box, oval or lasso — oval/lasso parts are cut to the shape, so you can
               grab a knob or an eye straight off the sheet. <b>🪄 Wand</b> does it with one
-              click on the part. Or use <b>Auto-detect</b> / <b>Grid</b>. <b>Wheel</b> zooms,{' '}
+              click on the part. <b>Shift</b>+click/drag adds the region to the selected part —
+              combine several picks into one part. Or use <b>Auto-detect</b> / <b>Grid</b>.{' '}
+              <b>Wheel</b> zooms,{' '}
               <b>Space</b>/middle-drag pans. Click a box to select; drag to move, corner to
               resize, <b>arrows</b> to nudge {selected ? '(Shift = 10px)' : ''}, Delete to
               remove. Sheet is {natW}×{natH}px.
