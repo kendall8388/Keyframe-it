@@ -116,7 +116,13 @@ const MAX_W = 760
 const MAX_H = 600
 
 type Pt = { x: number; y: number }
-type Layer = { id: string; name: string; visible: boolean; opacity: number; mode: GlobalCompositeOperation }
+// a live text layer: its pixels are always regenerated from this meta, so the text stays
+// editable (string, font, styling, position) until the layer is painted on (→ rasterized)
+type TextMeta = {
+  str: string; font: string; size: number; bold: boolean; italic: boolean
+  outline: number; fill: string; stroke: string; x: number; y: number
+}
+type Layer = { id: string; name: string; visible: boolean; opacity: number; mode: GlobalCompositeOperation; text?: TextMeta }
 
 const BLEND_MODES: [GlobalCompositeOperation, string][] = [
   ['source-over', 'Normal'],
@@ -230,6 +236,8 @@ export function ImageEditor() {
   // and styling; commit rasterizes onto the active layer. Custom fonts load via FontFace.
   const textAnchor = useRef<Pt | null>(null)
   const commitTextRef = useRef<() => void>(() => {})
+  const applyTextEditRef = useRef<() => void>(() => {}) // latest applyTextEdit (declared below the early return)
+  const textEditSnap = useRef<string | null>(null) // layer id already snapshotted this edit session
   const fontInput = useRef<HTMLInputElement>(null)
   const [textStr, setTextStr] = useState('WILD')
   const [fontFamily, setFontFamily] = useState('Impact')
@@ -239,7 +247,7 @@ export function ImageEditor() {
   const [textOutline, setTextOutline] = useState(6)
   const [customFonts, setCustomFonts] = useState<string[]>([])
   const lassoPix = useRef<ImageData | null>(null) // composite pixels cached for magnetic edge-snap
-  const moveRef = useRef<{ x: number; y: number; src: HTMLCanvasElement; layerId: string } | null>(null) // move-tool drag
+  const moveRef = useRef<{ x: number; y: number; src: HTMLCanvasElement; layerId: string; dx: number; dy: number } | null>(null) // move-tool drag
   // free-transform of the active layer
   const tfSrc = useRef<HTMLCanvasElement | null>(null)
   // when transforming a SELECTION (not the whole layer): the layer minus the selected pixels,
@@ -661,8 +669,27 @@ export function ImageEditor() {
     } catch { /* corrupt storage — ignore */ }
   }, [])
 
-  // live text preview: redraw the overlay whenever the text or its styling changes
+  // selecting a text layer with the Text tool loads its meta into the controls (edit mode);
+  // switching layer or tool also starts a fresh undo session for live edits
   useEffect(() => {
+    textEditSnap.current = null
+    if (tool !== 'text') return
+    const m = layers.find((l) => l.id === activeId)?.text
+    if (!m) return
+    setTextStr(m.str)
+    setFontFamily(m.font)
+    setFontSize(m.size)
+    setFontBold(m.bold)
+    setFontItalic(m.italic)
+    setTextOutline(m.outline)
+    setColor(m.fill)
+    setBgColor(m.stroke)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tool, activeId])
+
+  // text options changed: live-edit the active text layer, and refresh the drafting preview
+  useEffect(() => {
+    applyTextEditRef.current()
     if (textAnchor.current) drawOverlayRef.current()
   }, [textStr, fontFamily, fontSize, fontBold, fontItalic, textOutline, color, bgColor])
 
@@ -928,15 +955,21 @@ export function ImageEditor() {
     setDims(snap.dims)
     setLayers(snap.layers.map((L) => L.meta))
     setActiveId(snap.activeId)
+    textEditSnap.current = null // undo/redo ends any live text-edit session
   }
   // call BEFORE a mutating op: pushes the pre-op state so it can be undone (and kills the redo
-  // chain, since a fresh edit invalidates any redo history).
-  const snapshot = () => {
+  // chain, since a fresh edit invalidates any redo history). By default a mutating op also
+  // rasterizes the active layer's live text (painting on a text layer converts it to pixels —
+  // undo brings the editability back); text/move/layer-management ops pass false to keep it.
+  const snapshot = (rasterizeText = true) => {
     undoStack.current.push(captureSnap())
     if (undoStack.current.length > 12) undoStack.current.shift()
     redoStack.current = []
     setCanUndo(true)
     setCanRedo(false)
+    if (rasterizeText) {
+      setLayers((ls) => ls.map((l) => (l.id === activeId && l.text ? { ...l, text: undefined } : l)))
+    }
   }
   const undo = () => {
     const snap = undoStack.current.pop()
@@ -1467,10 +1500,10 @@ export function ImageEditor() {
           flashMsg(`Layer: ${layers.find((l) => l.id === targetId)?.name ?? ''}`)
         }
       }
-      snapshot()
+      snapshot(false) // moving a text layer keeps it editable (its anchor syncs on release)
       const src = makeCanvas(dims.w, dims.h)
       src.getContext('2d')!.drawImage(canvases.current.get(targetId)!, 0, 0)
-      moveRef.current = { x: p.x, y: p.y, src, layerId: targetId }
+      moveRef.current = { x: p.x, y: p.y, src, layerId: targetId, dx: 0, dy: 0 }
       drawing.current = true
       return
     }
@@ -1493,7 +1526,13 @@ export function ImageEditor() {
       return
     }
     if (drawTool === 'text') {
-      // click positions the text (drag to fine-tune); commit via Enter or the ✔ button
+      if (layers.find((l) => l.id === activeId)?.text) {
+        // editing an existing text layer: click (and drag) moves it live
+        updateTextLayer({ x: p.x, y: p.y })
+        drawing.current = true
+        return
+      }
+      // drafting: click positions the pending text; commit via Enter or ✔ Place
       textAnchor.current = p
       drawing.current = true
       drawOverlay()
@@ -1630,7 +1669,9 @@ export function ImageEditor() {
         const ctx = cv.getContext('2d', { willReadFrequently: true })!
         ctx.clearRect(0, 0, dims.w, dims.h)
         // integer offsets only — a fractional drawImage resamples the whole layer (permanent blur)
-        ctx.drawImage(m.src, Math.round(p.x - m.x), Math.round(p.y - m.y))
+        m.dx = Math.round(p.x - m.x)
+        m.dy = Math.round(p.y - m.y)
+        ctx.drawImage(m.src, m.dx, m.dy)
         scheduleRecomposite()
       }
       return
@@ -1654,8 +1695,12 @@ export function ImageEditor() {
     }
     if (!drawing.current) return
     if (drawTool === 'text') {
-      textAnchor.current = p // drag repositions the pending text
-      scheduleOverlay()
+      if (layers.find((l) => l.id === activeId)?.text) {
+        updateTextLayer({ x: p.x, y: p.y }) // dragging moves the live text layer
+      } else {
+        textAnchor.current = p // drag repositions the pending text
+        scheduleOverlay()
+      }
       return
     }
     if (drawTool === 'pathpen' && penDrag.current) {
@@ -1705,6 +1750,13 @@ export function ImageEditor() {
       return
     }
     if (drawTool === 'move') {
+      const m = moveRef.current
+      if (m && (m.dx || m.dy)) {
+        // keep a moved text layer's anchor in sync so re-editing renders where it now sits
+        setLayers((ls) => ls.map((l) => (l.id === m.layerId && l.text
+          ? { ...l, text: { ...l.text, x: l.text.x + m.dx, y: l.text.y + m.dy } }
+          : l)))
+      }
       moveRef.current = null
       drawing.current = false
       return
@@ -1925,42 +1977,83 @@ export function ImageEditor() {
     actx().drawImage(buf, 0, 0)
     recomposite()
   }
-  /** Render the text-tool string at an anchor: outline in the background colour (thick,
-   * rounded — the slot-symbol look), fill in the foreground colour, centred on the anchor. */
-  const drawTextInto = (g: CanvasRenderingContext2D, at: Pt) => {
-    g.font = `${fontItalic ? 'italic ' : ''}${fontBold ? 'bold ' : ''}${fontSize}px "${fontFamily}"`
+  /** Render a text layer's meta: outline in its stroke colour (thick, rounded — the
+   * slot-symbol look), fill on top, centred on its anchor. */
+  const renderTextMeta = (g: CanvasRenderingContext2D, m: TextMeta) => {
+    g.font = `${m.italic ? 'italic ' : ''}${m.bold ? 'bold ' : ''}${m.size}px "${m.font}"`
     g.textAlign = 'center'
     g.textBaseline = 'middle'
     g.lineJoin = 'round'
-    if (textOutline > 0) {
-      g.strokeStyle = bgColor
-      g.lineWidth = textOutline
-      g.strokeText(textStr, at.x, at.y)
+    if (m.outline > 0) {
+      g.strokeStyle = m.stroke
+      g.lineWidth = m.outline
+      g.strokeText(m.str, m.x, m.y)
     }
-    g.fillStyle = color
-    g.fillText(textStr, at.x, at.y)
+    g.fillStyle = m.fill
+    g.fillText(m.str, m.x, m.y)
   }
-  /** Rasterize the text onto the active layer (clipped to the selection when one is active). */
+  /** The current tool-options as a TextMeta anchored at `at`. */
+  const currentTextMeta = (at: Pt): TextMeta => ({
+    str: textStr, font: fontFamily, size: fontSize, bold: fontBold, italic: fontItalic,
+    outline: textOutline, fill: color, stroke: bgColor, x: at.x, y: at.y,
+  })
+  /** Drafting preview (before a layer exists) — exactly what Place will create. */
+  const drawTextInto = (g: CanvasRenderingContext2D, at: Pt) => renderTextMeta(g, currentTextMeta(at))
+  /** Place → a NEW editable text layer above the active one. The layer keeps its TextMeta,
+   * so string / font / styling / position stay editable until it's painted on. */
   const commitText = () => {
     const at = textAnchor.current
     if (!at || !textStr.trim()) {
       flashMsg(at ? 'Type some text first' : 'Click the canvas to place the text first')
       return
     }
-    snapshot()
-    const buf = makeCanvas(dims.w, dims.h)
-    const b = buf.getContext('2d')!
-    drawTextInto(b, at)
-    if (selMask.current) {
-      b.globalCompositeOperation = 'destination-in'
-      b.drawImage(selMask.current, 0, 0)
-    }
-    actx().drawImage(buf, 0, 0)
-    recomposite()
+    snapshot(false)
+    const meta = currentTextMeta(at)
+    const id = newId()
+    const cv = makeCanvas(dims.w, dims.h)
+    renderTextMeta(cv.getContext('2d')!, meta)
+    canvases.current.set(id, cv)
+    setLayers((ls) => {
+      const i = ls.findIndex((l) => l.id === activeId)
+      const next = ls.slice()
+      next.splice(i + 1, 0, { id, name: `T: ${meta.str}`.slice(0, 26), visible: true, opacity: 1, mode: 'source-over', text: meta })
+      return next
+    })
+    setActiveId(id)
     textAnchor.current = null
     drawOverlay()
-    flashMsg('Text placed')
+    flashMsg(`Text layer “${meta.str}” — still editable while the Text tool is on it`)
   }
+  /** Live-edit the active text layer: merge a patch into its meta and regenerate its pixels.
+   * One undo snapshot per edit session (first change after selecting the layer). */
+  const updateTextLayer = (patch: Partial<TextMeta>) => {
+    const L = layers.find((l) => l.id === activeId)
+    if (!L?.text) return
+    const m = { ...L.text, ...patch }
+    if (JSON.stringify(m) === JSON.stringify(L.text)) return
+    if (textEditSnap.current !== activeId) {
+      snapshot(false)
+      textEditSnap.current = activeId
+    }
+    const cv = canvases.current.get(activeId)
+    if (!cv) return
+    const g = cv.getContext('2d')!
+    g.clearRect(0, 0, dims.w, dims.h)
+    renderTextMeta(g, m)
+    setLayers((ls) => ls.map((l) => (l.id === activeId ? { ...l, name: `T: ${m.str}`.slice(0, 26), text: m } : l)))
+    scheduleRecomposite()
+  }
+  /** Controls → live edit (runs from the options-effect while the Text tool is on a text layer). */
+  const applyTextEdit = () => {
+    if (tool !== 'text') return
+    const L = layers.find((l) => l.id === activeId)
+    if (!L?.text) return
+    updateTextLayer({
+      str: textStr, font: fontFamily, size: fontSize, bold: fontBold, italic: fontItalic,
+      outline: textOutline, fill: color, stroke: bgColor,
+    })
+  }
+  applyTextEditRef.current = applyTextEdit
   /** Load a user font file via FontFace and persist it (size-capped) for future sessions. */
   const loadFontFile = async (file: File) => {
     const name = file.name.replace(/\.[^.]+$/, '').replace(/[^\w -]/g, '').trim() || 'CustomFont'
@@ -2298,7 +2391,7 @@ export function ImageEditor() {
   /** Add an image as a NEW layer, fit (contain) and centred on the canvas — scales the image
    *  UP to fill the canvas if it's smaller, DOWN if it's larger. */
   const addImageLayer = (img: HTMLImageElement, name = 'Image') => {
-    snapshot()
+    snapshot(false)
     const id = newId()
     const cv = makeCanvas(dims.w, dims.h)
     const iw = img.naturalWidth || 1, ih = img.naturalHeight || 1
@@ -2350,7 +2443,7 @@ export function ImageEditor() {
   }
 
   const duplicateLayer = () => {
-    snapshot()
+    snapshot(false)
     const id = newId()
     const cp = makeCanvas(dims.w, dims.h)
     cp.getContext('2d')!.drawImage(active(), 0, 0)
@@ -2365,7 +2458,7 @@ export function ImageEditor() {
   }
   const deleteLayer = () => {
     if (layers.length <= 1) return
-    snapshot()
+    snapshot(false)
     const i = layers.findIndex((l) => l.id === activeId)
     canvases.current.delete(activeId)
     const next = layers.filter((l) => l.id !== activeId)
@@ -2373,7 +2466,7 @@ export function ImageEditor() {
     setActiveId(next[Math.min(i, next.length - 1)].id)
   }
   const moveLayer = (dir: -1 | 1) => {
-    snapshot()
+    snapshot(false)
     setLayers((ls) => {
       const i = ls.findIndex((l) => l.id === activeId)
       const j = i + dir
@@ -2921,8 +3014,17 @@ export function ImageEditor() {
                 <button className={'mini' + (fontBold ? ' on' : '')} onClick={() => setFontBold(!fontBold)} title="Bold"><b>B</b></button>
                 <button className={'mini' + (fontItalic ? ' on' : '')} onClick={() => setFontItalic(!fontItalic)} title="Italic"><i>I</i></button>
                 <label className="field tiny"><span>outline</span><input type="range" min={0} max={40} value={textOutline} onChange={(e) => setTextOutline(+e.target.value)} /><span className="range-val">{textOutline}</span></label>
-                <button className="mini accent" onClick={commitText} title="Paint the text onto the active layer (Enter)">✔ Place</button>
-                <span className="ie-hint">Click the canvas to position (drag to nudge) · fill = foreground colour · outline = background colour</span>
+                {layers.find((l) => l.id === activeId)?.text ? (
+                  <>
+                    <button className="mini" onClick={() => { textAnchor.current = { x: dims.w / 2, y: dims.h / 2 }; commitText() }} title="Start another text layer (placed at the centre — click the canvas to move it)">＋ New text</button>
+                    <span className="ie-hint">✎ Editing this text layer — changes apply LIVE · click/drag the canvas to move it · painting on it with other tools turns it into plain pixels</span>
+                  </>
+                ) : (
+                  <>
+                    <button className="mini accent" onClick={commitText} title="Place as a new EDITABLE text layer (Enter) — reselect it with the Text tool any time to change the wording or style">✔ Place</button>
+                    <span className="ie-hint">Click the canvas to position (drag to nudge) · fill = foreground · outline = background · Place makes an editable “T:” layer</span>
+                  </>
+                )}
               </div>
             )}
             {(tool === 'shape' || tool === 'dstamp') && (
