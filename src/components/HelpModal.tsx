@@ -313,6 +313,7 @@ const SECTIONS: DocSection[] = [
         { k: 'Enter / Backspace / Esc', d: 'Close / remove last point / cancel a polygon-lasso outline' },
         { k: 'Q + drag', d: 'Select brush — paint a selection (Alt removes from it)' },
         { k: 'Ctrl/⌘ + J', d: 'Copy the selection to a new layer (Shift = cut)' },
+        { k: 'Ctrl/⌘ + D', d: 'Deselect' },
         { k: '[ / ]', d: 'Brush size down / up' },
         { k: 'X', d: 'Swap foreground / background colour' },
         { k: 'D', d: 'Reset to default black / white' },

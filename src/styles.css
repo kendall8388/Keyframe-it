@@ -3946,7 +3946,7 @@ button.ai-btn:hover:not(:disabled) {
 }
 .ie-sec-toggle:hover { color: var(--text, #e8edf6); }
 .ie-sec-toggle .chev { width: 11px; opacity: 0.8; flex: none; }
-.ie-sec-toggle > span:last-child { margin-left: auto; }
+.ie-sec-hx { margin-left: auto; } /* only the header's action cluster floats right — never the title/chevron */
 .ie-toolgroup { position: relative; }
 .ie-toolgroup > button { position: relative; }
 .ie-toolgroup-corner {

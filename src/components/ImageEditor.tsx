@@ -47,7 +47,7 @@ function IESec(props: { id: string; title: React.ReactNode; headExtra?: React.Re
     <div className={'ie-sec' + (props.className ? ' ' + props.className : '')}>
       <div className="ie-sec-h ie-sec-toggle" onClick={toggle} role="button" title={open ? 'Collapse' : 'Expand'}>
         <span className="chev">{open ? '▾' : '▸'}</span> {props.title}
-        {props.headExtra && <span onClick={(e) => e.stopPropagation()}>{props.headExtra}</span>}
+        {props.headExtra && <span className="ie-sec-hx" onClick={(e) => e.stopPropagation()}>{props.headExtra}</span>}
       </div>
       {open && props.children}
     </div>
@@ -450,6 +450,7 @@ export function ImageEditor() {
         return
       }
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return }
+      if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); if (selMask.current) clearSel(); return } // deselect (and block the browser's bookmark shortcut)
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return }
       if (mod && e.key.toLowerCase() === 'j') { e.preventDefault(); selToLayerRef.current(e.shiftKey); return }
       if (mod) return // leave other Ctrl/Cmd combos alone
@@ -2204,7 +2205,7 @@ export function ImageEditor() {
                 <button className="mini" disabled={!hasSel} onClick={() => selToLayer(false)} title="Copy the selected pixels to a new layer (Ctrl+J)">⧉ Copy → layer</button>
                 <button className="mini" disabled={!hasSel} onClick={() => selToLayer(true)} title="Cut the selected pixels to a new layer (Ctrl+Shift+J)">✂ Cut → layer</button>
                 <button className="mini accent" disabled={!hasSel} onClick={enterTransform} title="Move, scale & rotate JUST the selected pixels with handles — the rest of the layer stays put (T)">⛶ Transform</button>
-                <button className="mini" disabled={!hasSel} onClick={clearSel}>Clear</button>
+                <button className="mini" disabled={!hasSel} onClick={clearSel} title="Deselect (Ctrl/⌘+D)">Deselect</button>
               </div>
             )}
 
