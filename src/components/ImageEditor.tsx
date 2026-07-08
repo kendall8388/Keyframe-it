@@ -118,7 +118,10 @@ const MAX_H = 600
 type Pt = { x: number; y: number }
 // a live text layer: its pixels are always regenerated from this meta, so the text stays
 // editable (string, font, styling, position) until the layer is painted on (→ rasterized)
-type TextWarp = { kind: 'arc' | 'wave'; bend: number } // bend -100..100
+type WarpKind =
+  | 'arc' | 'arch' | 'bulge' | 'shellL' | 'shellU' | 'flag' | 'wave'
+  | 'fish' | 'rise' | 'fisheye' | 'inflate' | 'squeeze' | 'twist'
+type TextWarp = { kind: WarpKind; bend: number } // bend -100..100
 type TextMeta = {
   str: string; font: string; size: number; bold: boolean; italic: boolean
   outline: number; fill: string; stroke: string; x: number; y: number
@@ -247,7 +250,7 @@ export function ImageEditor() {
   const [fontBold, setFontBold] = useState(true)
   const [fontItalic, setFontItalic] = useState(false)
   const [textOutline, setTextOutline] = useState(6)
-  const [textWarp, setTextWarp] = useState<'none' | 'arc' | 'wave'>('none')
+  const [textWarp, setTextWarp] = useState<'none' | WarpKind>('none')
   const [textBend, setTextBend] = useState(50)
   const [customFonts, setCustomFonts] = useState<string[]>([])
   const lassoPix = useRef<ImageData | null>(null) // composite pixels cached for magnetic edge-snap
@@ -2006,34 +2009,75 @@ export function ImageEditor() {
     const chars = [...m.str]
     const widths = chars.map((c) => g.measureText(c).width)
     const total = Math.max(1, widths.reduce((a, b) => a + b, 0))
-    // each character's placement: position on the curve + tangent rotation
-    const place = (s: number): { px: number; py: number; rot: number } => {
-      if (m.warp!.kind === 'arc') {
-        // bend>0 arcs upward (rainbow): circle centre sits |R| below the anchor
-        const angTotal = (bend / 100) * Math.PI // up to ±180° across the whole string
-        const R = total / Math.abs(angTotal)
-        const sign = bend > 0 ? 1 : -1
-        const a = s / R
-        return { px: m.x + R * Math.sin(a), py: m.y + sign * R * (1 - Math.cos(a)), rot: sign * a }
-      }
-      // wave: one full sine across the string, amplitude scaled by bend
-      const amp = (bend / 100) * m.size * 0.6
-      const ph = (s / total) * Math.PI * 2
-      return { px: m.x + s, py: m.y + amp * Math.sin(ph), rot: Math.atan((amp * Math.cos(ph) * Math.PI * 2) / total) }
-    }
+    const b = bend / 100
+    const kind = m.warp!.kind
+    const bell = (t: number) => 1 - (2 * t - 1) ** 2 // 0 at the ends, 1 in the middle
+    // shape parameter along the string (0..1, from unscaled widths)…
+    let cum = 0
+    const ts = chars.map((_, i) => {
+      const t = (cum + widths[i] / 2) / total
+      cum += widths[i]
+      return t
+    })
+    // …then each character's scale (kind-dependent)…
+    const scales = ts.map((t) => {
+      let sx = 1, sy = 1
+      if (kind === 'bulge' || kind === 'shellL' || kind === 'shellU') sy = 1 + 0.8 * b * bell(t)
+      else if (kind === 'fish') sx = 1 + 0.7 * b * bell(t)
+      else if (kind === 'fisheye') sx = sy = 1 + 1.4 * b * bell(t) ** 3
+      else if (kind === 'inflate') sx = sy = 1 + 0.5 * b * bell(t)
+      else if (kind === 'squeeze') sy = 1 + 0.6 * b * (1 - 2 * bell(t))
+      return { sx: Math.max(0.15, sx), sy: Math.max(0.15, sy) }
+    })
+    // …and scaled advances, so wider/narrower letters don't overlap or gap
+    const advs = widths.map((w, i) => w * scales[i].sx)
+    const sTotal = Math.max(1, advs.reduce((a, c) => a + c, 0))
     const pass = (mode: 'stroke' | 'fill') => {
-      let cum = 0
+      let adv = 0
       for (let i = 0; i < chars.length; i++) {
-        const s = cum + widths[i] / 2 - total / 2
-        cum += widths[i]
+        const s = adv + advs[i] / 2 - sTotal / 2 // arc-length from the string centre
+        adv += advs[i]
         if (chars[i].trim() === '') continue
-        const { px, py, rot } = place(s)
+        const t = ts[i]
+        const { sx, sy } = scales[i]
+        let px = m.x + s, py = m.y, rot = 0
+        if (kind === 'arc') {
+          // bend>0 arcs upward (rainbow): circle centre sits |R| below the anchor
+          const angTotal = b * Math.PI // up to ±180° across the whole string
+          const R = sTotal / Math.abs(angTotal)
+          const sign = b > 0 ? 1 : -1
+          const a = s / R
+          px = m.x + R * Math.sin(a)
+          py = m.y + sign * R * (1 - Math.cos(a))
+          rot = sign * a
+        } else if (kind === 'arch') {
+          py = m.y - b * m.size * 0.8 * bell(t) // parabolic lift, letters stay upright
+        } else if (kind === 'shellL') {
+          py += (sy - 1) * m.size * 0.5 // extra height grows DOWNWARD (top edge stays)
+        } else if (kind === 'shellU') {
+          py -= (sy - 1) * m.size * 0.5 // extra height grows UPWARD (bottom edge stays)
+        } else if (kind === 'flag') {
+          py = m.y + b * m.size * 0.5 * Math.sin(t * Math.PI * 3) // 1.5 ripples, upright letters
+        } else if (kind === 'wave') {
+          const amp = b * m.size * 0.6 // one full sine, letters tilt along the slope
+          const ph = (s / sTotal) * Math.PI * 2
+          py = m.y + amp * Math.sin(ph)
+          rot = Math.atan((amp * Math.cos(ph) * Math.PI * 2) / sTotal)
+        } else if (kind === 'fish') {
+          py = m.y + b * m.size * 0.2 * Math.sin(t * Math.PI * 2) // body swells, slight S-curve
+        } else if (kind === 'rise') {
+          py = m.y - b * s * 0.35 // constant slope up (or down) across the string
+          rot = -Math.atan(0.35 * b)
+        } else if (kind === 'twist') {
+          rot = b * (t - 0.5) * Math.PI // rotation sweeps ±90° end to end at full bend
+        }
         g.save()
         g.translate(px, py)
         g.rotate(rot)
+        if (sx !== 1 || sy !== 1) g.scale(sx, sy)
         if (mode === 'stroke') {
           g.strokeStyle = m.stroke
-          g.lineWidth = m.outline
+          g.lineWidth = m.outline / ((sx + sy) / 2) // keep the outline visually uniform
           g.strokeText(chars[i], 0, 0)
         } else {
           g.fillStyle = m.fill
@@ -3069,10 +3113,21 @@ export function ImageEditor() {
                 <button className={'mini' + (fontBold ? ' on' : '')} onClick={() => setFontBold(!fontBold)} title="Bold"><b>B</b></button>
                 <button className={'mini' + (fontItalic ? ' on' : '')} onClick={() => setFontItalic(!fontItalic)} title="Italic"><i>I</i></button>
                 <label className="field tiny"><span>outline</span><input type="range" min={0} max={40} value={textOutline} onChange={(e) => setTextOutline(+e.target.value)} /><span className="range-val">{textOutline}</span></label>
-                <select value={textWarp} onChange={(e) => setTextWarp(e.target.value as typeof textWarp)} title="Warp the text along a curve — Arc curves it over a badge, Wave makes it undulate">
+                <select value={textWarp} onChange={(e) => setTextWarp(e.target.value as typeof textWarp)} title="Warp the text — Photoshop-style styles; bend sets how strongly (negative flips most of them)">
                   <option value="none">Straight</option>
                   <option value="arc">⌒ Arc</option>
+                  <option value="arch">◠ Arch</option>
+                  <option value="bulge">◎ Bulge</option>
+                  <option value="shellL">⌄ Shell lower</option>
+                  <option value="shellU">⌃ Shell upper</option>
+                  <option value="flag">⚑ Flag</option>
                   <option value="wave">〜 Wave</option>
+                  <option value="fish">⋈ Fish</option>
+                  <option value="rise">⟋ Rise</option>
+                  <option value="fisheye">◉ Fish eye</option>
+                  <option value="inflate">◯ Inflate</option>
+                  <option value="squeeze">⧖ Squeeze</option>
+                  <option value="twist">↻ Twist</option>
                 </select>
                 {textWarp !== 'none' && (
                   <label className="field tiny"><span>bend</span><input type="range" min={-100} max={100} value={textBend} onChange={(e) => setTextBend(+e.target.value)} /><span className="range-val">{textBend}</span></label>
