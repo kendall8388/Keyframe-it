@@ -158,6 +158,8 @@ export function ImageEditor() {
   const selMask = useRef<HTMLCanvasElement | null>(null) // raster selection mask (white=selected), null=whole image
   const maskSub = useRef(false) // select-brush stroke is subtracting (Alt held at pointerdown)
   const selToLayerRef = useRef<(cut: boolean) => void>(() => {}) // latest selToLayer, for the keyboard handler
+  const selectAllRef = useRef<() => void>(() => {}) // latest selectAll / invertSel, same reason
+  const invertSelRef = useRef<() => void>(() => {})
   const scratchRef = useRef<HTMLCanvasElement | null>(null) // reused buffer for masked paint ops
   const lassoPts = useRef<Pt[]>([])
   const polyHover = useRef<Pt | null>(null) // polygon lasso: live rubber-band endpoint
@@ -208,6 +210,8 @@ export function ImageEditor() {
   const [selVariant, setSelVariant] = useState<Tool>('lasso')
   const [selFlyout, setSelFlyout] = useState(false)
   const flyTimer = useRef<number | null>(null)
+  // right-click context menu on the canvas (Photoshop-style; never disturbs the selection)
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null)
   const [transforming, setTransforming] = useState(false) // free-transform mode (active layer)
   const [picker, setPicker] = useState<{ which: 'fg' | 'bg'; x: number; y: number } | null>(null)
   const [layers, setLayers] = useState<Layer[]>([])
@@ -384,6 +388,13 @@ export function ImageEditor() {
     window.addEventListener('pointerdown', close)
     return () => window.removeEventListener('pointerdown', close)
   }, [selFlyout])
+  // any click outside closes the canvas context menu (the menu itself stops propagation)
+  useEffect(() => {
+    if (!ctxMenu) return
+    const close = () => setCtxMenu(null)
+    window.addEventListener('pointerdown', close)
+    return () => window.removeEventListener('pointerdown', close)
+  }, [ctxMenu])
   // redraw the navigator rectangle when the view (zoom/pan) changes or it's expanded
   useEffect(updateNav, [zoom, pan, dims, navOpen])
   // keep pan in-bounds / re-centred when zoom, document, or viewport size changes
@@ -451,6 +462,8 @@ export function ImageEditor() {
       }
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return }
       if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); if (selMask.current) clearSel(); return } // deselect (and block the browser's bookmark shortcut)
+      if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); selectAllRef.current(); return } // select all (blocks the browser's text select-all)
+      if (mod && e.key.toLowerCase() === 'i' && e.shiftKey) { e.preventDefault(); invertSelRef.current(); return } // invert selection (Ctrl+Shift+I, Photoshop-style)
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return }
       if (mod && e.key.toLowerCase() === 'j') { e.preventDefault(); selToLayerRef.current(e.shiftKey); return }
       if (mod) return // leave other Ctrl/Cmd combos alone
@@ -1158,6 +1171,8 @@ export function ImageEditor() {
   const tfCenterMapped = () => ({ x: tfCenter().x + tf.current.tx, y: tfCenter().y + tf.current.ty })
 
   const onDown = (e: React.PointerEvent) => {
+    if (e.button === 2) return // right-click opens the context menu — it must never start a drag or touch the selection
+    setCtxMenu(null)
     try { dispRef.current!.setPointerCapture(e.pointerId) } catch {}
     if (transforming) {
       const p = toPx(e)
@@ -1428,6 +1443,43 @@ export function ImageEditor() {
     setHasSel(false)
     drawOverlay()
   }
+  const selectAll = () => {
+    const mask = makeCanvas(dims.w, dims.h)
+    const m = mask.getContext('2d')!
+    m.fillStyle = '#fff'
+    m.fillRect(0, 0, dims.w, dims.h)
+    selMask.current = mask
+    setHasSel(true)
+    drawOverlay()
+  }
+  /** Invert the selection — the classic "select the background, invert, get the subject". */
+  const invertSel = () => {
+    if (!selMask.current) return
+    const mask = makeCanvas(dims.w, dims.h)
+    const m = mask.getContext('2d')!
+    m.fillStyle = '#fff'
+    m.fillRect(0, 0, dims.w, dims.h)
+    m.globalCompositeOperation = 'destination-out'
+    m.drawImage(selMask.current, 0, 0)
+    m.globalCompositeOperation = 'source-over'
+    selMask.current = mask
+    setHasSel(true)
+    drawOverlay()
+  }
+  /** Fill the selected pixels with the foreground colour on the active layer. */
+  const fillSel = () => {
+    if (!selMask.current) return
+    snapshot()
+    const buf = makeCanvas(dims.w, dims.h)
+    const b = buf.getContext('2d')!
+    b.fillStyle = color
+    b.fillRect(0, 0, dims.w, dims.h)
+    b.globalCompositeOperation = 'destination-in'
+    b.drawImage(selMask.current, 0, 0)
+    actx().drawImage(buf, 0, 0)
+    recomposite()
+    flashMsg('Filled selection')
+  }
   // grow a white selection mask outward by `n` px (8-connected) so deleting it also takes the
   // anti-aliased rim that sits just outside the tolerance boundary.
   const grownMask = (mask: HTMLCanvasElement, n: number) => {
@@ -1488,6 +1540,8 @@ export function ImageEditor() {
     flashMsg(cut ? 'Selection cut to a new layer' : 'Selection copied to a new layer')
   }
   selToLayerRef.current = selToLayer
+  selectAllRef.current = selectAll
+  invertSelRef.current = invertSel
   // defringe the active layer: drop faint (<th) pixels, then erode `n` px off every edge that
   // borders transparency — removes a leftover anti-aliased halo without needing a selection.
   const cleanEdges = () => {
@@ -2135,6 +2189,7 @@ export function ImageEditor() {
                 onPointerDown={onDown}
                 onPointerMove={onMove}
                 onPointerUp={onUp}
+                onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY }) }}
                 onPointerLeave={() => { if (cursorRef.current) cursorRef.current.style.opacity = '0' }}
                 onPointerEnter={() => { if (cursorRef.current && showBrushCursor) cursorRef.current.style.opacity = '1' }}
               />
@@ -2148,6 +2203,32 @@ export function ImageEditor() {
                 <span>⛶ Transforming — drag corners to scale, the top handle to rotate, inside to move</span>
                 <button onClick={cancelTransform} title="Cancel (Esc)">✕ Cancel</button>
                 <button className="accent on" onClick={applyTransform} title="Apply (Enter)">✓ Apply</button>
+              </div>
+            )}
+            {ctxMenu && (
+              <div
+                className="dock-ctx"
+                style={{ left: Math.min(ctxMenu.x, window.innerWidth - 200), top: Math.min(ctxMenu.y, window.innerHeight - (hasSel ? 330 : 120)) }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onContextMenu={(e) => e.preventDefault()}
+              >
+                {hasSel ? (
+                  <>
+                    <button className="dock-ctx-item" onClick={() => { clearSel(); setCtxMenu(null) }}>Deselect <span className="ie-flyout-key">Ctrl+D</span></button>
+                    <button className="dock-ctx-item" onClick={() => { invertSel(); setCtxMenu(null) }}>Invert selection <span className="ie-flyout-key">Ctrl+Shift+I</span></button>
+                    <button className="dock-ctx-item" onClick={() => { enterTransform(); setCtxMenu(null) }}>⛶ Transform selection <span className="ie-flyout-key">T</span></button>
+                    <button className="dock-ctx-item" onClick={() => { selToLayer(false); setCtxMenu(null) }}>⧉ Copy → layer <span className="ie-flyout-key">Ctrl+J</span></button>
+                    <button className="dock-ctx-item" onClick={() => { selToLayer(true); setCtxMenu(null) }}>✂ Cut → layer <span className="ie-flyout-key">Ctrl+Shift+J</span></button>
+                    <button className="dock-ctx-item" onClick={() => { fillSel(); setCtxMenu(null) }}>Fill with colour</button>
+                    <button className="dock-ctx-item" onClick={() => { deleteSel(true); setCtxMenu(null) }}>Delete inside</button>
+                    <button className="dock-ctx-item danger" onClick={() => { deleteSel(false); setCtxMenu(null) }}>Keep only selection</button>
+                  </>
+                ) : (
+                  <>
+                    <button className="dock-ctx-item" onClick={() => { selectAll(); setCtxMenu(null) }}>Select all <span className="ie-flyout-key">Ctrl+A</span></button>
+                    <button className="dock-ctx-item" onClick={() => { enterTransform(); setCtxMenu(null) }}>⛶ Transform layer <span className="ie-flyout-key">T</span></button>
+                  </>
+                )}
               </div>
             )}
             </div>
