@@ -125,7 +125,7 @@ export function ImageSlicer() {
   // shape used when drawing a new slice: box, oval, freehand lasso, or magic wand
   // (wand click flood-fills similar colour and becomes a lasso slice)
   const [drawTool, setDrawTool] = useState<SliceShape | 'wand'>('rect')
-  const [wandTol, setWandTol] = useState(32)
+  const [wandTol, setWandTol] = useState(24)
   // stage view: zoom + pan (screen px), fitted to the viewport when the sheet loads
   const [view, setView] = useState({ z: 1, px: 0, py: 0 })
   const [spaceDown, setSpaceDown] = useState(false)
@@ -298,13 +298,29 @@ export function ImageSlicer() {
     const sy = Math.floor(clamp(p.y, 0, natH - 1))
     const si = (sy * natW + sx) * 4
     if (d[si + 3] < 16) return // clicked transparent background
-    const sr = d[si], sg = d[si + 1], sb = d[si + 2]
-    const tol2 = 3 * wandTol * wandTol
+    // reference colour = 3×3 average around the click, so an antialiased pixel
+    // under the cursor doesn't skew what "similar" means
+    let sr = 0, sg = 0, sb = 0, sn = 0
+    for (let oy = -1; oy <= 1; oy++) {
+      for (let ox = -1; ox <= 1; ox++) {
+        const nx = sx + ox, ny = sy + oy
+        if (nx < 0 || ny < 0 || nx >= natW || ny >= natH) continue
+        const i = (ny * natW + nx) * 4
+        if (d[i + 3] < 16) continue
+        sr += d[i]; sg += d[i + 1]; sb += d[i + 2]; sn++
+      }
+    }
+    sr /= sn; sg /= sn; sb /= sn
+    // per-channel tolerance (Photoshop-style): much stricter on same-hue shades
+    // than a euclidean distance, so neighbouring faces of a shape don't merge
     const match = (q: number) => {
       const i = q * 4
       if (d[i + 3] < 16) return false
-      const dr = d[i] - sr, dg = d[i + 1] - sg, db = d[i + 2] - sb
-      return dr * dr + dg * dg + db * db <= tol2
+      return (
+        Math.abs(d[i] - sr) <= wandTol &&
+        Math.abs(d[i + 1] - sg) <= wandTol &&
+        Math.abs(d[i + 2] - sb) <= wandTol
+      )
     }
     const seed = sy * natW + sx
     const mask = new Uint8Array(natW * natH)

@@ -181,18 +181,36 @@ function subdivideClosed(poly: Pt[], spacing: number): Pt[] {
   return out.length >= 3 ? out : poly
 }
 
+/** One round of Chaikin corner-cutting on a closed polygon — rounds off the pixel
+ *  stair-steps a contour trace leaves behind without shrinking the shape much. */
+function chaikinClosed(poly: Pt[], rounds: number): Pt[] {
+  let out = poly
+  for (let r = 0; r < rounds && out.length >= 3; r++) {
+    const next: Pt[] = []
+    for (let i = 0; i < out.length; i++) {
+      const a = out[i]
+      const b = out[(i + 1) % out.length]
+      next.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 })
+      next.push({ x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 })
+    }
+    out = next
+  }
+  return out
+}
+
 /** Trace the outline of the connected region of `mask` containing `seed` into a
- *  simplified closed polygon (pixel coords, padded outward so antialiased edges
- *  survive a mask-crop). Used by the slicer's magic wand. */
+ *  simplified, smoothed closed polygon (pixel coords, padded outward so antialiased
+ *  edges survive a mask-crop). Used by the slicer's magic wand. */
 export function outlineFromMask(mask: Uint8Array, w: number, h: number, seed: number): Pt[] {
   const { labels, islands } = findIslands(mask, w, h)
   const id = labels[seed]
   if (!id) return []
   const raw = traceContour(labels, w, h, id, islands[id - 1].seed)
   if (raw.length < 3) return []
-  let out = rdpClosed(raw, Math.max(0.8, Math.hypot(w, h) / 900))
+  let out = rdpClosed(raw, 1.2)
   if (out.length < 3) out = raw
-  return padOutward(out, 1.5)
+  out = chaikinClosed(out, 1)
+  return padOutward(out, 1.25)
 }
 
 const pointInPoly = (px: number, py: number, poly: Pt[]): boolean => {
