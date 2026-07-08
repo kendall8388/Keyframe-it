@@ -181,6 +181,20 @@ function subdivideClosed(poly: Pt[], spacing: number): Pt[] {
   return out.length >= 3 ? out : poly
 }
 
+/** Trace the outline of the connected region of `mask` containing `seed` into a
+ *  simplified closed polygon (pixel coords, padded outward so antialiased edges
+ *  survive a mask-crop). Used by the slicer's magic wand. */
+export function outlineFromMask(mask: Uint8Array, w: number, h: number, seed: number): Pt[] {
+  const { labels, islands } = findIslands(mask, w, h)
+  const id = labels[seed]
+  if (!id) return []
+  const raw = traceContour(labels, w, h, id, islands[id - 1].seed)
+  if (raw.length < 3) return []
+  let out = rdpClosed(raw, Math.max(0.8, Math.hypot(w, h) / 900))
+  if (out.length < 3) out = raw
+  return padOutward(out, 1.5)
+}
+
 const pointInPoly = (px: number, py: number, poly: Pt[]): boolean => {
   let inside = false
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {

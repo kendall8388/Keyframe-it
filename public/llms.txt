@@ -121,8 +121,8 @@ every page load, no setup):
 Typical sheet workflow: `getAssetPng(sheet)` to see it → `detectSprites(sheet)` →
 adjust/confirm rects → `sliceAsset(sheet, {addToScene: true})` → `cleanAsset(...)`
 per piece if edges look fringed. (`sliceAsset` cuts rectangles only; the human
-Slice-sheet UI can also cut oval/lasso-shaped parts — suggest it if a rect crop
-would drag in surrounding art.)
+Slice-sheet UI can also cut oval/lasso/magic-wand-shaped parts — suggest it if a
+rect crop would drag in surrounding art.)
 - `await window.keyframe.loadExample('monkey')` — load a demo rig; resolves when the
   doc is actually in (returns bone/part counts, safe to getState() right after)
 - `await window.keyframe.exportSpineJson('4.2')` — the document as Spine JSON, to

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
+import { outlineFromMask } from '../engine/trace'
 
 type SliceShape = 'rect' | 'ellipse' | 'lasso'
 interface Slice {
@@ -121,8 +122,10 @@ export function ImageSlicer() {
   const [addMode, setAddMode] = useState<'scene' | 'rig' | 'assemble' | 'library'>('scene')
   const [rows, setRows] = useState(2)
   const [cols, setCols] = useState(4)
-  // shape used when drawing a new slice: box, oval, or freehand lasso
-  const [drawTool, setDrawTool] = useState<SliceShape>('rect')
+  // shape used when drawing a new slice: box, oval, freehand lasso, or magic wand
+  // (wand click flood-fills similar colour and becomes a lasso slice)
+  const [drawTool, setDrawTool] = useState<SliceShape | 'wand'>('rect')
+  const [wandTol, setWandTol] = useState(32)
   // stage view: zoom + pan (screen px), fitted to the viewport when the sheet loads
   const [view, setView] = useState({ z: 1, px: 0, py: 0 })
   const [spaceDown, setSpaceDown] = useState(false)
@@ -286,6 +289,54 @@ export function ImageSlicer() {
     }
   }
 
+  // magic wand: flood-fill contiguous similar colour from the clicked pixel, trace
+  // the region's outline, and add it as a lasso slice cut exactly to the part
+  const wandAt = (p: { x: number; y: number }) => {
+    const d = pixels.current
+    if (!d) return
+    const sx = Math.floor(clamp(p.x, 0, natW - 1))
+    const sy = Math.floor(clamp(p.y, 0, natH - 1))
+    const si = (sy * natW + sx) * 4
+    if (d[si + 3] < 16) return // clicked transparent background
+    const sr = d[si], sg = d[si + 1], sb = d[si + 2]
+    const tol2 = 3 * wandTol * wandTol
+    const match = (q: number) => {
+      const i = q * 4
+      if (d[i + 3] < 16) return false
+      const dr = d[i] - sr, dg = d[i + 1] - sg, db = d[i + 2] - sb
+      return dr * dr + dg * dg + db * db <= tol2
+    }
+    const seed = sy * natW + sx
+    const mask = new Uint8Array(natW * natH)
+    const stack = [seed]
+    mask[seed] = 1
+    while (stack.length) {
+      const q = stack.pop()!
+      const qx = q % natW, qy = (q / natW) | 0
+      if (qx > 0 && !mask[q - 1] && match(q - 1)) { mask[q - 1] = 1; stack.push(q - 1) }
+      if (qx < natW - 1 && !mask[q + 1] && match(q + 1)) { mask[q + 1] = 1; stack.push(q + 1) }
+      if (qy > 0 && !mask[q - natW] && match(q - natW)) { mask[q - natW] = 1; stack.push(q - natW) }
+      if (qy < natH - 1 && !mask[q + natW] && match(q + natW)) { mask[q + natW] = 1; stack.push(q + natW) }
+    }
+    const pts = outlineFromMask(mask, natW, natH, seed)
+    if (pts.length < 3) return
+    let minX = pts[0].x, minY = pts[0].y, maxX = pts[0].x, maxY = pts[0].y
+    for (const q of pts) {
+      if (q.x < minX) minX = q.x
+      if (q.x > maxX) maxX = q.x
+      if (q.y < minY) minY = q.y
+      if (q.y > maxY) maxY = q.y
+    }
+    if (maxX - minX <= 3 || maxY - minY <= 3) return
+    const id = uid()
+    const name = `part${counter.current++}` // named outside the updater: StrictMode runs updaters twice
+    setSlices((prev) => [...prev, {
+      id, x: minX, y: minY, w: maxX - minX, h: maxY - minY,
+      name, shape: 'lasso' as const, pts,
+    }])
+    setSelectedId(id)
+  }
+
   // ---- pointer interaction: draw new, move/resize an existing box, or pan the view ----
   const nearHandle = (s: Slice, p: { x: number; y: number }) =>
     Math.hypot((p.x - (s.x + s.w)) * view.z, (p.y - (s.y + s.h)) * view.z) < HANDLE
@@ -299,6 +350,11 @@ export function ImageSlicer() {
       return
     }
     const p = toLocal(e)
+    if (drawTool === 'wand') {
+      // wand always selects a region — switch to Box/Oval/Lasso to move existing slices
+      wandAt(p)
+      return
+    }
     for (const s of [...slices].reverse()) {
       if (nearHandle(s, p)) {
         inter.current = { mode: 'resize', id: s.id, sx: p.x, sy: p.y, orig: { ...s } }
@@ -385,7 +441,8 @@ export function ImageSlicer() {
       const d = draftRef.current
       if (d && d.w > 3 && d.h > 3 && !(d.shape === 'lasso' && (d.pts?.length ?? 0) < 3)) {
         const id = uid()
-        setSlices((prev) => [...prev, { ...d, id, name: `part${counter.current++}` }])
+        const name = `part${counter.current++}` // named outside the updater: StrictMode runs updaters twice
+        setSlices((prev) => [...prev, { ...d, id, name }])
         setSelectedId(id)
       }
       setDraftBoth(null)
@@ -569,7 +626,29 @@ export function ImageSlicer() {
                 >
                   ➰ Lasso
                 </button>
+                <button
+                  className={'mini' + (drawTool === 'wand' ? ' on' : '')}
+                  onClick={() => setDrawTool('wand')}
+                  title="Click a part — selects the connected area of similar colour and cuts exactly along its edge"
+                >
+                  🪄 Wand
+                </button>
               </div>
+              {drawTool === 'wand' && (
+                <div className="grid-row">
+                  <label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={255}
+                      value={wandTol}
+                      onChange={(e) => setWandTol(clamp(+e.target.value || 0, 0, 255))}
+                    />{' '}
+                    tolerance
+                  </label>
+                  <span>0 = exact colour · higher grabs more</span>
+                </div>
+              )}
               <button className="mini" onClick={autoDetect} title="Find every sprite automatically (transparent or solid background)">
                 ✨ Auto-detect
               </button>
@@ -630,8 +709,8 @@ export function ImageSlicer() {
             </div>
             <div className="hint">
               Draw a box, oval or lasso — oval/lasso parts are cut to the shape, so you can
-              grab a knob or an eye straight off the sheet. Or use <b>Auto-detect</b> /{' '}
-              <b>Grid</b>. <b>Wheel</b> zooms,{' '}
+              grab a knob or an eye straight off the sheet. <b>🪄 Wand</b> does it with one
+              click on the part. Or use <b>Auto-detect</b> / <b>Grid</b>. <b>Wheel</b> zooms,{' '}
               <b>Space</b>/middle-drag pans. Click a box to select; drag to move, corner to
               resize, <b>arrows</b> to nudge {selected ? '(Shift = 10px)' : ''}, Delete to
               remove. Sheet is {natW}×{natH}px.
