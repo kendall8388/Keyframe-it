@@ -126,6 +126,9 @@ type TextMeta = {
   str: string; font: string; size: number; bold: boolean; italic: boolean
   outline: number; fill: string; stroke: string; x: number; y: number
   warp?: TextWarp // undefined = straight
+  vertical?: boolean // stack the characters top-to-bottom
+  distH?: number // -100..100 — perspective along the string (letters grow toward one end)
+  distV?: number // -100..100 — vertical lean (glyphs shear)
 }
 type Layer = { id: string; name: string; visible: boolean; opacity: number; mode: GlobalCompositeOperation; text?: TextMeta }
 
@@ -252,6 +255,9 @@ export function ImageEditor() {
   const [textOutline, setTextOutline] = useState(6)
   const [textWarp, setTextWarp] = useState<'none' | WarpKind>('none')
   const [textBend, setTextBend] = useState(50)
+  const [textVertical, setTextVertical] = useState(false)
+  const [textDistH, setTextDistH] = useState(0)
+  const [textDistV, setTextDistV] = useState(0)
   const [customFonts, setCustomFonts] = useState<string[]>([])
   const lassoPix = useRef<ImageData | null>(null) // composite pixels cached for magnetic edge-snap
   const moveRef = useRef<{ x: number; y: number; src: HTMLCanvasElement; layerId: string; dx: number; dy: number } | null>(null) // move-tool drag
@@ -693,6 +699,9 @@ export function ImageEditor() {
     setBgColor(m.stroke)
     setTextWarp(m.warp?.kind ?? 'none')
     setTextBend(m.warp?.bend ?? 50)
+    setTextVertical(!!m.vertical)
+    setTextDistH(m.distH ?? 0)
+    setTextDistV(m.distV ?? 0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool, activeId])
 
@@ -700,7 +709,7 @@ export function ImageEditor() {
   useEffect(() => {
     applyTextEditRef.current()
     if (textAnchor.current) drawOverlayRef.current()
-  }, [textStr, fontFamily, fontSize, fontBold, fontItalic, textOutline, textWarp, textBend, color, bgColor])
+  }, [textStr, fontFamily, fontSize, fontBold, fontItalic, textOutline, textWarp, textBend, textVertical, textDistH, textDistV, color, bgColor])
 
   if (!session) return null
 
@@ -1996,7 +2005,11 @@ export function ImageEditor() {
     g.textBaseline = 'middle'
     g.lineJoin = 'round'
     const bend = m.warp ? clampN(m.warp.bend, -100, 100) : 0
-    if (!m.warp || Math.abs(bend) < 3) {
+    const warpOn = !!m.warp && Math.abs(bend) >= 3
+    const vertical = !!m.vertical
+    const dh = clampN(m.distH ?? 0, -100, 100) / 100
+    const dv = clampN(m.distV ?? 0, -100, 100) / 100
+    if (!warpOn && !vertical && !dh && !dv) {
       if (m.outline > 0) {
         g.strokeStyle = m.stroke
         g.lineWidth = m.outline
@@ -2006,20 +2019,24 @@ export function ImageEditor() {
       g.fillText(m.str, m.x, m.y)
       return
     }
+    // per-character layout in STRING SPACE: u runs along the string, v is perpendicular
+    // (screen-down for horizontal text). Vertical orientation just swaps the axes.
     const chars = [...m.str]
-    const widths = chars.map((c) => g.measureText(c).width)
-    const total = Math.max(1, widths.reduce((a, b) => a + b, 0))
+    const baseAdv = vertical
+      ? chars.map(() => m.size * 1.05) // stacked: advance by the em height
+      : chars.map((c) => g.measureText(c).width)
+    const total = Math.max(1, baseAdv.reduce((a, b2) => a + b2, 0))
     const b = bend / 100
-    const kind = m.warp!.kind
+    const kind = warpOn ? m.warp!.kind : null
     const bell = (t: number) => 1 - (2 * t - 1) ** 2 // 0 at the ends, 1 in the middle
-    // shape parameter along the string (0..1, from unscaled widths)…
+    // shape parameter along the string (0..1, from unscaled advances)…
     let cum = 0
     const ts = chars.map((_, i) => {
-      const t = (cum + widths[i] / 2) / total
-      cum += widths[i]
+      const t = (cum + baseAdv[i] / 2) / total
+      cum += baseAdv[i]
       return t
     })
-    // …then each character's scale (kind-dependent)…
+    // …then each character's scale (warp-kind dependent, times the H-distortion perspective)…
     const scales = ts.map((t) => {
       let sx = 1, sy = 1
       if (kind === 'bulge' || kind === 'shellL' || kind === 'shellU') sy = 1 + 0.8 * b * bell(t)
@@ -2027,10 +2044,15 @@ export function ImageEditor() {
       else if (kind === 'fisheye') sx = sy = 1 + 1.4 * b * bell(t) ** 3
       else if (kind === 'inflate') sx = sy = 1 + 0.5 * b * bell(t)
       else if (kind === 'squeeze') sy = 1 + 0.6 * b * (1 - 2 * bell(t))
+      if (dh) { // perspective: letters grow toward one end, shrink toward the other
+        const k = 1 + 0.9 * dh * (t - 0.5)
+        sx *= k
+        sy *= k
+      }
       return { sx: Math.max(0.15, sx), sy: Math.max(0.15, sy) }
     })
     // …and scaled advances, so wider/narrower letters don't overlap or gap
-    const advs = widths.map((w, i) => w * scales[i].sx)
+    const advs = baseAdv.map((w, i) => w * (vertical ? scales[i].sy : scales[i].sx))
     const sTotal = Math.max(1, advs.reduce((a, c) => a + c, 0))
     const pass = (mode: 'stroke' | 'fill') => {
       let adv = 0
@@ -2040,41 +2062,44 @@ export function ImageEditor() {
         if (chars[i].trim() === '') continue
         const t = ts[i]
         const { sx, sy } = scales[i]
-        let px = m.x + s, py = m.y, rot = 0
+        let u = s, v = 0, rot = 0
         if (kind === 'arc') {
           // bend>0 arcs upward (rainbow): circle centre sits |R| below the anchor
           const angTotal = b * Math.PI // up to ±180° across the whole string
           const R = sTotal / Math.abs(angTotal)
           const sign = b > 0 ? 1 : -1
           const a = s / R
-          px = m.x + R * Math.sin(a)
-          py = m.y + sign * R * (1 - Math.cos(a))
+          u = R * Math.sin(a)
+          v = sign * R * (1 - Math.cos(a))
           rot = sign * a
         } else if (kind === 'arch') {
-          py = m.y - b * m.size * 0.8 * bell(t) // parabolic lift, letters stay upright
+          v = -b * m.size * 0.8 * bell(t) // parabolic lift, letters stay upright
         } else if (kind === 'shellL') {
-          py += (sy - 1) * m.size * 0.5 // extra height grows DOWNWARD (top edge stays)
+          v = (sy - 1) * m.size * 0.5 // extra height grows DOWNWARD (top edge stays)
         } else if (kind === 'shellU') {
-          py -= (sy - 1) * m.size * 0.5 // extra height grows UPWARD (bottom edge stays)
+          v = -(sy - 1) * m.size * 0.5 // extra height grows UPWARD (bottom edge stays)
         } else if (kind === 'flag') {
-          py = m.y + b * m.size * 0.5 * Math.sin(t * Math.PI * 3) // 1.5 ripples, upright letters
+          v = b * m.size * 0.5 * Math.sin(t * Math.PI * 3) // 1.5 ripples, upright letters
         } else if (kind === 'wave') {
           const amp = b * m.size * 0.6 // one full sine, letters tilt along the slope
           const ph = (s / sTotal) * Math.PI * 2
-          py = m.y + amp * Math.sin(ph)
+          v = amp * Math.sin(ph)
           rot = Math.atan((amp * Math.cos(ph) * Math.PI * 2) / sTotal)
         } else if (kind === 'fish') {
-          py = m.y + b * m.size * 0.2 * Math.sin(t * Math.PI * 2) // body swells, slight S-curve
+          v = b * m.size * 0.2 * Math.sin(t * Math.PI * 2) // body swells, slight S-curve
         } else if (kind === 'rise') {
-          py = m.y - b * s * 0.35 // constant slope up (or down) across the string
+          v = -b * s * 0.35 // constant slope up (or down) across the string
           rot = -Math.atan(0.35 * b)
         } else if (kind === 'twist') {
           rot = b * (t - 0.5) * Math.PI // rotation sweeps ±90° end to end at full bend
         }
+        const px = vertical ? m.x + v : m.x + u
+        const py = vertical ? m.y + u : m.y + v
         g.save()
         g.translate(px, py)
         g.rotate(rot)
         if (sx !== 1 || sy !== 1) g.scale(sx, sy)
+        if (dv) g.transform(1, 0, -dv * 0.7, 1, 0, 0) // V-distortion: glyphs lean
         if (mode === 'stroke') {
           g.strokeStyle = m.stroke
           g.lineWidth = m.outline / ((sx + sy) / 2) // keep the outline visually uniform
@@ -2094,6 +2119,10 @@ export function ImageEditor() {
     str: textStr, font: fontFamily, size: fontSize, bold: fontBold, italic: fontItalic,
     outline: textOutline, fill: color, stroke: bgColor, x: at.x, y: at.y,
     warp: textWarp === 'none' ? undefined : { kind: textWarp, bend: textBend },
+    // falsy → undefined so JSON comparison stays stable against older metas
+    vertical: textVertical || undefined,
+    distH: textDistH || undefined,
+    distV: textDistV || undefined,
   })
   /** Drafting preview (before a layer exists) — exactly what Place will create. */
   const drawTextInto = (g: CanvasRenderingContext2D, at: Pt) => renderTextMeta(g, currentTextMeta(at))
@@ -2150,6 +2179,9 @@ export function ImageEditor() {
       str: textStr, font: fontFamily, size: fontSize, bold: fontBold, italic: fontItalic,
       outline: textOutline, fill: color, stroke: bgColor,
       warp: textWarp === 'none' ? undefined : { kind: textWarp, bend: textBend },
+      vertical: textVertical || undefined,
+      distH: textDistH || undefined,
+      distV: textDistV || undefined,
     })
   }
   applyTextEditRef.current = applyTextEdit
@@ -3132,6 +3164,9 @@ export function ImageEditor() {
                 {textWarp !== 'none' && (
                   <label className="field tiny"><span>bend</span><input type="range" min={-100} max={100} value={textBend} onChange={(e) => setTextBend(+e.target.value)} /><span className="range-val">{textBend}</span></label>
                 )}
+                <button className={'mini' + (textVertical ? ' on' : '')} onClick={() => setTextVertical(!textVertical)} title="Vertical text — stack the letters top-to-bottom (warps bend sideways)">↕</button>
+                <label className="field tiny" title="Horizontal distortion — perspective along the text: letters grow toward one end"><span>h-dist</span><input type="range" min={-100} max={100} value={textDistH} onChange={(e) => setTextDistH(+e.target.value)} /><span className="range-val">{textDistH}</span></label>
+                <label className="field tiny" title="Vertical distortion — lean the letters"><span>v-dist</span><input type="range" min={-100} max={100} value={textDistV} onChange={(e) => setTextDistV(+e.target.value)} /><span className="range-val">{textDistV}</span></label>
                 {layers.find((l) => l.id === activeId)?.text ? (
                   <>
                     <button className="mini" onClick={() => { textAnchor.current = { x: dims.w / 2, y: dims.h / 2 }; commitText() }} title="Start another text layer (placed at the centre — click the canvas to move it)">＋ New text</button>
