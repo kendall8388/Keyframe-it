@@ -4,7 +4,7 @@ import { ColorPicker } from './ColorPicker'
 import { Icon } from './Icon'
 
 type Tool =
-  | 'move' | 'brush' | 'pencil' | 'pen' | 'pathpen' | 'eraser' | 'magic' | 'wand' | 'fill' | 'gradient' | 'clone'
+  | 'move' | 'brush' | 'pencil' | 'pen' | 'pathpen' | 'text' | 'eraser' | 'magic' | 'wand' | 'fill' | 'gradient' | 'clone'
   | 'lasso' | 'poly' | 'rect' | 'ellipse' | 'shape'
   | 'drect' | 'dellipse' | 'dline' | 'dstamp'
   | 'maskpaint' | 'eyedropper' | 'pan'
@@ -15,6 +15,7 @@ const TOOL_LABELS: Record<Tool, string> = {
   pencil: '✎ Pencil (crisp pixels)',
   pen: '✒ Ink (hard brush)',
   pathpen: '🖋 Pen (paths & curves)',
+  text: '🅣 Text',
   eraser: '🧽 Eraser',
   fill: '🪣 Fill',
   gradient: '◧ Gradient fill',
@@ -72,6 +73,12 @@ const TOOL_GROUPS: { id: string; key: string; tools: { t: Tool; label: string; k
 ]
 const groupOf = (t: Tool) => TOOL_GROUPS.find((g) => g.tools.some((x) => x.t === t))
 type Pt2 = { x: number; y: number }
+
+// web-safe stacks that suit game/slot text; user-loaded fonts get listed above these
+const BUILTIN_FONTS = [
+  'Impact', 'Arial Black', 'Arial', 'Verdana', 'Trebuchet MS',
+  'Georgia', 'Times New Roman', 'Courier New', 'Comic Sans MS',
+]
 
 /** Collapsible right-panel section; open state persists per section id. Most sections default
  * CLOSED to keep the panel scannable — Layers stays open (it's the one you live in). */
@@ -219,6 +226,18 @@ export function ImageEditor() {
   const penDrag = useRef<{ index: number; mode: 'move' | 'handle' } | null>(null)
   const penHover = useRef<Pt | null>(null)
   const [penCount, setPenCount] = useState(0) // mirrors penPts.length so buttons re-render
+  // Text tool: click places the anchor (drag repositions), the options strip holds the string
+  // and styling; commit rasterizes onto the active layer. Custom fonts load via FontFace.
+  const textAnchor = useRef<Pt | null>(null)
+  const commitTextRef = useRef<() => void>(() => {})
+  const fontInput = useRef<HTMLInputElement>(null)
+  const [textStr, setTextStr] = useState('WILD')
+  const [fontFamily, setFontFamily] = useState('Impact')
+  const [fontSize, setFontSize] = useState(48)
+  const [fontBold, setFontBold] = useState(true)
+  const [fontItalic, setFontItalic] = useState(false)
+  const [textOutline, setTextOutline] = useState(6)
+  const [customFonts, setCustomFonts] = useState<string[]>([])
   const lassoPix = useRef<ImageData | null>(null) // composite pixels cached for magnetic edge-snap
   const moveRef = useRef<{ x: number; y: number; src: HTMLCanvasElement; layerId: string } | null>(null) // move-tool drag
   // free-transform of the active layer
@@ -570,6 +589,8 @@ export function ImageEditor() {
       // Escape abandons it (all before the generic Escape)
       if (e.key === 'Enter' && lassoPts.current.length >= 3) { e.preventDefault(); commitLasso(); drawOverlayRef.current(); return }
       if (e.key === 'Enter' && penPts.current.length >= 3) { e.preventDefault(); commitPenRef.current('select'); return }
+      if (e.key === 'Enter' && toolRef.current === 'text' && textAnchor.current) { e.preventDefault(); commitTextRef.current(); return }
+      if (e.key === 'Escape' && textAnchor.current) { e.preventDefault(); textAnchor.current = null; drawOverlayRef.current(); return }
       if (e.key === 'Backspace' && penPts.current.length && !drawing.current) {
         e.preventDefault()
         penPts.current.pop()
@@ -604,7 +625,7 @@ export function ImageEditor() {
         setTool(i >= 0 ? grp.tools[(i + 1) % grp.tools.length].t : (groupVariantRef.current[grp.id] ?? grp.tools[0].t))
         return
       }
-      const map: Record<string, Tool> = { v: 'move', a: 'pathpen', w: 'wand', k: 'magic', s: 'clone', l: 'lasso', p: 'poly', m: 'rect', o: 'ellipse', u: 'shape', q: 'maskpaint', i: 'eyedropper', h: 'pan' }
+      const map: Record<string, Tool> = { v: 'move', a: 'pathpen', y: 'text', w: 'wand', k: 'magic', s: 'clone', l: 'lasso', p: 'poly', m: 'rect', o: 'ellipse', u: 'shape', q: 'maskpaint', i: 'eyedropper', h: 'pan' }
       const t = map[k]
       if (t) setTool(t)
     }
@@ -619,6 +640,31 @@ export function ImageEditor() {
       window.removeEventListener('blur', onBlur)
     }
   }, [session, editorView, zoom, pan, color, bgColor, dims])
+
+  // load previously uploaded fonts (persisted as data URLs) so they're usable every session
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('kf-ie-fonts') || '[]') as { name: string; data: string }[]
+      for (const f of saved) {
+        if (document.fonts.check(`16px "${f.name}"`)) {
+          setCustomFonts((p) => (p.includes(f.name) ? p : [...p, f.name]))
+          continue
+        }
+        const ff = new FontFace(f.name, `url(${f.data})`)
+        ff.load()
+          .then((l) => {
+            document.fonts.add(l)
+            setCustomFonts((p) => (p.includes(f.name) ? p : [...p, f.name]))
+          })
+          .catch(() => {})
+      }
+    } catch { /* corrupt storage — ignore */ }
+  }, [])
+
+  // live text preview: redraw the overlay whenever the text or its styling changes
+  useEffect(() => {
+    if (textAnchor.current) drawOverlayRef.current()
+  }, [textStr, fontFamily, fontSize, fontBold, fontItalic, textOutline, color, bgColor])
 
   if (!session) return null
 
@@ -769,6 +815,22 @@ export function ImageEditor() {
         octx.fillRect(a.x - s, a.y - s, s * 2, s * 2)
         octx.strokeRect(a.x - s, a.y - s, s * 2, s * 2)
       }
+    }
+    // text tool: live preview of exactly what commit will paint, plus an anchor cross
+    if (tool === 'text' && textAnchor.current) {
+      const at = textAnchor.current
+      drawTextInto(octx, at)
+      octx.strokeStyle = 'rgba(90,200,255,0.85)'
+      octx.lineWidth = 1 / effScale
+      octx.setLineDash([3 / effScale, 3 / effScale])
+      const r = 12 / effScale
+      octx.beginPath()
+      octx.moveTo(at.x - r, at.y)
+      octx.lineTo(at.x + r, at.y)
+      octx.moveTo(at.x, at.y - r)
+      octx.lineTo(at.x, at.y + r)
+      octx.stroke()
+      octx.setLineDash([])
     }
     // polygon lasso: vertex dots, a rubber-band to the cursor, and a "click to close" ring
     if (tool === 'poly' && lassoPts.current.length) {
@@ -1430,6 +1492,13 @@ export function ImageEditor() {
       floodFill(p.x, p.y)
       return
     }
+    if (drawTool === 'text') {
+      // click positions the text (drag to fine-tune); commit via Enter or the ✔ button
+      textAnchor.current = p
+      drawing.current = true
+      drawOverlay()
+      return
+    }
     if (drawTool === 'pathpen') {
       const pts = penPts.current
       const hitR = 8 / effScale
@@ -1584,6 +1653,11 @@ export function ImageEditor() {
       scheduleOverlay()
     }
     if (!drawing.current) return
+    if (drawTool === 'text') {
+      textAnchor.current = p // drag repositions the pending text
+      scheduleOverlay()
+      return
+    }
     if (drawTool === 'pathpen' && penDrag.current) {
       const a = penPts.current[penDrag.current.index]
       if (a) {
@@ -1642,6 +1716,10 @@ export function ImageEditor() {
     }
     if (drawTool === 'pathpen') {
       penDrag.current = null
+      drawing.current = false
+      return
+    }
+    if (drawTool === 'text') {
       drawing.current = false
       return
     }
@@ -1847,6 +1925,72 @@ export function ImageEditor() {
     actx().drawImage(buf, 0, 0)
     recomposite()
   }
+  /** Render the text-tool string at an anchor: outline in the background colour (thick,
+   * rounded — the slot-symbol look), fill in the foreground colour, centred on the anchor. */
+  const drawTextInto = (g: CanvasRenderingContext2D, at: Pt) => {
+    g.font = `${fontItalic ? 'italic ' : ''}${fontBold ? 'bold ' : ''}${fontSize}px "${fontFamily}"`
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.lineJoin = 'round'
+    if (textOutline > 0) {
+      g.strokeStyle = bgColor
+      g.lineWidth = textOutline
+      g.strokeText(textStr, at.x, at.y)
+    }
+    g.fillStyle = color
+    g.fillText(textStr, at.x, at.y)
+  }
+  /** Rasterize the text onto the active layer (clipped to the selection when one is active). */
+  const commitText = () => {
+    const at = textAnchor.current
+    if (!at || !textStr.trim()) {
+      flashMsg(at ? 'Type some text first' : 'Click the canvas to place the text first')
+      return
+    }
+    snapshot()
+    const buf = makeCanvas(dims.w, dims.h)
+    const b = buf.getContext('2d')!
+    drawTextInto(b, at)
+    if (selMask.current) {
+      b.globalCompositeOperation = 'destination-in'
+      b.drawImage(selMask.current, 0, 0)
+    }
+    actx().drawImage(buf, 0, 0)
+    recomposite()
+    textAnchor.current = null
+    drawOverlay()
+    flashMsg('Text placed')
+  }
+  /** Load a user font file via FontFace and persist it (size-capped) for future sessions. */
+  const loadFontFile = async (file: File) => {
+    const name = file.name.replace(/\.[^.]+$/, '').replace(/[^\w -]/g, '').trim() || 'CustomFont'
+    try {
+      const ff = new FontFace(name, await file.arrayBuffer())
+      const loaded = await ff.load()
+      document.fonts.add(loaded)
+      setCustomFonts((p) => (p.includes(name) ? p : [...p, name]))
+      setFontFamily(name)
+      flashMsg(`Font "${name}" loaded`)
+      try {
+        const data = await new Promise<string>((res, rej) => {
+          const r = new FileReader()
+          r.onload = () => res(r.result as string)
+          r.onerror = rej
+          r.readAsDataURL(file)
+        })
+        const saved = (JSON.parse(localStorage.getItem('kf-ie-fonts') || '[]') as { name: string; data: string }[])
+          .filter((f) => f.name !== name)
+        saved.push({ name, data })
+        // keep the newest fonts under ~4MB total so localStorage stays healthy
+        while (saved.length > 1 && saved.reduce((n, f) => n + f.data.length, 0) > 4_000_000) saved.shift()
+        localStorage.setItem('kf-ie-fonts', JSON.stringify(saved))
+      } catch { /* quota — the font still works for this session */ }
+    } catch {
+      flashMsg('Could not read that font file (.ttf / .otf / .woff2)')
+    }
+  }
+  commitTextRef.current = commitText
+
   /** Erode a selection mask inward by n px (the inverse of grownMask's dilation). */
   const shrunkSelMask = (mask: HTMLCanvasElement, n: number) => {
     if (n <= 0) return mask
@@ -2582,6 +2726,7 @@ export function ImageEditor() {
           {renderToolGroup('fill')}
           {renderToolGroup('draw')}
           <button className={tool === 'pathpen' ? 'on' : ''} onClick={() => setTool('pathpen')} title="Pen — paths & curves: click to place corner points, click-DRAG to pull out curves. Drag a point to move it, Alt-drag a point to reshape its curve, Backspace removes the last. Then Fill / Stroke / Make selection from the tool options (A)"><span style={{ fontSize: 17, lineHeight: 1 }}>🖋</span></button>
+          <button className={tool === 'text' ? 'on' : ''} onClick={() => setTool('text')} title="Text — WILD / BONUS / any label: click the canvas to place, type & style in the options above, Enter to commit. Fill = foreground colour, outline = background colour. Load your own .ttf/.otf/.woff2 fonts (Y)"><span style={{ fontSize: 15, lineHeight: 1, fontWeight: 700 }}>T</span></button>
           <button className={tool === 'eyedropper' ? 'on' : ''} onClick={() => setTool('eyedropper')} title="Eyedropper — pick a colour from the image (I)"><Icon name="eyedropper" size={20} /></button>
           <div className="ie-tools-sep" />
           <button className={tool === 'wand' ? 'on' : ''} onClick={() => setTool('wand')} title="Magic wand — click to select a similar-colour region (W)"><Icon name="wand" size={20} /></button>
@@ -2649,6 +2794,13 @@ export function ImageEditor() {
               accept="image/*"
               style={{ display: 'none' }}
               onChange={(e) => { loadShapeFile(e.target.files?.[0]); e.target.value = '' }}
+            />
+            <input
+              ref={fontInput}
+              type="file"
+              accept=".ttf,.otf,.woff,.woff2"
+              style={{ display: 'none' }}
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) void loadFontFile(f); e.target.value = '' }}
             />
             {ctxMenu && (
               <div
@@ -2746,6 +2898,31 @@ export function ImageEditor() {
                 <button className="mini" disabled={penCount < 3} onClick={() => commitPen('select')} title="Turn the closed path into a selection (Enter)">⬚ Make selection</button>
                 <button className="mini" disabled={!penCount} onClick={clearPen} title="Discard the path (Esc)">✕ Clear</button>
                 <span className="ie-hint">Click = corner · click-drag = curve · drag a point = move · Alt-drag a point = reshape · Backspace = remove last</span>
+              </div>
+            )}
+            {tool === 'text' && (
+              <div className="ie-group">
+                <input
+                  className="ie-textinput"
+                  value={textStr}
+                  onChange={(e) => setTextStr(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitText() } }}
+                  placeholder="WILD"
+                  title="The text to place — Enter commits it"
+                />
+                <select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)} title="Font">
+                  {customFonts.map((f) => <option key={f} value={f}>🔡 {f}</option>)}
+                  {BUILTIN_FONTS.map((f) => <option key={f} value={f}>{f}</option>)}
+                </select>
+                <button className="mini" onClick={() => fontInput.current?.click()} title="Load your own font (.ttf / .otf / .woff2) — it's kept locally for future sessions">
+                  ⬆ Font…
+                </button>
+                <label className="field tiny"><span>size</span><input type="range" min={8} max={200} value={fontSize} onChange={(e) => setFontSize(+e.target.value)} /><span className="range-val">{fontSize}</span></label>
+                <button className={'mini' + (fontBold ? ' on' : '')} onClick={() => setFontBold(!fontBold)} title="Bold"><b>B</b></button>
+                <button className={'mini' + (fontItalic ? ' on' : '')} onClick={() => setFontItalic(!fontItalic)} title="Italic"><i>I</i></button>
+                <label className="field tiny"><span>outline</span><input type="range" min={0} max={40} value={textOutline} onChange={(e) => setTextOutline(+e.target.value)} /><span className="range-val">{textOutline}</span></label>
+                <button className="mini accent" onClick={commitText} title="Paint the text onto the active layer (Enter)">✔ Place</button>
+                <span className="ie-hint">Click the canvas to position (drag to nudge) · fill = foreground colour · outline = background colour</span>
               </div>
             )}
             {(tool === 'shape' || tool === 'dstamp') && (

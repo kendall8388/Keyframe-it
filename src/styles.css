@@ -1379,6 +1379,15 @@ input[type='number'] {
   border-width: 1px;
   background: transparent;
 }
+.ie-textinput {
+  width: 120px;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: inherit;
+  padding: 3px 7px;
+  font-size: 12px;
+}
 .slice-mask {
   position: absolute;
   inset: 0;
