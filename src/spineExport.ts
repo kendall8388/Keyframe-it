@@ -382,34 +382,85 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
     const a = keys[i], b = keys[i + 1], u = (t - a.time) / ((b.time - a.time) || 1)
     return { r: a.r + (b.r - a.r) * u, g: a.g + (b.g - a.g) * u, b: a.b + (b.b - a.b) * u, a: a.a + (b.a - a.a) * u }
   }
-  const colorSlotIds = new Set([...Object.keys(anim.colorTracks ?? {}), ...Object.keys(anim.darkColorTracks ?? {})])
+  // swap-key FADES: the editor crossfades attachments over `fade` seconds, but the Spine
+  // format has no swap fades. When the fade is against NOTHING (blinks / pop-ins:
+  // null→image or image→null) the SAME look IS expressible as slot alpha — bake it:
+  // fade-in ramps alpha 0→1 after the swap; fade-out DELAYS the null key by the fade and
+  // ramps 1→0 so the art still exists while fading. A crossfade between two real images
+  // can't be represented (one slot = one attachment) and stays a snap.
+  type FadeSeg = { t0: number; t1: number; a0: number; a1: number }
+  const fadeSegs = new Map<string, FadeSeg[]>()
+  const swapKeysOut = new Map<string, { time: number; name: string | null }[]>()
+  const imgName = (id: string | null) => (id ? exName.get(id) ?? null : null)
+  for (const [slotId, track] of Object.entries(anim.attachmentTracks ?? {})) {
+    if (!slotName.get(slotId) || !track.keys.length) continue
+    const slot = doc.slots.find((s) => s.id === slotId)
+    const setupId = slot && !slot.hidden ? slot.imageId : null
+    const keys = [...track.keys].sort((a, b) => a.time - b.time)
+    const out: { time: number; name: string | null }[] = []
+    const segs: FadeSeg[] = []
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i]
+      const prevId = i > 0 ? keys[i - 1].imageId : setupId
+      const nextT = i + 1 < keys.length ? keys[i + 1].time : anim.duration
+      const fade = Math.max(0, Math.min(k.fade ?? 0, (nextT - k.time) * 0.999))
+      let t = k.time
+      if (fade > 0.001) {
+        if (k.imageId && !prevId) segs.push({ t0: k.time, t1: k.time + fade, a0: 0, a1: 1 })
+        else if (!k.imageId && prevId) {
+          t = k.time + fade
+          segs.push({ t0: k.time, t1: t, a0: 1, a1: 0 })
+        }
+      }
+      out.push({ time: t, name: imgName(k.imageId) })
+    }
+    swapKeysOut.set(slotId, out)
+    if (segs.length) fadeSegs.set(slotId, segs)
+  }
+  const fadeAlphaAt = (slotId: string, t: number) => {
+    for (const s of fadeSegs.get(slotId) ?? []) {
+      if (t >= s.t0 && t <= s.t1) return s.a0 + ((s.a1 - s.a0) * (t - s.t0)) / (s.t1 - s.t0 || 1)
+    }
+    return 1
+  }
+
+  const colorSlotIds = new Set([
+    ...Object.keys(anim.colorTracks ?? {}),
+    ...Object.keys(anim.darkColorTracks ?? {}),
+    ...fadeSegs.keys(),
+  ])
   for (const slotId of colorSlotIds) {
     const name = slotName.get(slotId)
     const slot = doc.slots.find((s) => s.id === slotId)
     if (!name || !slot) continue
     const lightKeys = (anim.colorTracks?.[slotId]?.keys ?? []) as ColKey[]
     const darkKeys = (anim.darkColorTracks?.[slotId]?.keys ?? []) as ColKey[]
+    const segTimes = (fadeSegs.get(slotId) ?? []).flatMap((s) => [s.t0, s.t1])
     if (slot.darkColor || darkKeys.length) {
-      const times = [...new Set([...lightKeys.map((k) => k.time), ...darkKeys.map((k) => k.time)])].sort((a, b) => a - b)
+      const times = [...new Set([...lightKeys.map((k) => k.time), ...darkKeys.map((k) => k.time), ...segTimes])].sort((a, b) => a - b)
       if (!times.length) continue
       const setupLight = slot.color ?? WHITE_C, setupDark = slot.darkColor ?? BLACK_C
       const keys = times.map((t) => {
         const lk = lightKeys.find((k) => Math.abs(k.time - t) < 1e-4)
-        return { time: r3(t), light: hex8(sampleCol(lightKeys, t, setupLight)), dark: hex6(sampleCol(darkKeys, t, setupDark)), ...(lk?.easing === 'step' ? { curve: 'stepped' as const } : {}) }
+        const c = sampleCol(lightKeys, t, setupLight)
+        return { time: r3(t), light: hex8({ ...c, a: c.a * fadeAlphaAt(slotId, t) }), dark: hex6(sampleCol(darkKeys, t, setupDark)), ...(lk?.easing === 'step' ? { curve: 'stepped' as const } : {}) }
       })
       slotsOut[name] = { ...(slotsOut[name] as object), [v42 ? 'rgba2' : 'twoColor']: keys }
-    } else if (lightKeys.length) {
-      const keys = lightKeys.map((k) => ({ time: r3(k.time), color: hex8(k), ...(k.easing === 'step' ? { curve: 'stepped' as const } : {}) }))
+    } else if (lightKeys.length || segTimes.length) {
+      const setupLight = slot.color ?? WHITE_C
+      const times = [...new Set([...lightKeys.map((k) => k.time), ...segTimes])].sort((a, b) => a - b)
+      const keys = times.map((t) => {
+        const lk = lightKeys.find((k) => Math.abs(k.time - t) < 1e-4)
+        const c = sampleCol(lightKeys, t, setupLight)
+        return { time: r3(t), color: hex8({ ...c, a: c.a * fadeAlphaAt(slotId, t) }), ...(lk?.easing === 'step' ? { curve: 'stepped' as const } : {}) }
+      })
       slotsOut[name] = { ...(slotsOut[name] as object), [v42 ? 'rgba' : 'color']: keys }
     }
   }
-  // attachment (image-swap) timelines
-  for (const [slotId, track] of Object.entries(anim.attachmentTracks ?? {})) {
-    const name = slotName.get(slotId)
-    if (!name || !track.keys.length) continue
-    const imgName = (id: string | null) => (id ? exName.get(id) ?? null : null)
-    const keys = track.keys.map((k) => ({ time: r3(k.time), name: imgName(k.imageId) }))
-    slotsOut[name] = { ...(slotsOut[name] as object), attachment: keys }
+  // attachment (image-swap) timelines (fade-out null keys already delayed above)
+  for (const [slotId, keys] of swapKeysOut) {
+    const name = slotName.get(slotId)!
+    slotsOut[name] = { ...(slotsOut[name] as object), attachment: keys.map((k) => ({ time: r3(k.time), name: k.name })) }
   }
 
   // FFD (free-form deform) timelines → Spine `deform`. Per key, store each vertex's offset from the

@@ -193,6 +193,48 @@ describe('exported visibility vs real runtime (vanishing-parts audit)', () => {
     expect(used.has('reference_photo')).toBe(false)
   })
 
+  it('blink FADES bake into alpha keys — the export fades like the editor instead of flashing', () => {
+    // eyelid blink: hidden → lid fades IN over 0.1s at t=1 → fades OUT over 0.2s at t=2
+    const anim: Animation = {
+      id: 'idle', name: 'idle', duration: 3, tracks: {},
+      attachmentTracks: {
+        lid: { slotId: 'lid', keys: [
+          { time: 0, imageId: null },
+          { time: 1, imageId: 'imgA', fade: 0.1 },
+          { time: 2, imageId: null, fade: 0.2 },
+        ] },
+      },
+    } as unknown as Animation
+    const d = makeDoc([anim])
+    d.slots = [slot('lid', 'root', 'imgA', 0)]
+    const sd = parseJson(buildSpineSkeleton(d, '4.2') as Record<string, unknown>, REGIONS)
+    const at = (t: number) => runtimeAt(sd, 'idle', t).slots.get('lid')!
+    // fade IN: attachment appears at t=1 with alpha ramping 0 → 1 (like the editor's crossfade)
+    expect(at(0.5).att).toBeNull()
+    expect(at(1.0).alpha).toBeCloseTo(0, 1)
+    expect(at(1.05).att).toBe('imgA')
+    expect(at(1.05).alpha).toBeCloseTo(0.5, 1)
+    expect(at(1.2).alpha).toBeCloseTo(1, 1)
+    // fade OUT: the null key is DELAYED to t=2.2 so the lid still exists while alpha ramps 1 → 0
+    expect(at(2.1).att).toBe('imgA')
+    expect(at(2.1).alpha).toBeCloseTo(0.5, 1)
+    expect(at(2.19).alpha).toBeLessThan(0.1)
+    expect(at(2.3).att).toBeNull()
+  })
+
+  it('a crossfade between two REAL images still snaps (not representable in Spine)', () => {
+    const anim: Animation = {
+      id: 'x', name: 'x', duration: 2, tracks: {},
+      attachmentTracks: { a: { slotId: 'a', keys: [{ time: 1, imageId: 'imgB', fade: 0.3 }] } },
+    } as unknown as Animation
+    const d = makeDoc([anim])
+    const sd = parseJson(buildSpineSkeleton(d, '4.2') as Record<string, unknown>, REGIONS)
+    const at = (t: number) => runtimeAt(sd, 'x', t).slots.get('a')!
+    expect(at(0.9).att).toBe('imgA')
+    expect(at(1.1).att).toBe('imgB')
+    expect(at(1.1).alpha).toBeCloseTo(1, 2) // no alpha dip on a real-to-real swap
+  })
+
   it('a clip with NO visibility tracks leaves every part visible for its whole duration', () => {
     const anim: Animation = { id: 'move', name: 'move', duration: 1, tracks: {} } as unknown as Animation
     const d = makeDoc([anim])

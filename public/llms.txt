@@ -114,8 +114,10 @@ every page load, no setup):
 - `swapImage(partName, imageName|null, {fade?, time?})` — swap which image a part
   shows. Setup mode = permanent; animate mode KEYS the swap at the playhead, and
   `fade` (seconds) crossfades it in — 0 for blinks, ~0.15 to melt mood changes.
-  (Fades preview in-editor/GIF; a Spine export snaps swaps — its format has no
-  crossfade.) See `recipes('expression-swaps')` for the full face workflow.
+  (Fades against NOTHING — null→image or image→null, e.g. blinks — export to Spine
+  as baked slot-alpha keys, so they fade there too. A crossfade between two real
+  images still SNAPS in a Spine export: the format has no per-attachment alpha.)
+  See `recipes('expression-swaps')` for the full face workflow.
 - Assets: `listAssets()`; `getAssetPng(name, maxSize?)` returns the art as a PNG
   data URL so you can LOOK at it directly; `cleanAsset(name, {removeBg?, tolerance?,
   cleanEdges?, trim?})` removes solid backgrounds (flood from the corners, or pass
