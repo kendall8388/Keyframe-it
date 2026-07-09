@@ -17,6 +17,12 @@ Keyframe.it runs entirely in a modern web browser. It is aimed at game developer
 - Import and export Spine bundles (.json + .atlas + .png) compatible with pixi-spine
 - Additional exports: GIF, sprite sheet, and video
 - PSD import (each layer becomes an animatable part)
+- Built-in image editor: layers with blend modes, full selection toolkit (lasso,
+  polygon, rect/ellipse, custom shape, magic wand, select brush), brushes, bezier
+  Pen paths, editable Text layers (custom .ttf/.otf fonts, thick outlines, 13
+  Photoshop-style warps, vertical text, distortion), gradients, clone, effects
+- Sheet slicer that cuts parts with boxes, ovals, freehand lasso, or a one-click
+  magic wand (Shift adds regions to a part, Alt carves them out)
 
 ## Pricing
 
@@ -117,6 +123,12 @@ every page load, no setup):
   sheet into individual assets (auto-detects sprites when rects are omitted);
   `addAsset(name, dataUrl)`; `duplicateAsset(name)` copies an asset so you can
   experiment on the copy; `openImageEditor(name)` hands control to the human editor.
+
+Text labels ("WILD", "BONUS", …): render them yourself to an offscreen canvas
+(fillText/strokeText) and `addAsset(name, canvas.toDataURL())` — or suggest the
+human use the image editor's Text tool (editable text layers with custom fonts,
+thick outlines, and 13 warp styles like Arc/Bulge/Twist). Don't try to drive the
+editor's text UI yourself.
 
 Typical sheet workflow: `getAssetPng(sheet)` to see it → `detectSprites(sheet)` →
 adjust/confirm rects → `sliceAsset(sheet, {addToScene: true})` → `cleanAsset(...)`
