@@ -636,9 +636,18 @@ window.addEventListener('load', function(){
 </script></body></html>`
 }
 
-/** Self-contained preview for the 4.2 export: Pixi v8 + @esotericsoftware/spine-pixi-v8 (ESM from a
- *  CDN via an import map), all data embedded inline. Builds the SkeletonData from the inline atlas +
- *  texture (no fetch) — the same loader path verified against the runtime. */
+// Pinned, verified-together CDN pair for the generated 4.2 test page. Floating versions
+// ("pixi.js@8" + "spine-pixi-v8@4.2" via esm.sh import maps) broke in the wild: esm.sh
+// served two pixi instances and extension registration collided ("Extension type batcher
+// already has a handler"). The IIFE builds + one global PIXI can't double-register —
+// spine's iife resolves pixi via require("pixi.js"), which the inline shim provides.
+const TEST42_PIXI = '8.19.0'
+const TEST42_SPINE = '4.2.119'
+
+/** Self-contained preview for the 4.2 export: Pixi v8 + @esotericsoftware/spine-pixi-v8
+ *  (pinned IIFE builds from jsDelivr), all data embedded inline. Builds the SkeletonData
+ *  from the inline atlas + texture (no fetch) — the same loader path verified against the
+ *  runtime. */
 function buildTestHtmlV8(
   name: string,
   skel: Record<string, unknown>,
@@ -664,12 +673,10 @@ function buildTestHtmlV8(
 <div class="muted">Embedded preview · Pixi v8 + spine-pixi-v8 loaded from a CDN (needs internet).</div>
 <div class="muted">Made with <a href="https://www.keyframe.it.com" style="color:#5aa9e6">Keyframe.it</a> — free 2D skeletal animation in your browser.</div>
 <div id="err"></div>
-<script type="importmap">
-{ "imports": {
-  "pixi.js": "https://esm.sh/pixi.js@8",
-  "@esotericsoftware/spine-pixi-v8": "https://esm.sh/@esotericsoftware/spine-pixi-v8@4.2?external=pixi.js"
-}}
-</script>
+<script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/pixi.js@${TEST42_PIXI}/dist/pixi.min.js"></script>
+<script>/* the spine iife build resolves pixi via require("pixi.js") — hand it the global */
+window.require = function(m){ if (m === 'pixi.js') return window.PIXI; throw new Error('module ' + m); };</script>
+<script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/@esotericsoftware/spine-pixi-v8@${TEST42_SPINE}/dist/iife/spine-pixi-v8.js"></script>
 <script type="module">
 const SKEL = ${safe(JSON.stringify(skel))};
 const ATLAS = ${safe(JSON.stringify(atlas))};
@@ -677,8 +684,10 @@ const PAGES = ${safe(JSON.stringify(pages))};
 const MIX = ${safe(JSON.stringify(mix ?? { default: 0, pairs: [] }))};
 const fail = (m) => { document.getElementById('err').textContent = m; };
 try {
-  const { Application, Texture, Container } = await import('pixi.js');
-  const { Spine, SpineTexture, TextureAtlas, AtlasAttachmentLoader, SkeletonJson } = await import('@esotericsoftware/spine-pixi-v8');
+  if (!window.PIXI) throw new Error('Pixi failed to load from the CDN (are you online?)');
+  if (!window.spine) throw new Error('spine-pixi-v8 failed to load from the CDN (are you online?)');
+  const { Application, Texture, Container } = window.PIXI;
+  const { Spine, SpineTexture, TextureAtlas, AtlasAttachmentLoader, SkeletonJson } = window.spine;
 
   const app = new Application();
   await app.init({ width: 620, height: 560, backgroundAlpha: 0, antialias: true });
@@ -720,9 +729,35 @@ try {
     Array.prototype.forEach.call(bar.children, c => { const on = c.textContent===n; c.style.background = on?'#4f93f7':'#222c3a'; c.style.color = on?'#08111f':'#cdd6e0'; });
     requestAnimationFrame(fit); };
   names.forEach(n => { const btn=document.createElement('button'); btn.textContent=n; btn.onclick=()=>play(n); bar.appendChild(btn); });
+  // skins beyond "default": expose a picker — a game must call setSkinByName the same way,
+  // or skin-only attachments render as MISSING parts
+  const skinNames = data.skins.map(s => s.name).filter(n => n !== 'default');
+  if (skinNames.length) {
+    const row = document.createElement('div'); row.id = 'skins'; row.style.cssText = 'display:flex;gap:7px;flex-wrap:wrap;justify-content:center';
+    const setSkin = (n) => { spine.skeleton.setSkinByName(n); spine.skeleton.setSlotsToSetupPose();
+      Array.prototype.forEach.call(row.children, c => { const on = c.textContent==='🎭 '+n; c.style.background = on?'#7a5af5':'#222c3a'; });
+      requestAnimationFrame(fit); };
+    skinNames.forEach(n => { const b=document.createElement('button'); b.textContent='🎭 '+n; b.onclick=()=>setSkin(n); row.appendChild(b); });
+    bar.parentNode.insertBefore(row, bar.nextSibling);
+    setSkin(skinNames[0]);
+  }
   if (names.length) play(names[0]); else { bar.innerHTML='<span class="muted">No animations (rig only).</span>'; requestAnimationFrame(fit); }
 } catch (e) { fail('Error: ' + (e && e.message || e)); }
 </script></body></html>`
+}
+
+/** Build just the test.html string for a doc (no zip, no download) — lets tests load the
+ *  generated preview page in a real browser and assert the runtime actually renders. */
+export async function buildTestHtmlForDoc(doc: SkeletonDoc, version: SpineVersion = '4.2', scale = 1): Promise<string> {
+  const name = (doc.name || 'skeleton').replace(/[^a-z0-9_.-]+/gi, '_') || 'skeleton'
+  const skel = buildSpineSkeleton(doc, version)
+  const { pages, atlas } = await buildSpineAtlas(doc, name, scale)
+  const animName = (id: string) => doc.animations.find((a) => a.id === id)?.name
+  const mixPairs = (doc.mixes ?? [])
+    .map((m) => ({ from: animName(m.from), to: animName(m.to), duration: m.duration }))
+    .filter((p): p is { from: string; to: string; duration: number } => !!p.from && !!p.to)
+  const mix = { default: doc.mixDefault ?? 0, pairs: mixPairs }
+  return buildTestHtml(name, skel, atlas, pages.map((p) => ({ name: p.name, pngDataUrl: p.pngDataUrl })), mix, version)
 }
 
 /** Export the document as a pixi-spine bundle (.json + .atlas + .png) inside a ZIP download.
@@ -771,6 +806,15 @@ export async function exportSpineBundle(doc: SkeletonDoc, scale = 1, version: Sp
       mixSnippet +
       (binary ? `This is the BINARY skeleton (${name}.skel) — smaller & faster to load than JSON.\n` : '') +
       `Keep the .${binary ? 'skel' : 'json'}, .atlas and .png(s) together in the same folder.\n\n` +
+      'PARTS MISSING IN YOUR GAME?\n' +
+      '  1. Skins: if the project uses skins, attachments live inside them — call\n' +
+      '     spine.skeleton.setSkinByName("<skin>") then spine.skeleton.setSlotsToSetupPose()\n' +
+      '     (test.html shows a 🎭 skin picker when the export has skins).\n' +
+      '  2. Runtime match: this is a Spine 4.2 export — load it with\n' +
+      '     @esotericsoftware/spine-pixi-v8, NOT the old pixi-spine 3.x package\n' +
+      '     (re-export as 3.8 from Keyframe.it if your game uses that).\n' +
+      '  3. Additive/screen-blend glow parts are invisible on pure-black backgrounds.\n' +
+      '  4. Keep ALL .png pages next to the .atlas — a missing page drops its parts.\n\n' +
       'Made with Keyframe.it — free 2D skeletal animation in your browser: https://www.keyframe.it.com\n'
     : 'Spine 3.8 export for pixi-spine 3.x (Pixi v6/v7).\n\n' +
       pageNote +
