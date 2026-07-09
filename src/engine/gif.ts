@@ -5,17 +5,33 @@
 // remapped near-black pixels off the reserved transparent slot onto (0,0,85) —
 // every outline and shadow came out dark BLUE — and gave blue only 4 levels.
 
+/** Growable byte sink — typed array with doubling, so multi-MB GIFs don't build a
+ * many-million-element JS number array (the old approach dominated encode time). */
 class ByteBuffer {
-  bytes: number[] = []
+  buf = new Uint8Array(1 << 16)
+  len = 0
+  private ensure(n: number) {
+    if (this.len + n <= this.buf.length) return
+    let cap = this.buf.length * 2
+    while (cap < this.len + n) cap *= 2
+    const next = new Uint8Array(cap)
+    next.set(this.buf.subarray(0, this.len))
+    this.buf = next
+  }
   byte(b: number) {
-    this.bytes.push(b & 0xff)
+    this.ensure(1)
+    this.buf[this.len++] = b & 0xff
   }
   word(w: number) {
     this.byte(w)
     this.byte(w >> 8)
   }
-  raw(arr: number[]) {
-    for (const b of arr) this.bytes.push(b & 0xff)
+  raw(arr: ArrayLike<number>) {
+    this.ensure(arr.length)
+    for (let i = 0; i < arr.length; i++) this.buf[this.len++] = arr[i] & 0xff
+  }
+  bytes() {
+    return this.buf.subarray(0, this.len)
   }
 }
 
@@ -113,16 +129,19 @@ function quantize(data: Uint8ClampedArray, lookup: (r: number, g: number, b: num
   return out
 }
 
-// GIF LZW compression of an index stream.
-function lzwEncode(minCodeSize: number, indices: Uint8Array): number[] {
-  const out: number[] = []
+// GIF LZW compression of an index stream. The dictionary is keyed numerically —
+// (prefixCode << 8) | nextIndex — since every multi-symbol prefix LZW re-encounters is
+// already in the dictionary, its CODE identifies it. (An earlier version built string
+// keys per pixel, which made big exports take minutes.)
+function lzwEncode(minCodeSize: number, indices: Uint8Array): ByteBuffer {
+  const out = new ByteBuffer()
   let cur = 0
   let curBits = 0
   const emit = (code: number, size: number) => {
     cur |= code << curBits
     curBits += size
     while (curBits >= 8) {
-      out.push(cur & 0xff)
+      out.byte(cur)
       cur >>= 8
       curBits -= 8
     }
@@ -131,45 +150,49 @@ function lzwEncode(minCodeSize: number, indices: Uint8Array): number[] {
   const clearCode = 1 << minCodeSize
   const eoiCode = clearCode + 1
   let codeSize = minCodeSize + 1
-  let dict = new Map<string, number>()
+  // flat dictionary: every (prefix code, next byte) pair has one slot — no hashing at all
+  const dict = new Int32Array(4096 << 8)
+  dict.fill(-1)
   let next = eoiCode + 1
   const resetDict = () => {
-    dict = new Map()
+    dict.fill(-1)
     next = eoiCode + 1
     codeSize = minCodeSize + 1
   }
 
   emit(clearCode, codeSize)
-  let prefix = String(indices[0])
+  let prefix = indices[0] // the current run's dictionary CODE (a bare literal to start)
   for (let i = 1; i < indices.length; i++) {
     const k = indices[i]
-    const combined = prefix + ',' + k
-    if (dict.has(combined)) {
-      prefix = combined
+    const combined = (prefix << 8) | k
+    const hit = dict[combined]
+    if (hit >= 0) {
+      prefix = hit
     } else {
-      emit(prefix.includes(',') ? dict.get(prefix)! : +prefix, codeSize)
-      dict.set(combined, next)
+      emit(prefix, codeSize)
+      dict[combined] = next
       if (next === 1 << codeSize && codeSize < 12) codeSize++
       next++
       if (next >= 4096) {
         emit(clearCode, codeSize)
         resetDict()
       }
-      prefix = String(k)
+      prefix = k
     }
   }
-  emit(prefix.includes(',') ? dict.get(prefix)! : +prefix, codeSize)
+  emit(prefix, codeSize)
   emit(eoiCode, codeSize)
-  if (curBits > 0) out.push(cur & 0xff)
+  if (curBits > 0) out.byte(cur)
   return out
 }
 
-function packData(buf: ByteBuffer, minCodeSize: number, lzw: number[]) {
+function packData(buf: ByteBuffer, minCodeSize: number, lzw: ByteBuffer) {
   buf.byte(minCodeSize)
-  for (let i = 0; i < lzw.length; i += 255) {
-    const chunk = lzw.slice(i, i + 255)
-    buf.byte(chunk.length)
-    buf.raw(chunk)
+  const bytes = lzw.bytes()
+  for (let i = 0; i < bytes.length; i += 255) {
+    const n = Math.min(255, bytes.length - i)
+    buf.byte(n)
+    buf.raw(bytes.subarray(i, i + n))
   }
   buf.byte(0) // block terminator
 }
@@ -218,5 +241,5 @@ export function encodeGif(width: number, height: number, frames: GifFrame[]): Bl
   }
 
   buf.byte(0x3b) // trailer
-  return new Blob([new Uint8Array(buf.bytes)], { type: 'image/gif' })
+  return new Blob([buf.bytes().slice()], { type: 'image/gif' })
 }

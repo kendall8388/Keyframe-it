@@ -241,12 +241,13 @@ export async function exportSpriteSheet(doc: SkeletonDoc, anim: Animation, opts:
     ctx.fillStyle = opts.background
     ctx.fillRect(0, 0, sheet.width, sheet.height)
   }
-  times.forEach((t, i) => {
+  for (let i = 0; i < times.length; i++) {
     const col = i % cols
     const row = Math.floor(i / cols)
     const m = center(cellW, cellH)
-    drawPose(ctx, doc, anim, t, [m[0], m[1], m[2], m[3], m[4] + col * cellW, m[5] + row * cellH], opts.skinId ?? null, seq[i])
-  })
+    drawPose(ctx, doc, anim, times[i], [m[0], m[1], m[2], m[3], m[4] + col * cellW, m[5] + row * cellH], opts.skinId ?? null, seq[i])
+    if (i % 4 === 3) await new Promise((r) => setTimeout(r))
+  }
   await new Promise<void>((res) =>
     sheet.toBlob((b) => {
       if (b) download(b, `${doc.name || 'animation'}_sheet.png`)
@@ -268,15 +269,17 @@ export async function exportGif(doc: SkeletonDoc, anim: Animation, opts: ExportO
   const delayMs = 1000 / opts.fps
   const seq = springSequence(doc, anim, times)
   const frames: GifFrame[] = []
-  times.forEach((t, i) => {
+  for (let i = 0; i < times.length; i++) {
     ctx.clearRect(0, 0, cellW, cellH)
     if (opts.background) {
       ctx.fillStyle = opts.background
       ctx.fillRect(0, 0, cellW, cellH)
     }
-    drawPose(ctx, doc, anim, t, center(cellW, cellH), opts.skinId ?? null, seq[i])
+    drawPose(ctx, doc, anim, times[i], center(cellW, cellH), opts.skinId ?? null, seq[i])
     frames.push({ data: ctx.getImageData(0, 0, cellW, cellH).data, delayMs })
-  })
+    // yield every few frames so big exports don't freeze the page while rasterizing
+    if (i % 4 === 3) await new Promise((r) => setTimeout(r))
+  }
   const blob = encodeGif(cellW, cellH, frames)
   download(blob, `${doc.name || 'animation'}.gif`)
   return { frames: frames.length, w: cellW, h: cellH, bytes: blob.size }
