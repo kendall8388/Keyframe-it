@@ -14,6 +14,10 @@ import { zipSync, dataUrlToBytes } from './zip'
 import { buildSpineBinary } from './spineBinary'
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000
+// key TIMES keep 4 decimals: the bake grid lands on repeating decimals (i/30 = 0.2333…),
+// and rounding those to 3 places shifts the runtime's sampling ~0.5ms — visible px drift
+// on fast motion. 4 places keeps the grid within 0.1ms of the editor's frames.
+const rt4 = (n: number) => Math.round(n * 10000) / 10000
 // Wrap a rotation delta to the shortest equivalent angle in (-180, 180], so a bone whose setup
 // angle sits near the ±180° wrap doesn't bake a ~360° delta (which Spine would spin the long way).
 const normDeg = (d: number) => { d = ((d % 360) + 360) % 360; return d > 180 ? d - 360 : d }
@@ -91,6 +95,34 @@ export function referencedImageIds(doc: SkeletonDoc): Set<string> {
   return used
 }
 
+/** Swap keys can carry their OWN placement (`offset`) — Spine imports do, and hand-placed
+ * swaps too. A Spine attachment's placement is fixed, so each distinct (image, offset) a
+ * slot swaps to needs its own attachment VARIANT in the skin (named `img@o2`, `path`ed at
+ * the same atlas region); the swap timeline then keys the variant. Deterministic order. */
+export function swapVariants(doc: SkeletonDoc): Map<string, { slotId: string; imageId: string; offset: Transform; name: string }> {
+  const exName = exportImageNames(doc)
+  const out = new Map<string, { slotId: string; imageId: string; offset: Transform; name: string }>()
+  const counters = new Map<string, number>()
+  for (const anim of doc.animations) {
+    for (const [slotId, track] of Object.entries(anim.attachmentTracks ?? {})) {
+      for (const k of track.keys) {
+        if (!k.imageId || !k.offset) continue
+        const key = swapVariantKey(slotId, k.imageId, k.offset)
+        if (out.has(key)) continue
+        const ck = `${slotId}|${k.imageId}`
+        const n = (counters.get(ck) ?? 1) + 1
+        counters.set(ck, n)
+        out.set(key, { slotId, imageId: k.imageId, offset: k.offset, name: `${exName.get(k.imageId) ?? 'image'}@o${n}` })
+      }
+    }
+  }
+  return out
+}
+function swapVariantKey(slotId: string, imageId: string, o: Transform): string {
+  const r = (n: number) => Math.round((n ?? 0) * 1000) / 1000
+  return `${slotId}|${imageId}|${r(o.x)},${r(o.y)},${r(o.rotation)},${r(o.scaleX)},${r(o.scaleY)},${r(o.shearX ?? 0)},${r(o.shearY ?? 0)}`
+}
+
 /** True when a mesh's setup vertices deviate from the identity image mapping — the user
  * reshaped the art with the mesh editor, so a plain region cannot represent the look. */
 function isMeshReshaped(mesh: Mesh, asset: { width: number; height: number }): boolean {
@@ -117,9 +149,26 @@ export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.
   const usePhysics = !!opts?.physics && v42
   const byId = new Map(doc.bones.map((b) => [b.id, b]))
   const boneName = (id: string | null | undefined) => (id ? byId.get(id)?.name ?? 'root' : 'root')
-  const boneIndex = new Map(doc.bones.map((b, i) => [b.id, i])) // for weighted-mesh bone refs
+  const variants = swapVariants(doc)
+  // PARENTS-FIRST bone order. The editor doesn't care about array order (bones reference by
+  // id), but Spine's readers resolve `parent` against only the bones parsed SO FAR — a child
+  // appearing before its parent silently loses it and re-roots (the whole subtree drifts).
+  // Reparenting / bone-splitting during editing produces exactly such orders.
+  const sortedBones: typeof doc.bones = []
+  {
+    const seen = new Set<string>()
+    const visit = (b: (typeof doc.bones)[number]) => {
+      if (seen.has(b.id)) return
+      seen.add(b.id)
+      const p = b.parentId ? byId.get(b.parentId) : undefined
+      if (p) visit(p)
+      sortedBones.push(b)
+    }
+    for (const b of doc.bones) visit(b)
+  }
+  const boneIndex = new Map(sortedBones.map((b, i) => [b.id, i])) // for weighted-mesh bone refs
 
-  const bones = doc.bones.map((b) => {
+  const bones = sortedBones.map((b) => {
     const o: Record<string, unknown> = { name: b.name }
     if (b.parentId) o.parent = boneName(b.parentId)
     if (b.length) o.length = r3(b.length)
@@ -217,6 +266,26 @@ export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.
       if (off.scaleX !== 1) att.scaleX = r3(off.scaleX)
       if (off.scaleY !== 1) att.scaleY = r3(off.scaleY)
       region[attName] = att
+    }
+    // per-key swap-offset VARIANTS: same art, its own placement, path'ed at the base region
+    for (const v of variants.values()) {
+      if (v.slotId !== sl.id) continue
+      const asset = doc.images.find((i) => i.id === v.imageId)
+      if (!asset) continue
+      const base = exName.get(v.imageId) ?? asset.name
+      const mesh = meshForImage(sl, v.imageId)
+      if (mesh && !mesh.weights) {
+        region[v.name] = { ...unweightedMeshAttachment(mesh, asset, v.offset), path: base }
+        continue
+      }
+      const o = v.offset
+      const att: Record<string, unknown> = { path: base, width: asset.width, height: asset.height }
+      if (o.x) att.x = r3(o.x)
+      if (o.y) att.y = r3(-o.y)
+      if (o.rotation) att.rotation = r3(-o.rotation)
+      if (o.scaleX !== 1) att.scaleX = r3(o.scaleX)
+      if (o.scaleY !== 1) att.scaleY = r3(o.scaleY)
+      region[v.name] = att
     }
     if (Object.keys(region).length) attachments[sl.name] = region
   }
@@ -364,13 +433,13 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
     const setup = byId.get(b.id)!.setup
     const seq = samples.map((s) => s.get(b.id) ?? setup)
     // Spine timeline values are RELATIVE to setup: rotate/translate are deltas, scale is a ratio.
-    const rotate = seq.map((l, i) => ({ time: r3(times[i]), angle: r3(normDeg(-(l.rotation - setup.rotation))) }))
-    const translate = seq.map((l, i) => ({ time: r3(times[i]), x: r3(l.x - setup.x), y: r3(-(l.y - setup.y)) }))
-    const scale = seq.map((l, i) => ({ time: r3(times[i]), x: r3(setup.scaleX ? l.scaleX / setup.scaleX : l.scaleX), y: r3(setup.scaleY ? l.scaleY / setup.scaleY : l.scaleY) }))
+    const rotate = seq.map((l, i) => ({ time: rt4(times[i]), angle: r3(normDeg(-(l.rotation - setup.rotation))) }))
+    const translate = seq.map((l, i) => ({ time: rt4(times[i]), x: r3(l.x - setup.x), y: r3(-(l.y - setup.y)) }))
+    const scale = seq.map((l, i) => ({ time: rt4(times[i]), x: r3(setup.scaleX ? l.scaleX / setup.scaleX : l.scaleX), y: r3(setup.scaleY ? l.scaleY / setup.scaleY : l.scaleY) }))
     // shear comes from the RAW keyframe values (constrainedLocals decomposes the world matrix,
     // which can't recover shear); Spine shear is a CCW delta from setup, like rotate.
     const shearSeq = times.map((t) => (anim.tracks[b.id] ? sampleTrack(anim, b.id, t, setup) : setup))
-    const shear = shearSeq.map((l, i) => ({ time: r3(times[i]), x: r3(-((l.shearX ?? 0) - (setup.shearX ?? 0))), y: r3(-((l.shearY ?? 0) - (setup.shearY ?? 0))) }))
+    const shear = shearSeq.map((l, i) => ({ time: rt4(times[i]), x: r3(-((l.shearX ?? 0) - (setup.shearX ?? 0))), y: r3(-((l.shearY ?? 0) - (setup.shearY ?? 0))) }))
     const out: Record<string, unknown> = {}
     // 4.2 renamed the rotate keyframe field from `angle` to `value`.
     if (varies(rotate, (k) => k.angle)) {
@@ -407,7 +476,11 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
   type FadeSeg = { t0: number; t1: number; a0: number; a1: number }
   const fadeSegs = new Map<string, FadeSeg[]>()
   const swapKeysOut = new Map<string, { time: number; name: string | null }[]>()
+  const variants = swapVariants(doc)
   const imgName = (id: string | null) => (id ? exName.get(id) ?? null : null)
+  // a key with its own placement references its attachment VARIANT (see swapVariants)
+  const keyAttName = (slotId: string, k: { imageId: string | null; offset?: Transform }) =>
+    k.imageId && k.offset ? variants.get(swapVariantKey(slotId, k.imageId, k.offset))?.name ?? imgName(k.imageId) : imgName(k.imageId)
   for (const [slotId, track] of Object.entries(anim.attachmentTracks ?? {})) {
     if (!slotName.get(slotId) || !track.keys.length) continue
     const slot = doc.slots.find((s) => s.id === slotId)
@@ -428,7 +501,7 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
           segs.push({ t0: k.time, t1: t, a0: 1, a1: 0 })
         }
       }
-      out.push({ time: t, name: imgName(k.imageId) })
+      out.push({ time: t, name: keyAttName(slotId, k) })
     }
     swapKeysOut.set(slotId, out)
     if (segs.length) fadeSegs.set(slotId, segs)
@@ -579,19 +652,31 @@ function varies<T>(keys: T[], val: (k: T) => number, eps = 1e-3): boolean {
   for (const k of keys) { const v = val(k); if (v < lo) lo = v; if (v > hi) hi = v }
   return hi - lo > eps
 }
-/** Drop interior keys that are collinear with their neighbours (linear curve), shrinking dense bakes. */
+/** Drop interior keys the runtime's linear interpolation reproduces anyway, shrinking dense
+ * bakes. The chord test runs from the last KEPT key over EVERY skipped sample — a per-triplet
+ * test cascade-deletes slow eased curves (each step looks locally linear, the whole span
+ * doesn't), which flattened eases into straight lines in exports. Total deviation ≤ 1e-3. */
 function trim<T extends { time: number }>(keys: T[]): T[] {
   if (keys.length <= 2) return keys
+  const props = Object.keys(keys[0]).filter((p) => p !== 'time' && p !== 'curve')
   const out: T[] = [keys[0]]
-  const k = Object.keys(keys[0]).filter((p) => p !== 'time' && p !== 'curve')
+  let ai = 0 // index of the last kept key
   for (let i = 1; i < keys.length - 1; i++) {
-    const a = keys[i - 1], b = keys[i], c = keys[i + 1]
-    const tt = (b.time - a.time) / (c.time - a.time || 1)
-    const same = k.every((p) => {
-      const av = (a as Record<string, number>)[p], bv = (b as Record<string, number>)[p], cv = (c as Record<string, number>)[p]
-      return typeof bv !== 'number' || Math.abs(bv - (av + (cv - av) * tt)) < 1e-3
-    })
-    if (!same) out.push(b)
+    const a = keys[ai] as Record<string, number>
+    const c = keys[i + 1] as Record<string, number>
+    let allOnChord = true
+    for (let j = ai + 1; j <= i && allOnChord; j++) {
+      const b = keys[j] as Record<string, number>
+      const tt = (b.time - a.time) / (c.time - a.time || 1)
+      allOnChord = props.every((p) => {
+        const bv = b[p]
+        return typeof bv !== 'number' || Math.abs(bv - (a[p] + (c[p] - a[p]) * tt)) < 1e-3
+      })
+    }
+    if (!allOnChord) {
+      out.push(keys[i])
+      ai = i
+    }
   }
   out.push(keys[keys.length - 1])
   return out
