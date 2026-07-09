@@ -54,6 +54,43 @@ function unweightedMeshAttachment(mesh: Mesh, asset: { width: number; height: nu
   return { type: 'mesh', uvs, triangles: [...mesh.triangles], vertices, hull: 0, width: asset.width, height: asset.height }
 }
 
+/** Unique export name per image asset. Editor assets can share a display name (two parts
+ * both called "hair") — but Spine resolves atlas regions BY NAME and always returns the
+ * first match, so duplicates make one part draw the other's texture and its own art never
+ * render. Dedupes deterministically (doc order): hair, hair_2, hair_3… The skeleton AND
+ * the atlas both use this map, so references always agree. */
+export function exportImageNames(doc: SkeletonDoc): Map<string, string> {
+  const names = new Map<string, string>()
+  const taken = new Set<string>()
+  for (const img of doc.images) {
+    const base = (img.name || 'image').trim() || 'image'
+    let n = base
+    let i = 2
+    while (taken.has(n)) n = `${base}_${i++}`
+    taken.add(n)
+    names.set(img.id, n)
+  }
+  return names
+}
+
+/** Every image id the skeleton can actually reference: slot setup images, per-attachment
+ * (swap) meshes, attachment-timeline keys, and skin overrides. Anything else in the library
+ * (source art, references, working copies) must NOT be packed into the atlas — it bloats
+ * the texture pages and creates name-collision hazards. */
+export function referencedImageIds(doc: SkeletonDoc): Set<string> {
+  const used = new Set<string>()
+  for (const sl of doc.slots) {
+    if (sl.imageId) used.add(sl.imageId)
+    for (const id of Object.keys(sl.meshes ?? {})) used.add(id)
+  }
+  for (const anim of doc.animations)
+    for (const track of Object.values(anim.attachmentTracks ?? {}))
+      for (const k of track.keys) if (k.imageId) used.add(k.imageId)
+  for (const sk of doc.skins ?? [])
+    for (const id of Object.values(sk.attachments)) if (id) used.add(id)
+  return used
+}
+
 /** Target Spine runtime format. 3.8 → pixi-spine 3.x; 4.2 → @esotericsoftware/spine-pixi-v8. */
 export type SpineVersion = '3.8' | '4.2'
 
@@ -93,10 +130,11 @@ export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.
   const orderedSlots = [...doc.slots].sort((a, b) => a.order - b.order)
   const drawSlots = orderedSlots.filter((sl) => !sl.clip) // image-bearing slots
   const clipName = (sl: { name: string }) => sl.name + '_clip'
+  const exName = exportImageNames(doc)
   const slots = orderedSlots.map((sl) => {
     const o: Record<string, unknown> = { name: sl.name, bone: boneName(sl.boneId) }
     if (sl.clip) { o.attachment = clipName(sl); return o }
-    const imgName = sl.imageId ? doc.images.find((i) => i.id === sl.imageId)?.name : null
+    const imgName = sl.imageId ? exName.get(sl.imageId) ?? null : null
     // a hidden slot shows nothing by default (but its attachment still lives in the skin, so an
     // animation's attachment timeline can switch it on) — matches the editor's per-slot hide.
     if (imgName && !sl.hidden) o.attachment = imgName
@@ -139,10 +177,11 @@ export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.
     for (const imgId of ids) {
       const asset = doc.images.find((i) => i.id === imgId)
       if (!asset) continue
+      const attName = exName.get(imgId) ?? asset.name
       const mesh = meshForImage(sl, imgId)
       // weighted (skinned) mesh → Spine weighted mesh
       if (mesh?.weights) {
-        region[asset.name] = weightedMeshAttachment(mesh, asset, boneIndex)
+        region[attName] = weightedMeshAttachment(mesh, asset, boneIndex)
         continue
       }
       // unweighted mesh → export as a Spine mesh when it's FFD-animated, a non-setup (swap) image,
@@ -152,7 +191,7 @@ export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.
       const hasDeform = deformKeys.has(deformTrackKey(sl, imgId))
       const slotHasSwapMeshes = !!(sl.meshes && Object.keys(sl.meshes).length)
       if (mesh && (hasDeform || !isSetup || slotHasSwapMeshes)) {
-        region[asset.name] = unweightedMeshAttachment(mesh, asset, sl.offset)
+        region[attName] = unweightedMeshAttachment(mesh, asset, sl.offset)
         continue
       }
       const att: Record<string, unknown> = { width: asset.width, height: asset.height }
@@ -161,7 +200,7 @@ export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.
       if (off.rotation) att.rotation = r3(-off.rotation)
       if (off.scaleX !== 1) att.scaleX = r3(off.scaleX)
       if (off.scaleY !== 1) att.scaleY = r3(off.scaleY)
-      region[asset.name] = att
+      region[attName] = att
     }
     if (Object.keys(region).length) attachments[sl.name] = region
   }
@@ -237,21 +276,23 @@ export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.
       if (!defImg || !ovImg) continue // need a base attachment name to override
       // did the slot's setup image export as a MESH in the default skin? (mirrors the attachment loop)
       const setupIsMesh = !!slot.mesh && (!!slot.mesh.weights || deformKeys.has(deformTrackKey(slot, slot.imageId)) || !!(slot.meshes && Object.keys(slot.meshes).length))
+      const defName = exName.get(defImg.id) ?? defImg.name
+      const ovName = exName.get(ovImg.id) ?? ovImg.name
       if (setupIsMesh) {
-        skAtt[slot.name] = { [defImg.name]: {
-          type: 'linkedmesh', skin: 'default', parent: defImg.name,
-          path: ovImg.name, width: ovImg.width, height: ovImg.height, deform: false,
+        skAtt[slot.name] = { [defName]: {
+          type: 'linkedmesh', skin: 'default', parent: defName,
+          path: ovName, width: ovImg.width, height: ovImg.height, deform: false,
         } }
         continue
       }
       const off = sk.offsets?.[slotId] ?? slot.offset // a skin can carry its own placement (Spine imports do)
-      const att: Record<string, unknown> = { path: ovImg.name, width: ovImg.width, height: ovImg.height }
+      const att: Record<string, unknown> = { path: ovName, width: ovImg.width, height: ovImg.height }
       if (off.x) att.x = r3(off.x)
       if (off.y) att.y = r3(-off.y)
       if (off.rotation) att.rotation = r3(-off.rotation)
       if (off.scaleX !== 1) att.scaleX = r3(off.scaleX)
       if (off.scaleY !== 1) att.scaleY = r3(off.scaleY)
-      skAtt[slot.name] = { [defImg.name]: att }
+      skAtt[slot.name] = { [defName]: att }
     }
     if (Object.keys(skAtt).length) extraSkins.push({ name: sk.name, attachments: skAtt })
   }
@@ -328,6 +369,7 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
 
   const slotsOut: Record<string, unknown> = {}
   const slotName = new Map(doc.slots.map((s) => [s.id, s.name]))
+  const exName = exportImageNames(doc) // deduped attachment names (must match the skin + atlas)
   // colour timelines. A slot with a dark (tint-black) colour exports a TWO-COLOUR timeline
   // (`rgba2` in 4.2 / `twoColor` in 3.8) carrying both light + dark per key; otherwise single colour.
   const WHITE_C = { r: 1, g: 1, b: 1, a: 1 }, BLACK_C = { r: 0, g: 0, b: 0, a: 1 }
@@ -365,7 +407,7 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
   for (const [slotId, track] of Object.entries(anim.attachmentTracks ?? {})) {
     const name = slotName.get(slotId)
     if (!name || !track.keys.length) continue
-    const imgName = (id: string | null) => (id ? doc.images.find((i) => i.id === id)?.name ?? null : null)
+    const imgName = (id: string | null) => (id ? exName.get(id) ?? null : null)
     const keys = track.keys.map((k) => ({ time: r3(k.time), name: imgName(k.imageId) }))
     slotsOut[name] = { ...(slotsOut[name] as object), attachment: keys }
   }
@@ -400,7 +442,7 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
       if (k.easing === 'step') o.curve = 'stepped'
       return o
     })
-    deformOut[name] = { ...(deformOut[name] as object), [asset.name]: keys }
+    deformOut[name] = { ...(deformOut[name] as object), [exName.get(asset.id) ?? asset.name]: keys }
   }
 
   const result: Record<string, unknown> = {}
@@ -510,7 +552,12 @@ export async function buildSpineAtlas(
 ): Promise<{ pages: AtlasPage[]; atlas: string }> {
   const pad = 2
   const S = Math.max(1, Math.round(scale))
-  const layouts = packImagesMultiPage(doc.images, pad, maxPageSize, maxPageSize)
+  // pack ONLY images the skeleton references — library source/reference art would bloat
+  // the pages and re-introduce name-collision hazards — and name regions from the same
+  // deduped map the skeleton uses, so every attachment resolves to ITS OWN texture.
+  const used = referencedImageIds(doc)
+  const exName = exportImageNames(doc)
+  const layouts = packImagesMultiPage(doc.images.filter((i) => used.has(i.id)), pad, maxPageSize, maxPageSize)
   const loadImg = (src: string) =>
     new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src })
 
@@ -538,7 +585,7 @@ export async function buildSpineAtlas(
       // runtime doesn't sample transparent black at the seams (the "fuzzy edge" halo).
       const tile = extrudeTile(img, asset.width, asset.height, pad)
       ctx.drawImage(tile, p.x * S, p.y * S, tile.width * S, tile.height * S)
-      atlas += `${asset.name}\n  rotate: false\n  xy: ${(p.x + pad) * S}, ${(p.y + pad) * S}\n  size: ${asset.width * S}, ${asset.height * S}\n  orig: ${asset.width * S}, ${asset.height * S}\n  offset: 0, 0\n  index: -1\n`
+      atlas += `${exName.get(asset.id) ?? asset.name}\n  rotate: false\n  xy: ${(p.x + pad) * S}, ${(p.y + pad) * S}\n  size: ${asset.width * S}, ${asset.height * S}\n  orig: ${asset.width * S}, ${asset.height * S}\n  offset: 0, 0\n  index: -1\n`
     }
     const pngBlob = await new Promise<Blob>((res) => canvas.toBlob((b) => res(b!), 'image/png'))
     const pngDataUrl = canvas.toDataURL('image/png')
@@ -698,8 +745,9 @@ try {
   const pageTex = {};
   for (const p of PAGES) {
     const img = new Image();
-    img.src = p.pngDataUrl;
-    await img.decode();
+    // onload, not decode(): Image.decode() can stall indefinitely in some embedded /
+    // headless contexts, and a loaded data-URL image is already texture-ready
+    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = p.pngDataUrl; });
     pageTex[p.name] = SpineTexture.from(Texture.from(img).source);
   }
   const atlasObj = new TextureAtlas(ATLAS);

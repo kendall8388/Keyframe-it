@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildSpineSkeleton } from './spineExport'
+import { buildSpineSkeleton, exportImageNames, referencedImageIds } from './spineExport'
 import { bone, core, doc, image, parseJson, slot } from './testkit'
 import { resolveAttachmentLayers, resolveColor, WHITE } from './engine/pose'
 import type { Animation, SkeletonDoc } from './types'
@@ -111,6 +111,86 @@ describe('exported visibility vs real runtime (vanishing-parts audit)', () => {
     const sd = parseJson(buildSpineSkeleton(d, '4.2') as Record<string, unknown>, REGIONS)
     expect(runtimeAt(sd, 'order', 0.1).drawOrder).toEqual(['a', 'b', 'c'])
     expect(runtimeAt(sd, 'order', 0.8).drawOrder).toEqual(['c', 'b', 'a'])
+  })
+
+  it('duplicate image names get UNIQUE atlas/attachment names — each part gets its own texture', () => {
+    // the reported bug: hair art and eyes art both named "hair" → one atlas region name
+    // used twice → Spine returns the first region for both slots (eyes drawn as hair,
+    // real hair never renders)
+    const d = doc({
+      bones: [bone('root', null)],
+      slots: [slot('eyes', 'root', 'i1', 0), slot('hairSlot', 'root', 'i2', 1)],
+      images: [
+        { ...image('i1', 374, 418), name: 'hair' }, // eyes art, misnamed "hair"
+        { ...image('i2', 373, 337), name: 'hair' }, // the actual hair bob
+      ],
+    })
+    const names = exportImageNames(d)
+    expect(new Set(names.values()).size).toBe(2)
+    expect(names.get('i1')).toBe('hair')
+    expect(names.get('i2')).toBe('hair_2')
+    // load with the real runtime against an atlas built from the SAME names (as the
+    // exporter now writes) — each slot must bind to its own distinctly-sized region
+    const sd = parseJson(buildSpineSkeleton(d, '4.2') as Record<string, unknown>, [
+      { name: 'hair', w: 374, h: 418 },
+      { name: 'hair_2', w: 373, h: 337 },
+    ])
+    const skeleton = new core.Skeleton(sd)
+    skeleton.setToSetupPose()
+    const region = (slotName: string) => {
+      const att = skeleton.slots.find((s) => s.data.name === slotName)!.getAttachment() as core.RegionAttachment
+      return att.region!
+    }
+    expect(region('eyes').width).toBe(374)
+    expect(region('eyes').height).toBe(418)
+    expect(region('hairSlot').width).toBe(373)
+    expect(region('hairSlot').height).toBe(337)
+  })
+
+  it('attachment-swap timelines use the deduped names too', () => {
+    const anim: Animation = {
+      id: 'swap', name: 'swap', duration: 1, tracks: {},
+      attachmentTracks: { eyes: { slotId: 'eyes', keys: [{ time: 0.5, imageId: 'i2' }] } },
+    } as unknown as Animation
+    const d = doc({
+      bones: [bone('root', null)],
+      slots: [slot('eyes', 'root', 'i1', 0)],
+      images: [{ ...image('i1', 374, 418), name: 'hair' }, { ...image('i2', 373, 337), name: 'hair' }],
+      animations: [anim],
+    })
+    const sd = parseJson(buildSpineSkeleton(d, '4.2') as Record<string, unknown>, [
+      { name: 'hair', w: 374, h: 418 },
+      { name: 'hair_2', w: 373, h: 337 },
+    ])
+    const skeleton = new core.Skeleton(sd)
+    const state = new core.AnimationState(new core.AnimationStateData(sd))
+    skeleton.setToSetupPose()
+    state.setAnimation(0, 'swap', false)
+    state.update(0.7)
+    state.apply(skeleton)
+    const att = skeleton.slots.find((s) => s.data.name === 'eyes')!.getAttachment() as core.RegionAttachment
+    expect(att.region!.width).toBe(373) // swapped to the SECOND "hair" — its own region
+  })
+
+  it('only referenced images are considered for atlas packing', () => {
+    const anim: Animation = {
+      id: 'a', name: 'a', duration: 1, tracks: {},
+      attachmentTracks: { s1: { slotId: 's1', keys: [{ time: 0, imageId: 'swapImg' }] } },
+    } as unknown as Animation
+    const d = doc({
+      bones: [bone('root', null)],
+      slots: [
+        { ...slot('s1', 'root', 'setupImg', 0), meshes: { meshImg: { vertices: [], uvs: [], triangles: [], cols: 0, rows: 0 } } } as unknown as ReturnType<typeof slot>,
+      ],
+      images: [image('setupImg'), image('swapImg'), image('meshImg'), image('Gemini_Generated_Image'), image('reference_photo')],
+      animations: [anim],
+      skins: [{ id: 'sk', name: 'alt', attachments: { s1: 'skinImg' } }] as unknown as SkeletonDoc['skins'],
+    })
+    d.images.push(image('skinImg'))
+    const used = referencedImageIds(d)
+    expect(used).toEqual(new Set(['setupImg', 'swapImg', 'meshImg', 'skinImg']))
+    expect(used.has('Gemini_Generated_Image')).toBe(false)
+    expect(used.has('reference_photo')).toBe(false)
   })
 
   it('a clip with NO visibility tracks leaves every part visible for its whole duration', () => {
