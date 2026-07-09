@@ -217,6 +217,7 @@ export function resolveColor(anim: Animation | null, slotId: string, time: numbe
   let i = 0
   while (i < keys.length - 1 && keys[i + 1].time <= time) i++
   const a = keys[i], b = keys[i + 1]
+  if (a.easing === 'step') return a // hold until the next key (blinks / hard flashes)
   const span = b.time - a.time || 1
   const t = applyEasing(a.easing, (time - a.time) / span, a.bezier)
   return { r: lerp(a.r, b.r, t), g: lerp(a.g, b.g, t), b: lerp(a.b, b.b, t), a: lerp(a.a, b.a, t) }
@@ -232,6 +233,7 @@ export function resolveDarkColor(anim: Animation | null, slotId: string, time: n
   let i = 0
   while (i < keys.length - 1 && keys[i + 1].time <= time) i++
   const a = keys[i], b = keys[i + 1]
+  if (a.easing === 'step') return a // hold until the next key
   const span = b.time - a.time || 1
   const t = applyEasing(a.easing, (time - a.time) / span, a.bezier)
   return { r: lerp(a.r, b.r, t), g: lerp(a.g, b.g, t), b: lerp(a.b, b.b, t), a: lerp(a.a, b.a, t) }

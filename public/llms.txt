@@ -57,7 +57,8 @@ every page load, no setup):
   `slotTracks` (colour keys incl. alpha, image swaps, mesh deform), draw-order and
   events. If a part is mysteriously invisible at some time, look here FIRST — a stray
   alpha-0 colour key shows up plainly in `slotTracks[part].color`.
-- `tintPart(partName, {r,g,b,a}|null, {time?})` — RGBA multiply tint (each 0..1).
+- `tintPart(partName, {r,g,b,a}|null, {time?, easing?})` — RGBA multiply tint (each
+  0..1). `easing:'step'` holds the colour until the next key (blinking lights).
   Setup mode sets the static tint (null clears); animate mode KEYS it at the playhead
   (fades, hit-flashes, glow pulses). `deleteColorKey(partName, time)` removes one
   colour key; `clearColorTrack(partName)` wipes the part's whole tint track from the

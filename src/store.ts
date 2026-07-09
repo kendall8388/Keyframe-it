@@ -400,6 +400,8 @@ interface EditorState {
   /** Key a slot's RGBA tint at the playhead in the active animation. */
   keyColor: (slotId: string, color: import('./types').SlotColor) => void
   deleteColorKey: (slotId: string, time: number) => void
+  /** Change the easing of the colour key at `time` (step = hold until the next key — blinks). */
+  setColorKeyEasing: (slotId: string, time: number, easing: import('./types').Easing) => void
   /** Remove the slot's ENTIRE tint + dark-tint track from the active animation — the rescue
    * hatch for stray colour keys (e.g. an agent's failed keying attempts leaving alpha-0 keys). */
   clearColorTrack: (slotId: string) => void
@@ -1561,6 +1563,18 @@ export const useStore = create<EditorState>((set, get) => ({
         const keys = track.keys.filter((k) => Math.abs(k.time - time) > EPS)
         if (keys.length) tracks[slotId] = { slotId, keys }
         else delete tracks[slotId]
+        return { ...a, colorTracks: tracks }
+      }),
+    ),
+
+  setColorKeyEasing: (slotId, time, easing) =>
+    set((s) =>
+      mapActiveAnim(s, (a) => {
+        const tracks = { ...(a.colorTracks ?? {}) }
+        const track = tracks[slotId]
+        if (!track) return a
+        const keys = track.keys.map((k) => (Math.abs(k.time - time) <= EPS ? { ...k, easing } : k))
+        tracks[slotId] = { slotId, keys }
         return { ...a, colorTracks: tracks }
       }),
     ),

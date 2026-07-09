@@ -34,7 +34,7 @@ const HELP: Record<string, string> = {
   'keyBone(name)': 'insert a keyframe for the bone at the playhead (current pose)',
   'deleteKey(name, time)': 'remove that bone keyframe',
   'getKeys(animName?)': "EVERY keyframe of an animation: per-bone transforms PLUS per-part slotTracks (colour incl. alpha, image swaps, deform), drawOrder and events. A part mysteriously invisible? Look for an alpha-0 colour key here",
-  'tintPart(partName, {r,g,b,a}|null, {time?})': 'RGBA multiply tint, each 0..1. Setup = static tint (null clears); animate KEYS it at the playhead (fades, hit-flashes)',
+  'tintPart(partName, {r,g,b,a}|null, {time?, easing?})': "RGBA multiply tint, each 0..1. Setup = static tint (null clears); animate KEYS it at the playhead (fades, hit-flashes). easing:'step' HOLDS the colour until the next key — blinking lights",
   'deleteColorKey(partName, time)': "remove one colour key from the active clip",
   'clearColorTrack(partName)': "remove a part's whole tint track from the active clip — the rescue when stray colour keys hide a part",
   'addBone(parentName, {name?,x?,y?,rotation?,length?})': 'create a bone under a parent (setup pose). Returns its name',
@@ -441,7 +441,7 @@ export function installAgentApi() {
 
     /** Tint a part (RGBA multiply, each 0..1). Setup mode sets the static tint (null clears);
      * animate mode KEYS the colour at the playhead — fades, hit-flashes, glow pulses. */
-    tintPart(slotName: string, color: { r: number; g: number; b: number; a?: number } | null, opts: { time?: number } = {}) {
+    tintPart(slotName: string, color: { r: number; g: number; b: number; a?: number } | null, opts: { time?: number; easing?: import('./types').Easing } = {}) {
       const s = useStore.getState()
       const slot = s.doc.slots.find((sl) => sl.name === slotName)
       if (!slot) return err(`no part named "${slotName}" (see getState().slots)`)
@@ -455,7 +455,9 @@ export function installAgentApi() {
           s.setPlayhead(opts.time)
         }
         useStore.getState().keyColor(slot.id, full)
-        return { ok: true, keyed: true, time: useStore.getState().playhead, color: full }
+        const t = useStore.getState().playhead
+        if (opts.easing) useStore.getState().setColorKeyEasing(slot.id, t, opts.easing)
+        return { ok: true, keyed: true, time: t, color: full }
       }
       s.setSlotColor(slot.id, full)
       return { ok: true, keyed: false }

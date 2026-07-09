@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { useStore, resolveImageId } from '../store'
 import { meshForImage, resolveAttachment, resolveColor, resolveDarkColor, resolveLocals, WHITE } from '../engine/pose'
-import type { SlotColor } from '../types'
+import type { Easing, SlotColor } from '../types'
 import { DEFAULT_SPRING, DEFAULT_WIND } from '../engine/physics'
 import { fileToAsset } from '../engine/imageCache'
 import { InfoDot } from './InfoDot'
@@ -157,6 +157,7 @@ export function Inspector() {
   const keyColor = useStore((s) => s.keyColor)
   const setSlotDarkColor = useStore((s) => s.setSlotDarkColor)
   const keyDarkColor = useStore((s) => s.keyDarkColor)
+  const setColorKeyEasing = useStore((s) => s.setColorKeyEasing)
   const setSlotBlend = useStore((s) => s.setSlotBlend)
   const activeSkinId = useStore((s) => s.activeSkinId)
   const openImageEditor = useStore((s) => s.openImageEditor)
@@ -597,6 +598,28 @@ export function Inspector() {
                       {(slot.color || keyed) && <button className="mini danger" onClick={() => setSlotColor(slot.id, null)} title="Clear the static tint">reset tint</button>}
                     </div>
                   )}
+                  {(() => {
+                    // the colour key sitting at the playhead (if any) → expose its easing,
+                    // so a blink can HOLD (stepped) instead of fading
+                    const ck = animActive?.colorTracks?.[slot.id]?.keys.find((k) => Math.abs(k.time - playhead) <= 1e-4)
+                    if (!ck) return null
+                    return (
+                      <label className="field">
+                        <span>ease</span>
+                        <select
+                          value={ck.easing ?? 'easeInOut'}
+                          onChange={(e) => setColorKeyEasing(slot.id, ck.time, e.target.value as Easing)}
+                          title="How this key blends into the NEXT one — step holds this colour until the next key (blinking lights, hard flashes)"
+                        >
+                          <option value="easeInOut">easeInOut (smooth)</option>
+                          <option value="easeIn">easeIn</option>
+                          <option value="easeOut">easeOut</option>
+                          <option value="linear">linear</option>
+                          <option value="step">step (hold — blink)</option>
+                        </select>
+                      </label>
+                    )
+                  })()}
                   {(() => {
                     const dc = (animActive ? resolveDarkColor(animActive, slot.id, playhead, slot.darkColor) : slot.darkColor) ?? null
                     const dcHex = dc ? '#' + [dc.r, dc.g, dc.b].map((x) => Math.round(clamp01(x) * 255).toString(16).padStart(2, '0')).join('') : '#000000'
