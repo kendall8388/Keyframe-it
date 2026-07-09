@@ -235,6 +235,46 @@ describe('exported visibility vs real runtime (vanishing-parts audit)', () => {
     expect(at(1.1).alpha).toBeCloseTo(1, 2) // no alpha dip on a real-to-real swap
   })
 
+  it('a RESHAPED setup mesh exports as a mesh (the sculpt is the look), an untouched grid stays a region', () => {
+    // identity 2x2 grid for a 32x32 image: vertices exactly match the uv mapping
+    const grid = {
+      vertices: [
+        { x: -16, y: -16 }, { x: 16, y: -16 },
+        { x: -16, y: 16 }, { x: 16, y: 16 },
+      ],
+      uvs: [
+        { u: 0, v: 0 }, { u: 1, v: 0 },
+        { u: 0, v: 1 }, { u: 1, v: 1 },
+      ],
+      triangles: [0, 1, 2, 1, 3, 2],
+      cols: 2, rows: 2,
+    }
+    const reshaped = { ...grid, vertices: [{ x: -16, y: -16 }, { x: 16, y: -16 }, { x: -16, y: 16 }, { x: 40, y: 52 }] }
+    const d = doc({
+      bones: [bone('root', null)],
+      slots: [
+        { ...slot('plain', 'root', 'imgA', 0), mesh: grid } as unknown as ReturnType<typeof slot>,
+        { ...slot('sculpted', 'root', 'imgB', 1), mesh: reshaped } as unknown as ReturnType<typeof slot>,
+      ],
+      images: [image('imgA'), image('imgB')],
+    })
+    const sd = parseJson(buildSpineSkeleton(d, '4.2') as Record<string, unknown>, REGIONS)
+    const skeleton = new core.Skeleton(sd)
+    skeleton.setToSetupPose()
+    skeleton.updateWorldTransform(core.Physics.update)
+    const att = (n: string) => skeleton.slots.find((s) => s.data.name === n)!.getAttachment()!
+    expect(att('plain')).toBeInstanceOf(core.RegionAttachment) // untouched grid → smaller region
+    const sc = att('sculpted')
+    expect(sc).toBeInstanceOf(core.MeshAttachment) // sculpt preserved
+    // the dragged vertex (40, 52 editor = y-down) must be in the runtime's world vertices
+    const mesh = sc as core.MeshAttachment
+    const wv = new Float32Array(mesh.worldVerticesLength)
+    mesh.computeWorldVertices(skeleton.slots.find((s) => s.data.name === 'sculpted')!, 0, mesh.worldVerticesLength, wv, 0, 2)
+    const pts = []
+    for (let i = 0; i < wv.length; i += 2) pts.push([wv[i], -wv[i + 1]]) // back to y-down
+    expect(pts.some(([x, y]) => Math.hypot(x - 40, y - 52) < 0.5)).toBe(true)
+  })
+
   it('a clip with NO visibility tracks leaves every part visible for its whole duration', () => {
     const anim: Animation = { id: 'move', name: 'move', duration: 1, tracks: {} } as unknown as Animation
     const d = makeDoc([anim])

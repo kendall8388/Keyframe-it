@@ -91,6 +91,20 @@ export function referencedImageIds(doc: SkeletonDoc): Set<string> {
   return used
 }
 
+/** True when a mesh's setup vertices deviate from the identity image mapping — the user
+ * reshaped the art with the mesh editor, so a plain region cannot represent the look. */
+function isMeshReshaped(mesh: Mesh, asset: { width: number; height: number }): boolean {
+  for (let i = 0; i < mesh.vertices.length; i++) {
+    const v = mesh.vertices[i]
+    const uv = mesh.uvs[i]
+    if (!uv) continue
+    const ex = (uv.u - 0.5) * asset.width
+    const ey = (uv.v - 0.5) * asset.height
+    if (Math.hypot(v.x - ex, v.y - ey) > 0.75) return true
+  }
+  return false
+}
+
 /** Target Spine runtime format. 3.8 → pixi-spine 3.x; 4.2 → @esotericsoftware/spine-pixi-v8. */
 export type SpineVersion = '3.8' | '4.2'
 
@@ -185,12 +199,14 @@ export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.
         continue
       }
       // unweighted mesh → export as a Spine mesh when it's FFD-animated, a non-setup (swap) image,
-      // or the slot has per-attachment meshes (a mesh-swap sequence — keep every frame a mesh so the
-      // custom shapes are preserved). A lone undeformed setup grid stays a region (smaller).
+      // the slot has per-attachment meshes (a mesh-swap sequence), OR the setup vertices were
+      // RESHAPED in the mesh editor (the sculpt IS the look — demoting to a region would ship
+      // the raw unshaped art, which renders fine in the editor but wrong in every runtime).
+      // Only a lone untouched setup grid stays a region (smaller).
       const isSetup = imgId === sl.imageId
       const hasDeform = deformKeys.has(deformTrackKey(sl, imgId))
       const slotHasSwapMeshes = !!(sl.meshes && Object.keys(sl.meshes).length)
-      if (mesh && (hasDeform || !isSetup || slotHasSwapMeshes)) {
+      if (mesh && (hasDeform || !isSetup || slotHasSwapMeshes || isMeshReshaped(mesh, asset))) {
         region[attName] = unweightedMeshAttachment(mesh, asset, sl.offset)
         continue
       }
@@ -275,7 +291,7 @@ export function buildSpineSkeleton(doc: SkeletonDoc, version: SpineVersion = '3.
       const ovImg = doc.images.find((i) => i.id === imgId)
       if (!defImg || !ovImg) continue // need a base attachment name to override
       // did the slot's setup image export as a MESH in the default skin? (mirrors the attachment loop)
-      const setupIsMesh = !!slot.mesh && (!!slot.mesh.weights || deformKeys.has(deformTrackKey(slot, slot.imageId)) || !!(slot.meshes && Object.keys(slot.meshes).length))
+      const setupIsMesh = !!slot.mesh && (!!slot.mesh.weights || deformKeys.has(deformTrackKey(slot, slot.imageId)) || !!(slot.meshes && Object.keys(slot.meshes).length) || isMeshReshaped(slot.mesh, defImg))
       const defName = exName.get(defImg.id) ?? defImg.name
       const ovName = exName.get(ovImg.id) ?? ovImg.name
       if (setupIsMesh) {
