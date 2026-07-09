@@ -615,12 +615,20 @@ export function ImageSlicer() {
           shape: 'lasso', pts: [...pts],
         })
       } else {
+        // Ctrl/⌘ locks the aspect — a perfect circle (Oval) or square (Box).
+        // (Shift is taken: it adds the shape to the selected part.)
+        let px = p.x, py = p.y
+        if (e.ctrlKey || e.metaKey) {
+          const side = Math.max(Math.abs(p.x - it.sx), Math.abs(p.y - it.sy))
+          px = it.sx + (p.x >= it.sx ? side : -side)
+          py = it.sy + (p.y >= it.sy ? side : -side)
+        }
         setDraftBoth({
           id: '',
-          x: Math.min(it.sx, p.x),
-          y: Math.min(it.sy, p.y),
-          w: Math.abs(p.x - it.sx),
-          h: Math.abs(p.y - it.sy),
+          x: Math.min(it.sx, px),
+          y: Math.min(it.sy, py),
+          w: Math.abs(px - it.sx),
+          h: Math.abs(py - it.sy),
           name: '',
           shape: it.tool,
         })
@@ -944,9 +952,10 @@ export function ImageSlicer() {
             <div className="hint">
               Draw a box, oval or lasso — oval/lasso parts are cut to the shape, so you can
               grab a knob or an eye straight off the sheet. <b>🪄 Wand</b> does it with one
-              click on the part. <b>Shift</b>+click/drag adds the region to the selected part,{' '}
-              <b>Alt</b> carves it out — combine or trim picks into one part. Or use{' '}
-              <b>Auto-detect</b> / <b>Grid</b>.{' '}
+              click on the part. <b>Ctrl</b>+drag = perfect circle / square.{' '}
+              <b>Shift</b>+click/drag adds the region to the selected part, <b>Alt</b> carves
+              it out — combine or trim picks into one part. Or use <b>Auto-detect</b> /{' '}
+              <b>Grid</b>.{' '}
               <b>Wheel</b> zooms,{' '}
               <b>Space</b>/middle-drag pans. Click a box to select; drag to move, corner to
               resize, <b>arrows</b> to nudge {selected ? '(Shift = 10px)' : ''}, Delete to

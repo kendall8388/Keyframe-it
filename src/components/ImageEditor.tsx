@@ -2335,6 +2335,25 @@ export function ImageEditor() {
     flashMsg(cut ? 'Selection cut to a new layer' : 'Selection copied to a new layer')
   }
   selToLayerRef.current = selToLayer
+  /** Selection → a NEW ASSET in the Images library: the visible composite masked by the
+   * selection, trimmed to content — circle a knob, click, and it's its own part-ready image. */
+  const selToAsset = () => {
+    if (!selMask.current || !dispRef.current) return
+    const cv = makeCanvas(dims.w, dims.h)
+    const c = cv.getContext('2d')!
+    c.drawImage(dispRef.current, 0, 0) // what you SEE (all visible layers)
+    c.globalCompositeOperation = 'destination-in'
+    c.drawImage(selMask.current, 0, 0)
+    const b = alphaBounds(cv)
+    if (b.maxX < 0) { flashMsg('Selection is empty (nothing visible inside it)'); return }
+    const w = b.maxX - b.minX + 1
+    const h = b.maxY - b.minY + 1
+    const out = makeCanvas(w, h)
+    out.getContext('2d')!.drawImage(cv, -b.minX, -b.minY)
+    const name = `${session!.name.replace(/\.[^.]+$/, '')} cut`
+    addImage({ id: newId(), name, src: out.toDataURL('image/png'), width: w, height: h })
+    flashMsg(`“${name}” added to 🖼 Images (${w}×${h}) — attach it to a bone from there`)
+  }
   selectAllRef.current = selectAll
   invertSelRef.current = invertSel
   commitPenRef.current = commitPen
@@ -3194,6 +3213,7 @@ export function ImageEditor() {
                 <button className="mini" disabled={!hasSel} onClick={() => deleteSel(false)}>Keep only</button>
                 <button className="mini" disabled={!hasSel} onClick={() => selToLayer(false)} title="Copy the selected pixels to a new layer (Ctrl+J)">⧉ Copy → layer</button>
                 <button className="mini" disabled={!hasSel} onClick={() => selToLayer(true)} title="Cut the selected pixels to a new layer (Ctrl+Shift+J)">✂ Cut → layer</button>
+                <button className="mini" disabled={!hasSel} onClick={selToAsset} title="Save the selected pixels (as you see them) as a NEW IMAGE in the 🖼 Images library — circle a knob and make it its own part, ready to attach to a bone">⭱ New asset</button>
                 <button className="mini accent" disabled={!hasSel} onClick={enterTransform} title="Move, scale & rotate JUST the selected pixels with handles — the rest of the layer stays put (T)">⛶ Transform</button>
                 <button className="mini" disabled={!hasSel} onClick={clearSel} title="Deselect (Ctrl/⌘+D)">Deselect</button>
               </div>

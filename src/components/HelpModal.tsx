@@ -41,7 +41,7 @@ const SECTIONS: DocSection[] = [
       { t: 'list', items: [
         'Import Images… — one or more PNGs; drag-drop also works.',
         'Import PSD… — every layer becomes a part. Choose Parts only, a bone per layer, or auto-rig hierarchy in the menu.',
-        'Slice Sheet… — cut parts out of a sprite/part sheet with ▭ Box, ⬭ Oval, ➰ Lasso, or 🪄 Wand (one click selects a part along its colour edge — tolerance sets how much). Shift+click/drag ADDS a region to the selected part, Alt CARVES one out — combine several picks into one part. Works on library images too: click ✂ on any image in Images / Edit…, or use ✂ Apply & Slice in the image editor.',
+        'Slice Sheet… — cut parts out of a sprite/part sheet with ▭ Box, ⬭ Oval, ➰ Lasso, or 🪄 Wand (one click selects a part along its colour edge — tolerance sets how much). Ctrl+drag = perfect circle / square. Shift+click/drag ADDS a region to the selected part, Alt CARVES one out — combine several picks into one part. Works on library images too: click ✂ on any image in Images / Edit…, or use ✂ Apply & Slice in the image editor.',
         'Import Spine… — bring in an existing Spine export (see “Importing Spine”).',
       ] },
       { t: 'sub', text: 'Image editor' },
@@ -316,7 +316,7 @@ const SECTIONS: DocSection[] = [
         { k: 'A (Pen) workflow', d: 'Click places corner points, click-DRAG pulls out curves; drag a point to move, Alt-drag to reshape its curve, Backspace removes the last, Enter makes a selection — or Fill / Stroke the path from the tool options' },
         { k: 'Y (Text) workflow', d: 'Click the canvas to place, type in the tool options (font / size / bold / italic / outline / warp), Enter or ✔ Place makes an EDITABLE “T:” layer. Reselect a T: layer with the Text tool to change wording, style, warp (Arc, Arch, Bulge, Shells, Flag, Wave, Fish, Rise, Fish eye, Inflate, Squeeze, Twist — bend sets how much, negative flips), ↕ vertical stacking, h-dist perspective, v-dist lean — or drag it, all live. Painting on it with other tools turns it into plain pixels. ⬆ Font… loads your own .ttf / .otf / .woff2 (kept locally)' },
         { k: 'Gradient / Line drags', d: 'Gradient paints foreground → background along the drag; Line draws at brush size — Shift snaps both to 45°. Draw tools clip to the selection when one is active' },
-        { k: 'M / O + drag', d: 'Rectangle / ellipse select (Shift = perfect square / circle) — e.g. circle a knob, then Cut → layer' },
+        { k: 'M / O + drag', d: 'Rectangle / ellipse select (Shift = perfect square / circle) — e.g. circle a knob, then ⭱ New asset to make it its own image in the library, or Cut → layer' },
         { k: 'U + drag', d: 'Custom shape select — upload any PNG silhouette once, then stamp its alpha as the selection (Shift keeps its proportions)' },
         { k: 'Enter / Backspace / Esc', d: 'Close / remove last point / cancel a polygon-lasso outline' },
         { k: 'Q + drag', d: 'Select brush — paint a selection (Alt removes from it)' },
