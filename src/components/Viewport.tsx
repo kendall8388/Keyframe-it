@@ -404,7 +404,12 @@ export function Viewport() {
 
     // draw all slot images for a given pose-time at a given opacity (draw order can be keyed)
     const drawSlotsAtTime = (time: number, alpha: number, tint?: string) => {
-      const world = poseWorld(s.doc, anim, time, null, previewLayersOf(s))
+      // the MAIN draw must show the live spring (autosway) pose — dropping it here made the
+      // canvas hide spring motion that exports (correctly) carry, so exports looked "extra
+      // wobbly" vs a canvas that was under-reporting. Onion-skin ghosts (other times) keep
+      // null: the spring sim is stateful and only valid at the playhead.
+      const springs = time === s.playhead ? springOverride.current : null
+      const world = poseWorld(s.doc, anim, time, springs, previewLayersOf(s))
       const w2d: Mat = [viewMat[0] * dpr, viewMat[1] * dpr, viewMat[2] * dpr, viewMat[3] * dpr, viewMat[4] * dpr, viewMat[5] * dpr]
       const clips = new ClipStack(ctx)
       for (const slot of orderedSlots(s.doc.slots, anim, time)) {
