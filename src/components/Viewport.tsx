@@ -137,6 +137,8 @@ export function Viewport() {
   // autosway: per-spring-bone physics state + the current frame's rotation overrides
   const springState = useRef<Map<string, SpringState>>(new Map())
   const springOverride = useRef<Map<string, number> | null>(null)
+  // DEV-only: expose the live spring state so parity tooling can measure the REAL canvas
+  if (import.meta.env.DEV) (window as unknown as { __springOverride?: typeof springOverride }).__springOverride = springOverride
   const renderPending = useRef(false)
   const initialized = useRef(false)
   const [dragOver, setDragOver] = useState(false)
