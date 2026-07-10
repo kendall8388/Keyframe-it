@@ -1329,7 +1329,28 @@ export const useStore = create<EditorState>((set, get) => ({
       const world = computeWorldMatrices(s.doc.bones, resolveLocals(s.doc.bones, null, 0))
       const newParentId = victim.parentId ?? 'root'
       const parentW = world.get(newParentId)
-      const slots = s.doc.slots.map((sl) => {
+      // strip the removed bones' mesh-weight influences too (renormalizing the rest) —
+      // dangling refs render "okay" in-editor (skipped) but poison exports and re-imports
+      const cleanWeights = (mesh: import('./types').Mesh | undefined) => {
+        if (!mesh?.weights || !mesh.weights.some((infl) => infl?.some((w) => toRemove.has(w.boneId)))) return mesh
+        return {
+          ...mesh,
+          weights: mesh.weights.map((infl) => {
+            const valid = (infl ?? []).filter((w) => !toRemove.has(w.boneId))
+            const tw = valid.reduce((a, w) => a + w.weight, 0)
+            return tw > 1e-6 ? valid.map((w) => ({ ...w, weight: w.weight / tw })) : valid
+          }),
+        }
+      }
+      const slots = s.doc.slots.map((raw) => {
+        let sl = raw
+        const mesh = cleanWeights(sl.mesh)
+        const meshes = sl.meshes
+          ? Object.fromEntries(Object.entries(sl.meshes).map(([k, m]) => [k, cleanWeights(m)!]))
+          : undefined
+        if (mesh !== sl.mesh || (sl.meshes && Object.values(sl.meshes).some((m, i) => Object.values(meshes!)[i] !== m))) {
+          sl = { ...sl, ...(mesh ? { mesh } : {}), ...(meshes ? { meshes } : {}) }
+        }
         if (!toRemove.has(sl.boneId)) return sl
         const oldW = world.get(sl.boneId)
         if (!oldW || !parentW) return { ...sl, boneId: newParentId }

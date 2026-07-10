@@ -8,7 +8,7 @@
 import type { Animation, Mesh, SkeletonDoc, SlotColor, Transform } from './types'
 import { packImagesMultiPage, extrudeTile } from './engine/atlas'
 import { applyToPoint, transformToMatrix } from './math'
-import { constrainedLocals, meshForImage, deformTrackKey, sampleTrack } from './engine/pose'
+import { applyEasing, constrainedLocals, meshForImage, deformTrackKey, orderedSlots, sampleTrack } from './engine/pose'
 import { springSequence } from './engine/physics'
 import { zipSync, dataUrlToBytes } from './zip'
 import { buildSpineBinary } from './spineBinary'
@@ -35,9 +35,18 @@ function weightedMeshAttachment(mesh: Mesh, asset: { width: number; height: numb
   for (const uv of mesh.uvs) uvs.push(r3(Math.max(0, Math.min(1, uv.u))), r3(Math.max(0, Math.min(1, uv.v))))
   const vertices: number[] = []
   for (let i = 0; i < mesh.vertices.length; i++) {
-    const infl = mesh.weights![i] ?? []
-    vertices.push(infl.length)
-    for (const w of infl) vertices.push(boneIndex.get(w.boneId) ?? 0, r3(w.bindX), r3(-w.bindY), r3(w.weight))
+    const raw = mesh.weights![i] ?? []
+    // influences whose bone no longer exists (deleted during editing) are SKIPPED and the
+    // rest renormalized — exactly what the editor renders. Binding them to index 0 (root)
+    // instead dragged vertices hundreds of px toward root space.
+    const valid = raw.filter((w) => boneIndex.has(w.boneId))
+    const tw = valid.reduce((a, w) => a + w.weight, 0)
+    if (!valid.length || tw <= 1e-6) {
+      vertices.push(1, 0, 0, 0, 1) // fully orphaned vertex: pin to root
+      continue
+    }
+    vertices.push(valid.length)
+    for (const w of valid) vertices.push(boneIndex.get(w.boneId)!, r3(w.bindX), r3(-w.bindY), r3(w.weight / tw))
   }
   return { type: 'mesh', uvs, triangles: [...mesh.triangles], vertices, hull: 0, width: asset.width, height: asset.height }
 }
@@ -125,7 +134,7 @@ function swapVariantKey(slotId: string, imageId: string, o: Transform): string {
 
 /** True when a mesh's setup vertices deviate from the identity image mapping — the user
  * reshaped the art with the mesh editor, so a plain region cannot represent the look. */
-function isMeshReshaped(mesh: Mesh, asset: { width: number; height: number }): boolean {
+export function isMeshReshaped(mesh: Mesh, asset: { width: number; height: number }): boolean {
   for (let i = 0; i < mesh.vertices.length; i++) {
     const v = mesh.vertices[i]
     const uv = mesh.uvs[i]
@@ -513,6 +522,34 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
     return 1
   }
 
+  // EASED colour ramps: Spine colour keys interpolate linearly (we only emit `stepped`),
+  // so an easeIn/easeOut fade would change shape in the export. Subdivide eased segments
+  // at the bake grid — the runtime's linear steps then trace the editor's curve.
+  const bakeFps = doc.fps && doc.fps > 0 ? doc.fps : 30
+  const expandEased = (keys: ColKey[]): ColKey[] => {
+    if (keys.length < 2) return keys
+    const out: ColKey[] = []
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i]
+      out.push(k)
+      const n = keys[i + 1]
+      if (!n) break
+      const e = k.easing
+      if (!e || e === 'linear' || e === 'step') continue
+      for (let t = Math.floor(k.time * bakeFps + 1) / bakeFps; t < n.time - 1e-6; t += 1 / bakeFps) {
+        if (t <= k.time + 1e-6) continue
+        const u = applyEasing(e as never, (t - k.time) / (n.time - k.time), (k as { bezier?: [number, number, number, number] }).bezier)
+        out.push({
+          time: rt4(t),
+          r: k.r + (n.r - k.r) * u, g: k.g + (n.g - k.g) * u,
+          b: k.b + (n.b - k.b) * u, a: k.a + (n.a - k.a) * u,
+          easing: 'linear',
+        })
+      }
+    }
+    return out
+  }
+
   const colorSlotIds = new Set([
     ...Object.keys(anim.colorTracks ?? {}),
     ...Object.keys(anim.darkColorTracks ?? {}),
@@ -522,8 +559,8 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
     const name = slotName.get(slotId)
     const slot = doc.slots.find((s) => s.id === slotId)
     if (!name || !slot) continue
-    const lightKeys = (anim.colorTracks?.[slotId]?.keys ?? []) as ColKey[]
-    const darkKeys = (anim.darkColorTracks?.[slotId]?.keys ?? []) as ColKey[]
+    const lightKeys = expandEased((anim.colorTracks?.[slotId]?.keys ?? []) as ColKey[])
+    const darkKeys = expandEased((anim.darkColorTracks?.[slotId]?.keys ?? []) as ColKey[])
     const segTimes = (fadeSegs.get(slotId) ?? []).flatMap((s) => [s.t0, s.t1])
     if (slot.darkColor || darkKeys.length) {
       const times = [...new Set([...lightKeys.map((k) => k.time), ...darkKeys.map((k) => k.time), ...segTimes])].sort((a, b) => a - b)
@@ -612,14 +649,21 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
     const setupIds = [...doc.slots].sort((a, b) => a.order - b.order).map((s) => s.id)
     const setupIdx = new Map(setupIds.map((id, i) => [id, i]))
     const draworder = dot.keys.map((k) => {
-      const targetIdx = new Map(k.order.map((id, i) => [id, i]))
+      // the desired order comes from the ENGINE's own resolver at this key, and EVERY slot
+      // gets an explicit offset entry: Spine's reader reconstructs partial offset lists via
+      // an unchanged-slot fill heuristic that scrambles multi-slot permutations — a full
+      // entry list pins every position exactly. (Entries must ascend by setup index.)
+      const desiredIdx = new Map(orderedSlots(doc.slots, anim, k.time + 1e-4).map((s, i) => [s.id, i]))
       const offsets: { slot: string; offset: number }[] = []
+      let changed = false
       for (const id of setupIds) {
-        const ti = targetIdx.get(id)
-        const si = setupIdx.get(id)!
-        if (ti != null && ti !== si) offsets.push({ slot: slotName.get(id) ?? id, offset: ti - si })
+        const ti = desiredIdx.get(id)
+        if (ti == null) continue
+        const off = ti - setupIdx.get(id)!
+        if (off !== 0) changed = true
+        offsets.push({ slot: slotName.get(id) ?? id, offset: off })
       }
-      return offsets.length ? { time: r3(k.time), offsets } : { time: r3(k.time) }
+      return changed ? { time: r3(k.time), offsets } : { time: r3(k.time) }
     })
     // 4.2 uses camelCase `drawOrder`; 3.8 used lowercase `draworder`.
     if (draworder.length) result[v42 ? 'drawOrder' : 'draworder'] = draworder

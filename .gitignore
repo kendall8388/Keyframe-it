@@ -12,3 +12,4 @@ public/__spinetest/
 # playwright
 test-results/
 playwright-report/
+blackIce_char_test_character.json
