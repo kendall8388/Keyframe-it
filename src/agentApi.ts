@@ -175,6 +175,10 @@ function poseOne(name: string, patch: Partial<Transform>): string | null {
   const b = findBone(name)
   if (!b) return `no bone named "${name}"`
   if (!patch || typeof patch !== 'object') return `patch for "${name}" must be an object like {rotation: 15}`
+  // NaN/Infinity would silently poison the doc (invisible parts, broken bounds) — reject loudly
+  for (const [k, v] of Object.entries(patch)) {
+    if (v !== undefined && !Number.isFinite(v)) return `"${name}" ${k} must be a finite number (got ${v})`
+  }
   const base = s.mode === 'animate' ? currentLocal(s.doc, b.id) : b.setup
   s.applyTransformEdit(b.id, { ...base, ...patch })
   return null
@@ -445,6 +449,9 @@ export function installAgentApi() {
       const s = useStore.getState()
       const slot = s.doc.slots.find((sl) => sl.name === slotName)
       if (!slot) return err(`no part named "${slotName}" (see getState().slots)`)
+      // clamp alone lets NaN through (Math.min(1, NaN) === NaN) — validate first
+      if (color && ![color.r, color.g, color.b, color.a ?? 1].every((v) => Number.isFinite(v)))
+        return err('colour channels must be finite numbers 0..1 ({r,g,b,a?})')
       const c01 = (v: number) => Math.max(0, Math.min(1, v))
       const full = color ? { r: c01(color.r), g: c01(color.g), b: c01(color.b), a: c01(color.a ?? 1) } : null
       if (s.mode === 'animate') {
@@ -731,6 +738,9 @@ export function installAgentApi() {
       if (cfg === null) {
         s.setBoneSpring(b.id, null)
         return OK
+      }
+      for (const [k, v] of Object.entries(cfg)) {
+        if (v !== undefined && !Number.isFinite(v)) return err(`spring ${k} must be a finite number (got ${v})`)
       }
       const base = (b as { spring?: SpringConfig }).spring ?? DEFAULT_SPRING
       s.setBoneSpring(b.id, { ...base, ...cfg })

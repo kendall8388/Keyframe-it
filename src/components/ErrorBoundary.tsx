@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { useStore } from '../store'
 
 interface Props {
   children: ReactNode
@@ -47,6 +48,21 @@ export class ErrorBoundary extends Component<Props, State> {
               title="Dismiss this screen and try to keep going without reloading"
             >
               Try to continue
+            </button>
+            <button
+              className="crash-btn"
+              onClick={() => {
+                // escape hatch when the crash comes from the project itself (reloading
+                // would just restore the same broken doc): open a blank project instead.
+                // Saved projects stay in the Projects list.
+                try {
+                  useStore.getState().newDoc()
+                } catch { /* store itself broken — reload is the only option left */ }
+                this.setState({ error: null })
+              }}
+              title="Open a blank project (your saved projects are kept in the Projects list)"
+            >
+              Start fresh
             </button>
           </div>
           <details className="crash-details">

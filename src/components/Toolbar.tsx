@@ -117,7 +117,12 @@ export function Toolbar() {
     if (!files) return
     for (const f of Array.from(files)) {
       if (!f.type.startsWith('image/')) continue
-      addImage(await fileToAsset(f))
+      try {
+        addImage(await fileToAsset(f))
+      } catch {
+        // undecodable (truncated, mislabelled, unsupported format) — say so, don't vanish
+        useStore.getState().pushToast(`Couldn't read “${f.name}” — the file may be corrupt or an unsupported image format.`, 'error')
+      }
     }
   }
 

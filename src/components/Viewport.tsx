@@ -140,6 +140,7 @@ export function Viewport() {
   // DEV-only: expose the live spring state so parity tooling can measure the REAL canvas
   if (import.meta.env.DEV) (window as unknown as { __springOverride?: typeof springOverride }).__springOverride = springOverride
   const renderPending = useRef(false)
+  const renderErrorShown = useRef(false)
   const initialized = useRef(false)
   const [dragOver, setDragOver] = useState(false)
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; items: { label: string; danger?: boolean; onClick: () => void }[] } | null>(null)
@@ -220,7 +221,23 @@ export function Viewport() {
       renderPending.current = false
       const ctx = ctxRef.current
       const canvas = canvasRef.current
-      if (ctx && canvas) render(ctx, canvas)
+      if (!ctx || !canvas) return
+      // a throw here escapes the ErrorBoundary (microtask, not React render) and would
+      // just silently stop all painting — catch it and tell the user instead
+      try {
+        render(ctx, canvas)
+      } catch (e) {
+        console.error('Viewport render failed:', e)
+        if (!renderErrorShown.current) {
+          renderErrorShown.current = true
+          useStore.getState().pushToast(
+            `The canvas hit an error while drawing (${e instanceof Error ? e.message : 'unknown'}). ` +
+              'Undo your last change if the scene stops updating.',
+            'error',
+            { sticky: true },
+          )
+        }
+      }
     })
   }).current
 

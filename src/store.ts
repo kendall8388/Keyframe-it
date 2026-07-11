@@ -34,7 +34,7 @@ import { animationFromPoses, capturePose as snapshotPose } from './poser'
 import { applyFix, findProblems, type Fix } from './engine/problems'
 import { inferParents } from './autorig'
 import { assembleHumanoid } from './assemble'
-import { clearSaveTarget } from './io'
+import { clearSaveTarget, repairDocGraph } from './io'
 import type { SceneRigSpec } from './airig'
 
 const uid = () =>
@@ -3216,6 +3216,7 @@ export const useStore = create<EditorState>((set, get) => ({
 
   loadDoc: (doc) => {
     clearSaveTarget() // a different document — forget the previous save file
+    doc = repairDocGraph(doc)
     set({
       doc,
       selectedBoneId: doc.bones[0]?.id ?? null,
@@ -3253,6 +3254,7 @@ export const useStore = create<EditorState>((set, get) => ({
 
   restoreProject: (id, name, doc) => {
     clearSaveTarget()
+    doc = repairDocGraph(doc)
     set({
       doc,
       projectId: id,

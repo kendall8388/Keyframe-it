@@ -138,3 +138,41 @@ export function migrateDoc(data: Record<string, unknown>): SkeletonDoc {
     animations: (data.animations as unknown[]) ?? [],
   } as unknown as SkeletonDoc
 }
+
+/** Load-time safety net: a bone graph with a missing parent or a parent CYCLE throws (or
+ * blows the stack) inside the pose solver — which runs in a microtask the ErrorBoundary
+ * can't catch — and autosave then persists the poison, so the app re-breaks on every
+ * reload. Repair instead of crashing: dangling parents reattach to the root (or become
+ * roots), and each cycle is cut once. Returns the SAME doc object when nothing is wrong. */
+export function repairDocGraph(doc: SkeletonDoc): SkeletonDoc {
+  const ids = new Set(doc.bones.map((b) => b.id))
+  const rootId = doc.bones.find((b) => b.parentId === null)?.id ?? null
+  // walk every parent chain once; `safe` = known to reach a root without looping
+  const parentOf = new Map<string, string | null>(
+    doc.bones.map((b) => [b.id, b.parentId !== null && !ids.has(b.parentId) ? (b.id === rootId ? null : rootId) : b.parentId]),
+  )
+  const safe = new Set<string>()
+  for (const b of doc.bones) {
+    const chain: string[] = []
+    const inChain = new Set<string>()
+    let cur: string | null = b.id
+    while (cur && !safe.has(cur)) {
+      if (inChain.has(cur)) {
+        parentOf.set(cur, cur === rootId ? null : rootId) // cycle — cut it here
+        break
+      }
+      inChain.add(cur)
+      chain.push(cur)
+      cur = parentOf.get(cur) ?? null
+    }
+    for (const id of chain) safe.add(id)
+  }
+  if (doc.bones.every((b) => parentOf.get(b.id) === b.parentId)) return doc
+  console.warn('Repaired a broken bone graph (missing parent or cycle) while loading')
+  return {
+    ...doc,
+    bones: doc.bones.map((b) =>
+      parentOf.get(b.id) !== b.parentId ? { ...b, parentId: parentOf.get(b.id) ?? null } : b,
+    ),
+  }
+}

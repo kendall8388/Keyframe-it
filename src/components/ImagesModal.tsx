@@ -34,9 +34,13 @@ export function ImagesModal() {
     let firstId: string | null = null
     for (const f of Array.from(files)) {
       if (!f.type.startsWith('image/')) continue
-      const asset = await fileToAsset(f)
-      addImage(asset)
-      if (!firstId) firstId = asset.id
+      try {
+        const asset = await fileToAsset(f)
+        addImage(asset)
+        if (!firstId) firstId = asset.id
+      } catch {
+        useStore.getState().pushToast(`Couldn't read “${f.name}” — the file may be corrupt or an unsupported image format.`, 'error')
+      }
     }
     if (firstId) openImageEditor(firstId) // jump straight into editing the first import
   }

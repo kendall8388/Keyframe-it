@@ -410,7 +410,15 @@ export async function exportAtlas(doc: SkeletonDoc, padding = 2, trim = true, sc
   const suffix = scale !== 1 ? `@${scale}x` : ''
   const name = doc.name || 'atlas'
   const png = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'))
-  if (png) download(png, `${name}_atlas${suffix}.png`)
+  // toBlob yields null when the canvas exceeds the browser's size limit — that must be a
+  // visible failure, not a "success" that ships the JSON with no PNG
+  if (!png) {
+    throw new Error(
+      `Atlas is too large to render (${canvas.width}×${canvas.height}px). ` +
+        'Lower the export scale, or use the Spine export — it splits large atlases into pages.',
+    )
+  }
+  download(png, `${name}_atlas${suffix}.png`)
   const meta = {
     atlas: `${name}_atlas${suffix}.png`,
     scale, // multiply logical coords by this to get atlas pixels
@@ -437,7 +445,7 @@ export async function exportAtlas(doc: SkeletonDoc, padding = 2, trim = true, sc
     width: canvas.width,
     height: canvas.height,
     count: layout.placements.length,
-    bytes: png?.size ?? 0,
+    bytes: png.size,
     trimmedPx: savedPx,
   }
 }
