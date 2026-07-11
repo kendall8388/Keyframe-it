@@ -90,4 +90,52 @@ describe('export → import round-trips (lossless for supported features)', () =
     expect(ev).toMatchObject({ name: 'hit', intValue: 7, floatValue: 2.5, stringValue: 'boom', audioName: 'sfx.wav', volume: 0.8, balance: -0.2 })
     expect(ev.time).toBeCloseTo(0.25)
   })
+
+  it('clipping masks round-trip (points, end slot)', () => {
+    const d = doc({
+      bones: [bone('root', null)],
+      slots: [
+        { id: 'm', name: 'mask', boneId: 'root', imageId: null, offset: setup(), order: 0, clip: { points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 80 }], endSlotId: 's2' } },
+        { id: 's2', name: 'part2', boneId: 'root', imageId: null, offset: setup(), order: 1 },
+      ],
+    })
+    const skel = buildSpineSkeleton(d, '4.2') as Record<string, unknown>
+    const { doc: imported, warnings } = spineToDoc(skel, emptyAtlas, noImages, 'rt')
+    expect(warnings).toHaveLength(0)
+    const mask = imported.slots.find((s) => s.name === 'mask')!
+    expect(mask.clip).toBeTruthy()
+    expect(mask.clip!.points.map((p) => [p.x, p.y])).toEqual([[0, 0], [100, 0], [100, 80]])
+    expect(imported.slots.find((s) => s.id === mask.clip!.endSlotId)?.name).toBe('part2')
+  })
+})
+
+describe('Spine 4.x single-axis bone timelines', () => {
+  it('translatex / translatey / scaley import as motion (they used to be dropped)', () => {
+    const skel = {
+      skeleton: { spine: '4.2.11' },
+      bones: [{ name: 'root' }, { name: 'arm', parent: 'root', x: 5, y: 3 }],
+      slots: [],
+      animations: {
+        move: {
+          bones: {
+            arm: {
+              translatex: [{ time: 0, value: 0 }, { time: 1, value: 40 }],
+              translatey: [{ time: 0, value: 0 }, { time: 1, value: 10 }],
+              scaley: [{ time: 0, value: 1 }, { time: 1, value: 2 }],
+            },
+          },
+        },
+      },
+    }
+    const { doc: imported } = spineToDoc(skel as Record<string, unknown>, emptyAtlas, noImages, 'ax')
+    const arm = imported.bones.find((b) => b.name === 'arm')!
+    const track = imported.animations[0].tracks[arm.id]
+    expect(track).toBeTruthy()
+    const at = (t: number) => track.keys.find((k) => Math.abs(k.time - t) < 1e-6)!.value
+    expect(at(0).x).toBeCloseTo(5)
+    expect(at(1).x).toBeCloseTo(45) // setup 5 + 40
+    expect(at(1).y).toBeCloseTo(-3 - 10) // Spine +y up → doc setup y=-3, key delta flips too
+    expect(at(1).scaleY).toBeCloseTo(2)
+    expect(at(0).scaleY).toBeCloseTo(1)
+  })
 })

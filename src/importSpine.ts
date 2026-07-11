@@ -24,10 +24,10 @@
 // slots the default skin leaves empty. Clipping and sequence timelines are not reconstructed.
 
 import type {
-  Animation, AnimEvent, Bone, BoneTrack, ColorTrack, AttachmentTrack, ConstraintTrack, DeformKeyframe,
-  DeformTrack, DrawOrderTrack, Easing, IkConstraint, IkMixTrack, ImageAsset, Keyframe, Mesh, Path,
-  PathConstraint, PointAttachment, SkeletonDoc, Skin, Slot, SpringConfig, Transform, TransformConstraint,
-  TransformTrack, VertexWeight,
+  Animation, AnimEvent, Bone, BoneTrack, ClipAttachment, ColorTrack, AttachmentTrack, ConstraintTrack,
+  DeformKeyframe, DeformTrack, DrawOrderTrack, Easing, IkConstraint, IkMixTrack, ImageAsset, Keyframe,
+  Mesh, Path, PathConstraint, PointAttachment, SkeletonDoc, Skin, Slot, SpringConfig, Transform,
+  TransformConstraint, TransformTrack, VertexWeight,
 } from './types'
 import { IDENTITY_TRANSFORM } from './types'
 import { computeWorldMatrices, poseWorld, resolveLocals } from './engine/pose'
@@ -245,31 +245,44 @@ function sampleChannel(keys: { time: number; v: number }[], t: number, dflt: num
 }
 
 interface SpineKeyCurve { curve?: SpineCurve; c2?: number; c3?: number; c4?: number }
+type SpineAxisKey = { time?: number; value?: number } & SpineKeyCurve
 interface SpineBoneTimeline {
   rotate?: ({ time?: number; angle?: number; value?: number } & SpineKeyCurve)[]
   translate?: ({ time?: number; x?: number; y?: number } & SpineKeyCurve)[]
   scale?: ({ time?: number; x?: number; y?: number } & SpineKeyCurve)[]
   shear?: ({ time?: number; x?: number; y?: number } & SpineKeyCurve)[]
+  // 4.x single-axis timelines — emitted whenever a bone is keyed on ONE axis only
+  translatex?: SpineAxisKey[]
+  translatey?: SpineAxisKey[]
+  scalex?: SpineAxisKey[]
+  scaley?: SpineAxisKey[]
+  shearx?: SpineAxisKey[]
+  sheary?: SpineAxisKey[]
 }
 
 // 3.8 sometimes splits handles across fields: curve = cx1, c2/c3/c4 the rest
 const asCurve = (k: SpineKeyCurve): SpineCurve =>
   typeof k.curve === 'number' ? [k.curve, k.c2 ?? 0, k.c3 ?? 1, k.c4 ?? 1] : k.curve
 
-type Chan = { time: number; v: number; curve?: SpineCurve }[]
+type Chan = { time: number; v: number; curve?: SpineCurve; off?: number }[]
 
 /** Rebuild one bone's absolute-transform track from Spine's relative rotate/translate/scale/shear
  *  lists, keeping stepped/bezier easing. `absoluteCurves` = 4.x (absolute control points). */
 function boneTrackFromSpine(boneId: string, setup: Transform, tl: SpineBoneTimeline, absoluteCurves: boolean): BoneTrack | null {
+  // single-axis (4.x) keys carry their curve 4-tuple at offset 0 regardless of axis — tag
+  // each key with off:0 so the merged channel doesn't read the two-axis y-offset (4)
+  const axis = (arr: SpineAxisKey[] | undefined, dflt: number): Chan =>
+    (arr ?? []).map((k) => ({ time: k.time ?? 0, v: k.value ?? dflt, curve: asCurve(k), off: 0 }))
+  const merge = (a: Chan, b: Chan): Chan => (b.length ? (a.length ? [...a, ...b].sort((x, y) => x.time - y.time) : b) : a)
   // 3.8 rotate keys use `angle`, 4.2 uses `value` — accept either
   const rot: Chan = (tl.rotate ?? []).map((k) => ({ time: k.time ?? 0, v: k.angle ?? k.value ?? 0, curve: asCurve(k) }))
-  const tx: Chan = (tl.translate ?? []).map((k) => ({ time: k.time ?? 0, v: k.x ?? 0, curve: asCurve(k) }))
-  const ty: Chan = (tl.translate ?? []).map((k) => ({ time: k.time ?? 0, v: k.y ?? 0, curve: asCurve(k) }))
-  const sx: Chan = (tl.scale ?? []).map((k) => ({ time: k.time ?? 0, v: k.x ?? 1, curve: asCurve(k) }))
-  const sy: Chan = (tl.scale ?? []).map((k) => ({ time: k.time ?? 0, v: k.y ?? 1, curve: asCurve(k) }))
-  const shx: Chan = (tl.shear ?? []).map((k) => ({ time: k.time ?? 0, v: k.x ?? 0, curve: asCurve(k) }))
-  const shy: Chan = (tl.shear ?? []).map((k) => ({ time: k.time ?? 0, v: k.y ?? 0, curve: asCurve(k) }))
-  if (!rot.length && !tx.length && !sx.length && !shx.length) return null
+  const tx: Chan = merge((tl.translate ?? []).map((k) => ({ time: k.time ?? 0, v: k.x ?? 0, curve: asCurve(k) })), axis(tl.translatex, 0))
+  const ty: Chan = merge((tl.translate ?? []).map((k) => ({ time: k.time ?? 0, v: k.y ?? 0, curve: asCurve(k) })), axis(tl.translatey, 0))
+  const sx: Chan = merge((tl.scale ?? []).map((k) => ({ time: k.time ?? 0, v: k.x ?? 1, curve: asCurve(k) })), axis(tl.scalex, 1))
+  const sy: Chan = merge((tl.scale ?? []).map((k) => ({ time: k.time ?? 0, v: k.y ?? 1, curve: asCurve(k) })), axis(tl.scaley, 1))
+  const shx: Chan = merge((tl.shear ?? []).map((k) => ({ time: k.time ?? 0, v: k.x ?? 0, curve: asCurve(k) })), axis(tl.shearx, 0))
+  const shy: Chan = merge((tl.shear ?? []).map((k) => ({ time: k.time ?? 0, v: k.y ?? 0, curve: asCurve(k) })), axis(tl.sheary, 0))
+  if (!rot.length && !tx.length && !ty.length && !sx.length && !sy.length && !shx.length && !shy.length) return null
   const hasShear = shx.length > 0 || !!setup.shearX || !!setup.shearY
 
   // union of all key times across channels. Each merged key carries ONE easing, so pick the
@@ -284,10 +297,11 @@ function boneTrackFromSpine(boneId: string, setup: Transform, tl: SpineBoneTimel
       let w = 0
       if (k.curve === 'stepped') e = 'step'
       else if (Array.isArray(k.curve) && n) {
-        // 4.x packs one 4-tuple per channel (translate/scale/shear: x at 0, y at 4);
-        // 3.8 shares one normalized 4-tuple across the whole timeline
+        // 4.x packs one 4-tuple per channel (translate/scale/shear: x at 0, y at 4;
+        // single-axis keys tag off:0); 3.8 shares one normalized 4-tuple per timeline
+        const o = k.off ?? off
         const arr = absoluteCurves
-          ? (k.curve.length >= off + 4 ? k.curve.slice(off, off + 4) : undefined)
+          ? (k.curve.length >= o + 4 ? k.curve.slice(o, o + 4) : undefined)
           : k.curve.slice(0, 4)
         const b = arr && normBezier(arr, k.time, k.v, n.time, n.v, absoluteCurves)
         if (b) { e = 'bezier'; bz = b; w = Math.abs(n.v - k.v) }
@@ -881,7 +895,7 @@ export function spineToDoc(
     attName: string,
     atts: typeof defaultAttachments = defaultAttachments,
     regPrefix = 'default',
-  ): { imageId: string | null; offset: Transform; mesh?: Mesh } => {
+  ): { imageId: string | null; offset: Transform; mesh?: Mesh; clip?: ClipAttachment } => {
     const att = atts[slotName]?.[attName]
       ?? defaultAttachments[slotName]?.[attName]
       ?? primarySkin?.atts[slotName]?.[attName]
@@ -914,6 +928,18 @@ export function spineToDoc(
         const mesh: Mesh | undefined = sid ? { vertices: [], uvs: [], triangles: [], cols: 0, rows: 0, source: sid } : undefined
         return { imageId: imageFor(regionName), offset: T({}), ...(mesh ? { mesh } : {}) }
       }
+      if (type === 'clipping') {
+        const count = (att.vertexCount as number) ?? 0
+        const verts = (att.vertices as number[]) ?? []
+        // weighted clipping vertices (len != count*2) have no bone-local polygon to recover
+        if (count >= 3 && verts.length === count * 2) {
+          const points = Array.from({ length: count }, (_, vi) => ({ x: verts[vi * 2], y: -verts[vi * 2 + 1] }))
+          const endSlotId = typeof att.end === 'string' ? slotIdByName.get(att.end as string) ?? null : null
+          return { imageId: null, offset: T({}), clip: { points, ...(endSlotId ? { endSlotId } : {}) } }
+        }
+        warnings.push(`Slot "${slotName}": clipping mask "${attName}" is bone-weighted — not supported, skipped.`)
+        return { imageId: null, offset: T({}) }
+      }
       warnings.push(`Slot "${slotName}" uses an unsupported "${type}" attachment — skipped.`)
       return { imageId: null, offset: T({}) }
     }
@@ -944,7 +970,7 @@ export function spineToDoc(
     // when no setup attachment, still grab the first skin attachment so swap-on timelines work
     const skinAtts = defaultAttachments[s.name as string] ?? primarySkin?.atts[s.name as string]
     const attName = setupAtt ?? (skinAtts ? Object.keys(skinAtts)[0] : undefined)
-    const resolved: { imageId: string | null; offset: Transform; mesh?: Mesh } =
+    const resolved: { imageId: string | null; offset: Transform; mesh?: Mesh; clip?: ClipAttachment } =
       attName ? resolveAttachment(s.name as string, attName) : { imageId: null, offset: T({}) }
     const color = typeof s.color === 'string' ? parseColor(s.color as string) : undefined
     const darkColor = typeof s.dark === 'string' ? parseColor(s.dark as string) : undefined // tint-black (6-digit)
@@ -957,6 +983,7 @@ export function spineToDoc(
       offset: resolved.offset,
       order: i,
       ...(resolved.mesh && !resolved.mesh.source ? { mesh: resolved.mesh } : {}),
+      ...(resolved.clip ? { clip: resolved.clip } : {}),
       ...(color ? { color } : {}),
       ...(darkColor ? { darkColor } : {}),
       ...(blend && blend !== 'normal' ? { blend } : {}),
