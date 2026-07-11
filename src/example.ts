@@ -41,6 +41,23 @@ export async function loadMonkeyDoc(): Promise<SkeletonDoc | null> {
   }
 }
 
+// ---- bundled Noir character ----
+// A donated real production rig (public/noir.json): 42 bones, weighted meshes, bust springs,
+// smoke FX, and three clips (idle / idle_smoke / smoke_drag). Same fetch-on-demand scheme.
+let noirText: string | null = null
+export async function loadNoirDoc(): Promise<SkeletonDoc | null> {
+  try {
+    if (noirText == null) {
+      const res = await fetch(`${import.meta.env.BASE_URL}noir.json`)
+      if (!res.ok) throw new Error(`noir.json ${res.status}`)
+      noirText = await res.text()
+    }
+    return JSON.parse(noirText) as SkeletonDoc
+  } catch {
+    return null
+  }
+}
+
 // ---- procedural cartoon art (no external assets needed) ----
 
 function makeCanvas(w: number, h: number) {

@@ -13,11 +13,12 @@ import { installAgentApi } from './agentApi'
 initHistory()
 installAgentApi() // window.keyframe — scripting surface for AI agents & power users (see public/llms.txt)
 
-// Shareable demo deep links: ?example=monkey|cat|mesh-swap|gem|coin|seven|bell|cherry|blank
+// Shareable demo deep links: ?example=noir|monkey|cat|mesh-swap|gem|coin|seven|bell|cherry|blank
 // opens that example animating immediately — so a shared link lands in a live demo, not an
 // empty editor. Runs AFTER the tab restore and into a FRESH project, so a returning user's
 // autosaved work is never overwritten by the example.
 const EXAMPLES: Record<string, () => void> = {
+  noir: () => useStore.getState().loadNoirExample(),
   monkey: () => useStore.getState().loadMonkeyExample(),
   cat: () => useStore.getState().loadExample(),
   'mesh-swap': () => useStore.getState().loadMeshSwapExample(),

@@ -78,6 +78,9 @@ export function WelcomeModal() {
 
           <section>
             <h3>Examples</h3>
+            <button className="wel-card" onClick={() => pick(() => s.loadNoirExample())}>
+              <span>🕶️</span><div><b>Noir Character</b><i>Production rig: weighted meshes, springs & smoke clips</i></div>
+            </button>
             <button className="wel-card" onClick={() => pick(() => s.loadExample())}>
               <span>🐱</span><div><b>Character Example</b><i>Rigged character with clips to explore</i></div>
             </button>

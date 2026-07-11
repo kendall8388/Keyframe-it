@@ -20,6 +20,15 @@ describe('export parity: editor engine vs official runtime', () => {
     expect(dedupe(problems)).toEqual([])
   })
 
+  it('noir example is 1:1', () => {
+    // a donated real production rig (weighted meshes, springs, smoke, swap fades) —
+    // the hardest bundled example, so it guards the most exporter behavior in CI
+    const d = JSON.parse(readFileSync('public/noir.json', 'utf8')) as SkeletonDoc
+    const problems = checkDoc(d, 'noir')
+    if (problems.length) console.log(dedupe(problems).join('\n'))
+    expect(dedupe(problems)).toEqual([])
+  })
+
   const USER = 'C:/Users/kc-88/Downloads/blackIce_char_spine (4)'
   it.skipIf(!existsSync(`${USER}/blackIce_char.json`))('blackIce round-trip is 1:1', () => {
     const skelJson = JSON.parse(readFileSync(`${USER}/blackIce_char.json`, 'utf8'))

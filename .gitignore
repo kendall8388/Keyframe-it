@@ -13,3 +13,5 @@ public/__spinetest/
 test-results/
 playwright-report/
 blackIce_char_test_character.json
+# raw noir source (the shipped example is the recompressed public/noir.json)
+noir_character_example.json

@@ -50,7 +50,7 @@ const HELP: Record<string, string> = {
   'setPlayhead(seconds)': 'move the playhead',
   'play() / pause()': 'toggle playback',
   'undo() / redo()': 'history',
-  "loadExample('monkey'|'cat'|'gem'|'coin'|'seven'|'bell'|'cherry')": 'async — load a demo project (replaces the current tab); resolves when it is actually in, with bone/part counts',
+  "loadExample('noir'|'monkey'|'cat'|'gem'|'coin'|'seven'|'bell'|'cherry')": 'async — load a demo project (replaces the current tab); resolves when it is actually in, with bone/part counts. noir = full production rig (meshes/springs/smoke)',
   'exportSpineJson(version?)': "async — the current doc as Spine JSON ('4.2' default or '3.8'); verify your work numerically",
   'screenFromWorld(x, y)': 'world coords → viewport clientX/clientY — for the rare click the API does not cover',
   'worldFromScreen(clientX, clientY)': 'viewport client coords → world x/y (e.g. convert a screenshot location)',
@@ -603,6 +603,7 @@ export function installAgentApi() {
     async loadExample(name: string) {
       const s = useStore.getState()
       const map: Record<string, () => void> = {
+        noir: () => s.loadNoirExample(),
         monkey: () => s.loadMonkeyExample(),
         cat: () => s.loadExample(),
         gem: () => s.loadSlotSymbol('gem'),

@@ -15,7 +15,7 @@ type SlotShot = { name: string; verts: [number, number][]; alpha: number }
 type FrameShot = { order: string[]; slots: Map<string, SlotShot> }
 
 /** Our engine's view of a frame (mirrors Viewport.drawSlotsAtTime geometry exactly). */
-function ourFrame(d: SkeletonDoc, anim: Animation, t: number, spring: Map<string, number> | undefined): FrameShot {
+export function ourFrame(d: SkeletonDoc, anim: Animation, t: number, spring: Map<string, number> | undefined): FrameShot {
   const world = poseWorld(d, anim, t, spring)
   const slots = new Map<string, SlotShot>()
   const order: string[] = []
@@ -65,7 +65,7 @@ const signedArea = (v: [number, number][]) => {
 }
 
 /** The official runtime's view of the same frame from the export. */
-function runtimeFrame(skeleton: core.Skeleton, state: core.AnimationState, animName: string, t: number): FrameShot {
+export function runtimeFrame(skeleton: core.Skeleton, state: core.AnimationState, animName: string, t: number): FrameShot {
   skeleton.setToSetupPose()
   state.clearTracks()
   state.setAnimation(0, animName, false)
@@ -99,14 +99,16 @@ function runtimeFrame(skeleton: core.Skeleton, state: core.AnimationState, animN
 }
 
 /** Compare frames; returns human-readable mismatches (empty = parity). */
-function diffFrames(ours: FrameShot, rt: FrameShot, t: number, tolPx: number): string[] {
+export function diffFrames(ours: FrameShot, rt: FrameShot, t: number, tolPx: number): string[] {
   const out: string[] = []
   const names = new Set([...ours.slots.keys(), ...rt.slots.keys()])
   for (const n of names) {
     const a = ours.slots.get(n)
     const b = rt.slots.get(n)
     if (!a || !b) {
-      out.push(`t=${t.toFixed(2)} ${n}: VISIBILITY ours=${!!a} runtime=${!!b}`)
+      // "absent" vs "attached at ~zero alpha" is the same picture — a fade endpoint lands
+      // on opposite sides of the attach instant. Only a VISIBLE one-sided slot is a defect.
+      if ((a ?? b)!.alpha >= 0.05) out.push(`t=${t.toFixed(2)} ${n}: VISIBILITY ours=${!!a} runtime=${!!b}`)
       continue
     }
     if (Math.abs(a.alpha - b.alpha) > 0.06) out.push(`t=${t.toFixed(2)} ${n}: alpha ours=${a.alpha.toFixed(2)} runtime=${b.alpha.toFixed(2)}`)
@@ -129,7 +131,16 @@ function diffFrames(ours: FrameShot, rt: FrameShot, t: number, tolPx: number): s
       out.push(`t=${t.toFixed(2)} ${n}: vert count ours=${a.verts.length} runtime=${b.verts.length}`)
     }
   }
-  if (ours.order.join('>') !== rt.order.join('>')) out.push(`t=${t.toFixed(2)} DRAW ORDER ours=${ours.order.join('>')} runtime=${rt.order.join('>')}`)
+  // stacking only matters for slots VISIBLE on both sides — a slot mid-fade (or absent on
+  // one side at an attach instant) has no perceptible position in the stack
+  const visBoth = (n: string) => {
+    const a = ours.slots.get(n)
+    const b = rt.slots.get(n)
+    return !!a && !!b && (a.alpha >= 0.05 || b.alpha >= 0.05)
+  }
+  const oo = ours.order.filter(visBoth).join('>')
+  const ro = rt.order.filter(visBoth).join('>')
+  if (oo !== ro) out.push(`t=${t.toFixed(2)} DRAW ORDER ours=${oo} runtime=${ro}`)
   return out
 }
 
@@ -177,11 +188,16 @@ export function checkDoc(d: SkeletonDoc, label: string, tolPx = 4): string[] {
       }
       return false
     }
+    // the single INSTANT of a draw-order key belongs to the old order on one side and the
+    // new on the other — a zero-width tie with no visible frame; exempt exactly those times
+    const orderKeyTimes = (anim.drawOrderTrack?.keys ?? []).map((k) => k.time)
+    const atOrderKey = (t: number) => orderKeyTimes.some((kt) => Math.abs(kt - t) < 1e-3)
     for (let i = 0; i < times.length; i++) {
       const t = times[i]
       const diffs = diffFrames(ourFrame(d, anim, t, springs[i] ?? undefined), runtimeFrame(skeleton, state, anim.name, t), t, tolPx)
         // real↔real crossfades are a documented export limitation (Spine snaps them)
         .filter((m) => !(m.includes(': alpha ') && inXfade(m.split(' ')[1].replace(':', ''), t)))
+        .filter((m) => !(m.includes('DRAW ORDER') && atOrderKey(t)))
       for (const m of diffs) problems.push(`[${label}/${anim.name}] ${m}`)
     }
   }

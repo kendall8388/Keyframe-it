@@ -19,7 +19,7 @@ import type {
   TransformMapping,
 } from './types'
 import { IDENTITY_TRANSFORM } from './types'
-import { loadCatDoc, loadMonkeyDoc, buildMeshSwapDemo } from './example'
+import { loadCatDoc, loadMonkeyDoc, loadNoirDoc, buildMeshSwapDemo } from './example'
 import { buildSlotSymbolDoc, buildBlankSymbol } from './symbol'
 import { applyFx, clearFx as clearFxDoc, removeFx as removeFxDoc, type FxId, type FxOptions } from './fx'
 import { applyThemeToDoc, clearThemeFromDoc } from './theme'
@@ -566,6 +566,7 @@ interface EditorState {
   newDoc: () => void
   loadExample: () => void
   loadMonkeyExample: () => void
+  loadNoirExample: () => void
   loadMeshSwapExample: () => void
   loadIdleTemplate: () => void
   loadSlotSymbol: (kind?: string) => void
@@ -3783,6 +3784,26 @@ export const useStore = create<EditorState>((set, get) => ({
     // its own skeleton + idle, so it loads as-is (no auto-rig step).
     void loadMonkeyDoc().then((doc) => {
       if (!doc) { set({ welcomeOpen: false }); return } // not bundled yet — leave current project
+      set({
+        doc,
+        selectedBoneId: 'root',
+        selectedSlotId: null,
+        selectedSlotIds: [],
+        activeAnimationId: doc.animations[0]?.id ?? null,
+        mode: doc.animations.length ? 'animate' : 'setup',
+        playhead: 0,
+        playing: doc.animations.length > 0,
+        recording: true,
+        fitNonce: ++fitSeq,
+      })
+    })
+  },
+
+  loadNoirExample: () => {
+    // the bundled Noir character — a donated real production rig (public/noir.json):
+    // weighted meshes, bust springs, smoke, three clips. Loads as-is.
+    void loadNoirDoc().then((doc) => {
+      if (!doc) { set({ welcomeOpen: false }); return } // not bundled — leave current project
       set({
         doc,
         selectedBoneId: 'root',
