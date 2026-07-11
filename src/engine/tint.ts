@@ -5,8 +5,14 @@ const isWhite = (c: SlotColor) => c.r >= 0.999 && c.g >= 0.999 && c.b >= 0.999
 // cache tinted canvases by image + rgb so we don't re-tint every frame
 const cache = new Map<string, HTMLCanvasElement>()
 
-function tintedCanvas(img: CanvasImageSource, w: number, h: number, key: string, c: SlotColor): HTMLCanvasElement {
-  const ck = `${key}|${c.r.toFixed(3)}|${c.g.toFixed(3)}|${c.b.toFixed(3)}`
+// Quantize to 1/64 per channel (≈1.5 of 255 — invisible) and RENDER the quantized colour,
+// so an interpolating colour track maps to a small repeating key set. With raw 3-decimal
+// keys every animated frame was a cache miss → a full re-tint (or per-pixel loop) per frame.
+const q = (v: number) => Math.round(v * 64) / 64
+
+function tintedCanvas(img: CanvasImageSource, w: number, h: number, key: string, raw: SlotColor): HTMLCanvasElement {
+  const c = { ...raw, r: q(raw.r), g: q(raw.g), b: q(raw.b) }
+  const ck = `${key}|${c.r}|${c.g}|${c.b}`
   const hit = cache.get(ck)
   if (hit) return hit
   const cv = document.createElement('canvas')
@@ -26,8 +32,10 @@ function tintedCanvas(img: CanvasImageSource, w: number, h: number, key: string,
 
 /** Two-colour ("tint black") canvas: out.rgb = tex.rgb*light.rgb + (1-tex.rgb)*dark.rgb, per-pixel,
  *  so dark and light parts of the art tint separately. Cached by image + both colours. */
-function twoColorCanvas(img: CanvasImageSource, w: number, h: number, key: string, c: SlotColor, dark: SlotColor): HTMLCanvasElement {
-  const ck = `${key}|2c|${c.r.toFixed(3)},${c.g.toFixed(3)},${c.b.toFixed(3)}|${dark.r.toFixed(3)},${dark.g.toFixed(3)},${dark.b.toFixed(3)}`
+function twoColorCanvas(img: CanvasImageSource, w: number, h: number, key: string, rawC: SlotColor, rawDark: SlotColor): HTMLCanvasElement {
+  const c = { ...rawC, r: q(rawC.r), g: q(rawC.g), b: q(rawC.b) }
+  const dark = { ...rawDark, r: q(rawDark.r), g: q(rawDark.g), b: q(rawDark.b) }
+  const ck = `${key}|2c|${c.r},${c.g},${c.b}|${dark.r},${dark.g},${dark.b}`
   const hit = cache.get(ck)
   if (hit) return hit
   const cv = document.createElement('canvas')

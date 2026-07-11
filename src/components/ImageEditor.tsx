@@ -153,7 +153,8 @@ const BLEND_MODES: [GlobalCompositeOperation, string][] = [
 type Snap = {
   dims: { w: number; h: number }
   activeId: string
-  layers: { meta: Layer; data: ImageData }[]
+  // `data` absent = the op didn't touch this layer's pixels; undo keeps its current canvas
+  layers: { meta: Layer; data?: ImageData }[]
 }
 
 const newId = () => 'L' + Math.random().toString(36).slice(2, 8)
@@ -952,12 +953,16 @@ export function ImageEditor() {
     return { x: top.x + (dx / len) * out, y: top.y + (dy / len) * out }
   }
 
-  // ---- undo (full snapshot of every layer) ----
-  // a full snapshot of the current document (every layer's pixels + meta)
-  const captureSnap = (): Snap => ({
+  // ---- undo (snapshot of the layers an op touches) ----
+  // Snapshot of the current document. `ids` limits the expensive pixel capture to the layers
+  // the op will actually mutate (a brush stroke touches ONE layer — copying every layer's raw
+  // RGBA per stroke cost hundreds of MB and a visible hitch on big multi-layer docs); layer
+  // meta (order/names/opacity) is always captured in full since it's cheap.
+  const captureSnap = (ids?: Set<string>): Snap => ({
     dims: { ...dims },
     activeId,
     layers: layers.map((L) => {
+      if (ids && !ids.has(L.id)) return { meta: { ...L } }
       const cv = canvases.current.get(L.id)!
       return { meta: { ...L }, data: cv.getContext('2d')!.getImageData(0, 0, cv.width, cv.height) }
     }),
@@ -965,9 +970,14 @@ export function ImageEditor() {
   const restoreSnap = (snap: Snap) => {
     const map = new Map<string, HTMLCanvasElement>()
     for (const L of snap.layers) {
-      const cv = makeCanvas(L.data.width, L.data.height)
-      cv.getContext('2d')!.putImageData(L.data, 0, 0)
-      map.set(L.meta.id, cv)
+      if (L.data) {
+        const cv = makeCanvas(L.data.width, L.data.height)
+        cv.getContext('2d')!.putImageData(L.data, 0, 0)
+        map.set(L.meta.id, cv)
+      } else {
+        // untouched by the op — its current pixels ARE the pre-op pixels
+        map.set(L.meta.id, canvases.current.get(L.meta.id) ?? makeCanvas(snap.dims.w, snap.dims.h))
+      }
     }
     canvases.current = map
     setDims(snap.dims)
@@ -975,13 +985,20 @@ export function ImageEditor() {
     setActiveId(snap.activeId)
     textEditSnap.current = null // undo/redo ends any live text-edit session
   }
+  const snapBytes = (s: Snap) => s.layers.reduce((n, L) => n + (L.data ? L.data.data.byteLength : 0), 0)
   // call BEFORE a mutating op: pushes the pre-op state so it can be undone (and kills the redo
   // chain, since a fresh edit invalidates any redo history). By default a mutating op also
   // rasterizes the active layer's live text (painting on a text layer converts it to pixels —
   // undo brings the editability back); text/move/layer-management ops pass false to keep it.
-  const snapshot = (rasterizeText = true) => {
-    undoStack.current.push(captureSnap())
-    if (undoStack.current.length > 12) undoStack.current.shift()
+  // `scope: 'active'` = the op mutates ONLY the active layer's pixels (hot stroke paths);
+  // anything that adds/removes/reorders layers, resizes, or touches other layers uses 'all'.
+  const snapshot = (rasterizeText = true, scope: 'all' | 'active' = 'all') => {
+    undoStack.current.push(captureSnap(scope === 'active' ? new Set([activeId]) : undefined))
+    // depth-capped AND byte-budgeted — a dozen 2048² multi-layer snapshots is real memory
+    let total = undoStack.current.reduce((n, s) => n + snapBytes(s), 0)
+    while (undoStack.current.length > 12 || (total > 384e6 && undoStack.current.length > 2)) {
+      total -= snapBytes(undoStack.current.shift()!)
+    }
     redoStack.current = []
     setCanUndo(true)
     setCanRedo(false)
@@ -989,10 +1006,13 @@ export function ImageEditor() {
       setLayers((ls) => ls.map((l) => (l.id === activeId && l.text ? { ...l, text: undefined } : l)))
     }
   }
+  // capture the redo/undo counterpart of `snap`: pixel data for exactly the layers it carries
+  const counterSnap = (snap: Snap) =>
+    captureSnap(new Set(snap.layers.filter((L) => L.data).map((L) => L.meta.id)))
   const undo = () => {
     const snap = undoStack.current.pop()
     if (!snap) return
-    redoStack.current.push(captureSnap()) // remember current state so redo can return to it
+    redoStack.current.push(counterSnap(snap)) // remember current state so redo can return to it
     restoreSnap(snap)
     setCanUndo(undoStack.current.length > 0)
     setCanRedo(true)
@@ -1000,7 +1020,7 @@ export function ImageEditor() {
   const redo = () => {
     const snap = redoStack.current.pop()
     if (!snap) return
-    undoStack.current.push(captureSnap())
+    undoStack.current.push(counterSnap(snap))
     restoreSnap(snap)
     setCanRedo(redoStack.current.length > 0)
     setCanUndo(true)
@@ -1617,7 +1637,7 @@ export function ImageEditor() {
         drawOverlay()
         return
       }
-      snapshot()
+      snapshot(true, 'active') // a clone stroke only touches the active layer
       const snap = makeCanvas(dims.w, dims.h)
       snap.getContext('2d')!.drawImage(active(), 0, 0)
       strokeSnap.current = snap
@@ -1628,7 +1648,7 @@ export function ImageEditor() {
       return
     }
     // brush / pencil / pen / eraser stroke (pen is always full-opacity ink)
-    snapshot()
+    snapshot(true, 'active') // strokes only touch the active layer — skip copying the rest
     if (strokeOpacity < 100 && drawTool !== 'pen') {
       const snap = makeCanvas(dims.w, dims.h)
       snap.getContext('2d')!.drawImage(active(), 0, 0)
