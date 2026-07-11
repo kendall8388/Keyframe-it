@@ -174,6 +174,9 @@ interface EditorState {
   // AI rig modal visibility
   aiRigOpen: boolean
   setAiRigOpen: (v: boolean) => void
+  // "Use with your AI" modal (agent API / llms.txt onboarding)
+  useWithAiOpen: boolean
+  setUseWithAiOpen: (v: boolean) => void
   // Transient toast notifications (save failures, etc.) — surfaced bottom-right, auto-dismiss
   toasts: Toast[]
   pushToast: (message: string, kind?: ToastKind, opts?: { id?: string; sticky?: boolean }) => void
@@ -763,6 +766,7 @@ export const useStore = create<EditorState>((set, get) => ({
   welcomeOpen: false,
   aiOpen: false,
   aiRigOpen: false,
+  useWithAiOpen: false,
   toasts: [],
   helpOpen: false,
   feedbackOpen: false,
@@ -3322,6 +3326,7 @@ export const useStore = create<EditorState>((set, get) => ({
   setWelcomeOpen: (v) => set({ welcomeOpen: v }),
   setAiOpen: (v) => set({ aiOpen: v }),
   setAiRigOpen: (v) => set({ aiRigOpen: v }),
+  setUseWithAiOpen: (v) => set({ useWithAiOpen: v }),
   pushToast: (message, kind = 'info', opts) =>
     set((s) => {
       // de-dupe by explicit id so a repeating failure updates one banner instead of stacking

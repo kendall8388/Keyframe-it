@@ -8,6 +8,7 @@ import { Menu, MenuItem, MenuDivider } from './Menu'
 import { Icon } from './Icon'
 import { ProblemsMenu } from './ProblemsMenu'
 import { SupportMenu } from './SupportMenu'
+import { trackEvent } from '../metrics'
 
 export function Toolbar() {
   const mode = useStore((s) => s.mode)
@@ -204,14 +205,21 @@ export function Toolbar() {
         </MenuItem>
       </Menu>
 
-      <Menu label={<Icon name="ai" />} title="AI — rigging & animation">
-        <MenuItem onClick={() => useStore.getState().setAiRigOpen(true)} title="Let Claude rig a character (from an image, a part sheet, or the parts in the scene)">
+      <Menu label={<Icon name="ai" />} title="AI — drive the editor with your own agent, or use the built-in tools">
+        <MenuItem
+          onClick={() => { trackEvent('ai_use_with_ai_open'); useStore.getState().setUseWithAiOpen(true) }}
+          title="Claude Code, Cursor & co. can rig and animate here through a scripting API built for agents"
+        >
+          🤖 Use with your AI…
+        </MenuItem>
+        <MenuDivider />
+        <MenuItem onClick={() => { trackEvent('ai_rig_open'); useStore.getState().setAiRigOpen(true) }} title="Built-in: let Claude rig a character (from an image, a part sheet, or the parts in the scene) — uses your Anthropic API key">
           ✨ AI Rig…
         </MenuItem>
         <MenuItem
-          onClick={() => useStore.getState().setAiOpen(true)}
+          onClick={() => { trackEvent('ai_animate_open'); useStore.getState().setAiOpen(true) }}
           disabled={!hasAnim && useStore.getState().doc.bones.length <= 1}
-          title="Describe a motion and let Claude generate keyframes"
+          title="Built-in: describe a motion and let Claude generate keyframes — uses your Anthropic API key"
         >
           ✨ AI Animate…
         </MenuItem>

@@ -1524,6 +1524,55 @@ button.ai-btn:hover:not(:disabled) {
 .ai-modal {
   width: 420px;
 }
+/* "Use with your AI" — agent onboarding */
+.use-ai-modal {
+  width: 520px;
+  max-width: 92vw;
+  padding: 0 14px 14px;
+}
+.use-ai-modal .uam-lead {
+  margin: 10px 2px;
+  color: #b7c5d3;
+  line-height: 1.45;
+}
+.use-ai-modal .uam-step {
+  border: 1px solid #2a3648;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.use-ai-modal .uam-step-title {
+  font-weight: 600;
+  color: #cfe9ff;
+  margin-bottom: 6px;
+}
+.use-ai-modal .uam-step p {
+  margin: 0;
+  color: #b7c5d3;
+  line-height: 1.45;
+}
+.use-ai-modal .uam-prompt {
+  background: #131a24;
+  border: 1px solid #2a3648;
+  border-radius: 6px;
+  padding: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  max-height: 180px;
+  overflow-y: auto;
+  user-select: all;
+  margin: 0 0 8px;
+}
+.use-ai-modal .uam-prompt i {
+  color: #7f93a8;
+}
+.use-ai-modal .uam-foot {
+  margin: 2px;
+  color: #8fa3b8;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
 .ai-body {
   padding: 12px;
   display: flex;

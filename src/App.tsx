@@ -18,6 +18,7 @@ import { FxPanel } from './components/FxModal'
 import { WelcomeModal } from './components/WelcomeModal'
 import { ProjectsModal } from './components/ProjectsModal'
 import { AiModal } from './components/AiModal'
+import { UseWithAiModal } from './components/UseWithAiModal'
 import { AiRigModal } from './components/AiRigModal'
 import { HelpModal } from './components/HelpModal'
 import { SaveModal } from './components/SaveModal'
@@ -298,6 +299,7 @@ export default function App() {
       <ProjectsModal />
       <AiModal />
       <AiRigModal />
+      <UseWithAiModal />
       <HelpModal />
       <SaveModal />
       <ImagesModal />
