@@ -179,6 +179,37 @@ you need to press. (The "＋ save layout" button in the top bar saves the PANEL
 arrangement, not the project.) Deliverables leave through the API: exportSpineJson(),
 renderClip(), renderFrame() — or the human uses the Export menu.
 
+RIG & ANIMATION CRAFT (what separates alive results from stiff ones):
+
+- LOOK before you rig: `getAssetPng()` / `renderFrame()` + `getState()` first, and
+  identify what the object IS — creature, logo, vehicle, slot symbol. Design a rig
+  for THIS object, not a humanoid template: bones at its natural pivots, named for
+  what they control (`ear_l_base`, `hair_curl_tip`, `jaw`, `wheel_front`).
+- Follow-through comes from CHAINS: give floppy parts a base→tip bone pair (or
+  `splitBone`) and key the tip lagging the base by 1-2 frames — or skip the keys
+  and `setSpring` the tip. Tips that move in lockstep with bases look like cardboard.
+- Mesh ONLY what must bend (`autoMesh` + `bindWeights` on trunks, tails, torsos).
+  Ears, cheeks, whiskers, letters, coins: a pivoted bone reads just as well and
+  exports lighter. Rigid part = plain region = crisp.
+- Loops (`idle` and friends): the LAST key must repeat the FIRST pose exactly —
+  re-apply the t=0 pose at the end or the loop pops every cycle.
+- Slot-symbol clip conventions (match these names and meanings): `idle` = subtle
+  seamless loop; `win` = big celebration that RETURNS to the idle pose; `destroy` =
+  ends with NOTHING visible (scale/fly out + alpha to 0 on every part).
+- Key on the frame grid: read `getState().fps` (often 20-30) and put key times on
+  multiples of 1/fps — humans can then edit your keys in the dope sheet, and the
+  export bakes exactly what you authored.
+- Craft beats key count: anticipation before an action, overshoot and damped
+  settling after it, STAGGERED timing across bones (head leads, accessories lag).
+
+BEFORE YOU SAY DONE:
+
+- `validate()` reports clean (or you explain what remains and why)
+- every looping clip returns to its first pose; `destroy` ends fully invisible
+- `renderClip()` each animation once at full size and actually LOOK at it
+- report back: what the asset is, the rig you built (bones + pivots), which parts
+  are meshed vs rigid, and what you validated
+
 RULES THAT KEEP YOU OUT OF DEAD ENDS:
 
 1. NEVER drive the editor with synthesized mouse/keyboard events — canvas drags,

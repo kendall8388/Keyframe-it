@@ -127,8 +127,8 @@ const RECIPES: Record<string, { summary: string; steps: string[] }> = {
   'rig-character': {
     summary: 'build a skeleton over already-placed parts',
     steps: [
-      "getState() — parts + their world placement; renderFrame() to see the character",
-      "plan the hierarchy: root → hips/torso → chest → head; limbs branch from torso/hips",
+      "getState() — parts + their world placement; renderFrame() to SEE what the object is (creature? logo? coin? vehicle?)",
+      "plan a hierarchy for THIS object, not a humanoid template — humanoid: root → hips → chest → head, limbs off torso/hips; symbol/head/logo: root at the natural anchor, then a bone per moving part at its natural pivot, base→tip chains for anything floppy (ear_l_base → ear_l_tip)",
       "addBone(parent, {name, ...}) then setBoneEndpoints(name, {start, end}) with WORLD points — start at the joint (shoulder, hip), end at the next joint (elbow, knee)",
       "splitBone(name) when one bone should become two segments (upper/lower arm)",
       "attachSlot(partName, boneName) for every part — parts keep their world position",
