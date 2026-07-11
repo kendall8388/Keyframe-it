@@ -2814,11 +2814,12 @@ export const useStore = create<EditorState>((set, get) => ({
   // apply a single problem fix; keep selection/active-animation valid afterwards
   applyProblemFix: (fix) =>
     set((s) => reconcileAfterFix(s, applyFix(s.doc, fix))),
-  // apply every non-info fix (errors + integrity warnings) in one pass
+  // apply every non-info fix (errors + integrity warnings) in one pass; fixes flagged
+  // manualFix change artistic intent and must stay per-row only
   fixAllSafeProblems: () =>
     set((s) => {
       let doc = s.doc
-      for (const p of findProblems(doc)) if (p.fix && p.severity !== 'info') doc = applyFix(doc, p.fix)
+      for (const p of findProblems(doc)) if (p.fix && p.severity !== 'info' && !p.manualFix) doc = applyFix(doc, p.fix)
       return reconcileAfterFix(s, doc)
     }),
 

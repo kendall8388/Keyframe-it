@@ -34,7 +34,7 @@ export function ProblemsPanel({ onJump }: { onJump?: () => void } = {}) {
     (acc, p) => ((acc[p.severity] += 1), acc),
     { error: 0, warning: 0, info: 0 } as Record<ProblemSeverity, number>,
   )
-  const safeCount = problems.filter((p) => p.fix && p.severity !== 'info').length
+  const safeCount = problems.filter((p) => p.fix && p.severity !== 'info' && !p.manualFix).length
 
   const fix = (p: Problem) => p.fix && useStore.getState().applyProblemFix(p.fix)
 

@@ -163,6 +163,13 @@ export function Viewport() {
   // Playback drives a continuous loop ONLY while playing.
   const playing = useStore((s) => s.playing)
 
+  // Spring (autosway) motion only exists during playback — a paused/scrubbed frame shows the
+  // raw keyed pose. Say so whenever springs exist, or a calm scrub reads as "springs broken"
+  // (and a faithful export reads as "extra wobbly").
+  const springsPaused = useStore(
+    (s) => s.mode === 'animate' && !s.playing && s.doc.bones.some((b) => b.spring),
+  )
+
   // Auto-frame the character whenever a project/example loads (fitNonce bumps in every doc loader)
   // and once on mount (covers the boot-time session restore). Zoom capped at 1 — auto-fit only
   // ever zooms OUT to fit, never magnifies a small rig; press F to frame tightly at any zoom.
@@ -2950,6 +2957,11 @@ export function Viewport() {
       {toolHint && !dragOver && (
         <div className="tool-hint">
           <div className="tool-hint-box">{toolHint}</div>
+        </div>
+      )}
+      {springsPaused && !dragOver && (
+        <div className="spring-hint" title="Spring bones (autosway) are simulated live, so they only move during playback. Paused and scrubbed frames show the raw keyframed pose — exports include the spring motion.">
+          🌀 Springs animate during ▶ playback
         </div>
       )}
       <ToolOptions />

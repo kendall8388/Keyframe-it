@@ -21,7 +21,8 @@ export type Fix =
   | { kind: 'resetBoneTransform'; boneId: string }
   | { kind: 'fixBoneScale'; boneId: string }
   | { kind: 'deleteAnimation'; animationId: string }
-  | { kind: 'renameUnique'; entity: 'bone' | 'slot' | 'animation'; id: string }
+  | { kind: 'renameUnique'; entity: 'bone' | 'slot' | 'animation' | 'image'; id: string }
+  | { kind: 'clearSwapFades'; animationId: string; slotId: string }
   | { kind: 'pruneMeshWeights'; slotId: string }
   | { kind: 'removeImage'; imageId: string }
   | { kind: 'deleteSlot'; slotId: string }
@@ -40,6 +41,8 @@ export interface Problem {
   target: ProblemTarget
   fix?: Fix
   fixLabel?: string
+  /** The fix changes artistic intent (not just integrity) — offer it per-row, never in "Fix all". */
+  manualFix?: boolean
 }
 
 const isFin = (n: number | undefined) => n === undefined || Number.isFinite(n)
@@ -264,6 +267,20 @@ export function findProblems(doc: SkeletonDoc): Problem[] {
   }
 
   // ---- Images ----
+  const imgDupes = duplicateNames(doc.images)
+  for (const img of doc.images) {
+    if (imgDupes.has(img.name)) {
+      out.push({
+        id: `image-dupe-${img.id}`,
+        severity: 'warning',
+        title: `Duplicate image name “${img.name}”`,
+        detail: 'Two assets share this name — exports auto-rename one (e.g. “name_2”), so your game code may reference the wrong texture. Rename to keep names stable.',
+        target: { kind: 'image', id: img.id },
+        fix: { kind: 'renameUnique', entity: 'image', id: img.id },
+        fixLabel: 'Rename uniquely',
+      })
+    }
+  }
   const usedImages = new Set<string>()
   for (const s of doc.slots) if (s.imageId) usedImages.add(s.imageId)
   for (const sk of doc.skins ?? [])
@@ -283,6 +300,36 @@ export function findProblems(doc: SkeletonDoc): Problem[] {
         fix: { kind: 'removeImage', imageId: img.id },
         fixLabel: 'Remove image',
       })
+    }
+  }
+
+  // ---- Export compatibility ----
+  // A slot can crossfade between two REAL images in the editor, but a Spine slot shows one
+  // attachment at a time — exports snap that swap instantly. Fades to/from EMPTY are fine
+  // (they bake as alpha keys). Warn per (animation, slot) so it's found before export day.
+  for (const a of doc.animations) {
+    for (const [slotId, track] of Object.entries(a.attachmentTracks ?? {})) {
+      const slot = doc.slots.find((s) => s.id === slotId)
+      if (!slot) continue
+      const keys = [...track.keys].sort((x, y) => x.time - y.time)
+      const times: number[] = []
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i]
+        const prev = i > 0 ? keys[i - 1].imageId : slot.imageId
+        if ((k.fade ?? 0) > 0 && k.imageId && prev && k.imageId !== prev) times.push(k.time)
+      }
+      if (times.length) {
+        out.push({
+          id: `xfade-${a.id}-${slotId}`,
+          severity: 'warning',
+          title: `Part “${slot.name}” crossfades between two images`,
+          detail: `In “${a.name}” at ${times.map((t) => `${t.toFixed(2)}s`).join(', ')}: Spine can only fade a part in/out of EMPTY, so exports snap this swap instantly. Fade via an empty gap, or remove the fade so the canvas matches the export.`,
+          target: { kind: 'slot', id: slotId },
+          fix: { kind: 'clearSwapFades', animationId: a.id, slotId },
+          fixLabel: 'Remove fades (snap)',
+          manualFix: true,
+        })
+      }
     }
   }
 
@@ -439,7 +486,10 @@ export function applyFix(doc: SkeletonDoc, fix: Fix): SkeletonDoc {
       return { ...doc, animations: doc.animations.filter((a) => a.id !== fix.animationId) }
     case 'renameUnique': {
       const list =
-        fix.entity === 'bone' ? doc.bones : fix.entity === 'slot' ? doc.slots : doc.animations
+        fix.entity === 'bone' ? doc.bones
+        : fix.entity === 'slot' ? doc.slots
+        : fix.entity === 'image' ? doc.images
+        : doc.animations
       const target = list.find((x) => x.id === fix.id)
       if (!target) return doc
       const taken = new Set(list.filter((x) => x.id !== fix.id).map((x) => x.name))
@@ -448,8 +498,34 @@ export function applyFix(doc: SkeletonDoc, fix: Fix): SkeletonDoc {
         arr.map((x) => (x.id === fix.id ? { ...x, name } : x))
       if (fix.entity === 'bone') return { ...doc, bones: rename(doc.bones) }
       if (fix.entity === 'slot') return { ...doc, slots: rename(doc.slots) }
+      if (fix.entity === 'image') return { ...doc, images: rename(doc.images) }
       return { ...doc, animations: rename(doc.animations) }
     }
+    case 'clearSwapFades':
+      // drop fades ONLY on real->real swaps (fades to/from empty export fine as alpha keys)
+      return {
+        ...doc,
+        animations: doc.animations.map((a) => {
+          if (a.id !== fix.animationId) return a
+          const track = a.attachmentTracks?.[fix.slotId]
+          if (!track) return a
+          const setupImg = doc.slots.find((s) => s.id === fix.slotId)?.imageId ?? null
+          const keys = [...track.keys].sort((x, y) => x.time - y.time)
+          const cleaned = keys.map((k, i) => {
+            const prev = i > 0 ? keys[i - 1].imageId : setupImg
+            if ((k.fade ?? 0) > 0 && k.imageId && prev && k.imageId !== prev) {
+              const { fade: _drop, ...rest } = k
+              void _drop
+              return rest
+            }
+            return k
+          })
+          return {
+            ...a,
+            attachmentTracks: { ...a.attachmentTracks, [fix.slotId]: { ...track, keys: cleaned } },
+          }
+        }),
+      }
     case 'pruneMeshWeights':
       return {
         ...doc,
