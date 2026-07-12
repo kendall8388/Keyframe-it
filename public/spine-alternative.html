@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Free Spine Alternative in the Browser — Keyframe.it</title>
+    <meta name="description" content="Keyframe.it is a free, browser-based alternative to Spine for 2D skeletal animation: bones, weighted meshes, IK, springs, and Spine-compatible export for pixi-spine." />
+    <link rel="canonical" href="https://www.keyframe.it.com/spine-alternative" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#15151f" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Keyframe.it" />
+    <meta property="og:url" content="https://www.keyframe.it.com/spine-alternative" />
+    <meta property="og:title" content="Free Spine Alternative in the Browser — Keyframe.it" />
+    <meta property="og:description" content="Rig, mesh, and animate 2D characters in your browser, then export Spine-compatible bundles for pixi-spine. Free, no install, no signup." />
+    <meta property="og:image" content="https://www.keyframe.it.com/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      body { margin: 0; background: #141a23; color: #c9d4e0; font-family: system-ui, sans-serif; line-height: 1.65; }
+      main { max-width: 760px; margin: 0 auto; padding: 32px 24px 64px; }
+      h1 { color: #eef4fa; line-height: 1.25; } h2 { color: #dfe9f2; margin-top: 2em; }
+      a { color: #6db3ff; } strong { color: #e8eef5; }
+      .cta { display: inline-block; background: #2f7fe0; color: #fff; padding: 10px 22px; border-radius: 8px; text-decoration: none; font-weight: 600; margin: 10px 0; }
+      .top { display: flex; justify-content: space-between; align-items: center; padding: 14px 24px; border-bottom: 1px solid #232d3b; }
+      .brand { color: #eef4fa; font-weight: 700; text-decoration: none; }
+      table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+      td, th { border: 1px solid #2a3648; padding: 8px 10px; text-align: left; vertical-align: top; }
+      th { color: #dfe9f2; background: #1a2230; }
+      .foot { margin-top: 3em; padding-top: 1em; border-top: 1px solid #232d3b; font-size: 13.5px; color: #8fa3b8; }
+    </style>
+  </head>
+  <body>
+    <div class="top">
+      <a class="brand" href="/">◆ Keyframe.it</a>
+      <a class="cta" href="/" style="margin:0">Open the editor — it’s free</a>
+    </div>
+    <main>
+      <h1>A free Spine alternative that runs in your browser</h1>
+      <p><strong>Keyframe.it</strong> is a free 2D skeletal animation editor for game sprites. If you want
+      Spine-style bone rigging, weighted mesh deformation, and a keyframe timeline — but you don’t want to
+      buy a desktop license — you can do the whole workflow in a browser tab and export
+      <strong>Spine-compatible bundles</strong> that load in <a href="/pixi-spine">pixi-spine</a> and other
+      Spine runtimes. No install, no signup, and your work autosaves locally.</p>
+      <p>
+        <a class="cta" href="/?example=noir">Try it now — open a full production rig</a>
+      </p>
+
+      <h2>What Keyframe.it covers</h2>
+      <ul>
+        <li><strong>Bone rigging</strong> — FK hierarchies, bone splitting and reparenting, inverse kinematics with planted feet, transform and path constraints.</li>
+        <li><strong>Weighted meshes</strong> — auto-traced deform meshes with bone weighting for natural bending, squash &amp; stretch, and deform keyframes.</li>
+        <li><strong>Animation</strong> — dope sheet, curve/graph editor with bezier easing, draw-order keys, image swaps with crossfades, animation events with payloads, skins.</li>
+        <li><strong>Spring physics</strong> — automatic secondary motion for hair, tails, cloth and smoke that bakes to keyframes on export.</li>
+        <li><strong>Export</strong> — Spine 3.8 and 4.2 bundles (.json or binary .skel + .atlas + packed .png), plus GIF, sprite sheet, and video. It imports existing Spine exports too.</li>
+        <li><strong>Extras Spine doesn’t have</strong> — a built-in image editor and sheet slicer, AI-assisted rigging and animation, and a scripting API any AI agent can drive.</li>
+      </ul>
+
+      <h2>Honest differences</h2>
+      <table>
+        <tr><th></th><th>Keyframe.it</th><th>Spine (Esoteric Software)</th></tr>
+        <tr><td>Price</td><td>Free</td><td>Paid desktop license (Essential/Professional)</td></tr>
+        <tr><td>Runs</td><td>In the browser, no install</td><td>Desktop app (Windows/Mac/Linux), works offline</td></tr>
+        <tr><td>Export</td><td>Spine-compatible 3.8 / 4.2 bundles</td><td>Native Spine format + official runtimes</td></tr>
+        <tr><td>Maturity</td><td>New and moving fast</td><td>10+ years, deep ecosystem and docs</td></tr>
+        <tr><td>Runtime licensing</td><td>Exports load in community runtimes like pixi-spine; check your runtime’s license for commercial use</td><td>Official Spine Runtimes require a Spine editor license</td></tr>
+      </table>
+      <p>If you need offline desktop tooling or official runtime support contracts, buy Spine — it’s excellent
+      software. If you want a fast, free, browser-based workflow that lands in
+      <a href="/pixi-spine">pixi-spine</a> — especially for <a href="/slot-symbol-animation">slot and game
+      symbols</a> — that’s exactly what Keyframe.it is for.</p>
+
+      <h2>Try it in 10 seconds</h2>
+      <p>Live demos load instantly:
+        <a href="/?example=noir">noir character (meshes, springs, smoke)</a> ·
+        <a href="/?example=monkey">monkey (breathing idle + blink)</a> ·
+        <a href="/?example=gem">slot symbol (idle/win/destroy pack)</a>
+      </p>
+      <p><a class="cta" href="/">Open the editor</a></p>
+
+      <div class="foot">
+        <p>Spine is a trademark of Esoteric Software LLC. Keyframe.it is an independent project and is not
+        affiliated with or endorsed by Esoteric Software.</p>
+        <p>More: <a href="/pixi-spine">author animations for pixi-spine</a> ·
+        <a href="/slot-symbol-animation">slot symbol animation</a> ·
+        <a href="/llms.txt">API docs for AI agents</a></p>
+      </div>
+    </main>
+  </body>
+</html>

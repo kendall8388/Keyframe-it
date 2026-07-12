@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Author pixi-spine Animations Free in the Browser — Keyframe.it</title>
+    <meta name="description" content="Make skeletal animations for PixiJS without buying an editor: rig and animate in Keyframe.it, export a Spine-compatible bundle, and load it with spine-pixi-v8 or pixi-spine." />
+    <link rel="canonical" href="https://www.keyframe.it.com/pixi-spine" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#15151f" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Keyframe.it" />
+    <meta property="og:url" content="https://www.keyframe.it.com/pixi-spine" />
+    <meta property="og:title" content="Author pixi-spine Animations Free in the Browser" />
+    <meta property="og:description" content="The missing authoring tool for pixi-spine: rig, animate, export a Spine-compatible bundle, and load it in PixiJS v8 — free." />
+    <meta property="og:image" content="https://www.keyframe.it.com/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      body { margin: 0; background: #141a23; color: #c9d4e0; font-family: system-ui, sans-serif; line-height: 1.65; }
+      main { max-width: 760px; margin: 0 auto; padding: 32px 24px 64px; }
+      h1 { color: #eef4fa; line-height: 1.25; } h2 { color: #dfe9f2; margin-top: 2em; }
+      a { color: #6db3ff; } strong { color: #e8eef5; }
+      .cta { display: inline-block; background: #2f7fe0; color: #fff; padding: 10px 22px; border-radius: 8px; text-decoration: none; font-weight: 600; margin: 10px 0; }
+      .top { display: flex; justify-content: space-between; align-items: center; padding: 14px 24px; border-bottom: 1px solid #232d3b; }
+      .brand { color: #eef4fa; font-weight: 700; text-decoration: none; }
+      pre { background: #10161f; border: 1px solid #232d3b; border-radius: 8px; padding: 14px; overflow-x: auto; font-size: 13px; line-height: 1.5; color: #cfe0f0; }
+      ol li { margin-bottom: 10px; }
+      .foot { margin-top: 3em; padding-top: 1em; border-top: 1px solid #232d3b; font-size: 13.5px; color: #8fa3b8; }
+    </style>
+  </head>
+  <body>
+    <div class="top">
+      <a class="brand" href="/">◆ Keyframe.it</a>
+      <a class="cta" href="/" style="margin:0">Open the editor — it’s free</a>
+    </div>
+    <main>
+      <h1>Author animations for pixi-spine — free, in the browser</h1>
+      <p>PixiJS has first-class Spine runtimes, but every tutorial assumes you already own an editor that
+      produces Spine files. <strong>Keyframe.it</strong> closes that gap: rig and animate your character in a
+      browser tab, then export a <strong>Spine-compatible bundle</strong> (.json or binary .skel + .atlas +
+      packed .png) that loads directly in <strong>spine-pixi-v8</strong> (PixiJS v8) or
+      <strong>pixi-spine</strong> (PixiJS v7). Free, no install, no signup.</p>
+      <p><a class="cta" href="/?example=noir">See a finished rig in the editor</a></p>
+
+      <h2>The workflow, end to end</h2>
+      <ol>
+        <li><strong>Bring in art</strong> — drop in images, import a PSD (layers become parts), or slice a sprite sheet with the built-in slicer (boxes, lasso, magic wand).</li>
+        <li><strong>Rig</strong> — draw bones over the art, attach parts, add IK where you need planted feet or aimed hands. Auto-mesh + auto-weights make parts bend at joints.</li>
+        <li><strong>Animate</strong> — keyframe on a dope sheet with a curve editor; add spring physics for hair/tails/cloth (baked to keys on export); image-swap tracks handle blinks and expressions.</li>
+        <li><strong>Export</strong> — choose Spine 4.2 (for spine-pixi-v8) or Spine 3.8 (for older pipelines). The bundle ships with a ready-to-open test.html so you can verify it before integrating.</li>
+      </ol>
+
+      <h2>Load it in PixiJS v8</h2>
+      <pre><code>import { Application, Assets } from 'pixi.js'
+import { Spine } from '@esotericsoftware/spine-pixi-v8'
+
+const app = new Application()
+await app.init({ width: 800, height: 600 })
+document.body.appendChild(app.canvas)
+
+Assets.add({ alias: 'skel',  src: 'character.json' })   // from the Keyframe.it export
+Assets.add({ alias: 'atlas', src: 'character.atlas' })
+await Assets.load(['skel', 'atlas'])
+
+const character = Spine.from({ skeleton: 'skel', atlas: 'atlas' })
+character.position.set(400, 500)
+app.stage.addChild(character)
+character.state.setAnimation(0, 'idle', true)</code></pre>
+      <p>Every export also includes a standalone <strong>test.html</strong> preview wired to the same runtime,
+      so “does it load in Pixi?” is answered before you write a line of integration code. The editor’s canvas
+      and its exports are kept 1:1 by an automated parity suite that compares every frame against the official
+      Spine runtime.</p>
+
+      <h2>For AI-driven workflows</h2>
+      <p>Keyframe.it exposes a scripting API (<code>window.keyframe</code>, 150+ methods) that coding agents
+      like Claude Code can drive — slice, rig, animate and export without touching the UI. Docs live at
+      <a href="/llms.txt">keyframe.it.com/llms.txt</a>.</p>
+
+      <p><a class="cta" href="/">Start animating</a></p>
+
+      <div class="foot">
+        <p>Spine is a trademark of Esoteric Software LLC; pixi-spine and spine-pixi-v8 are their respective
+        maintainers’ projects. Keyframe.it is an independent tool — check your runtime’s license terms for
+        commercial projects.</p>
+        <p>More: <a href="/spine-alternative">free Spine alternative</a> ·
+        <a href="/slot-symbol-animation">slot symbol animation</a></p>
+      </div>
+    </main>
+  </body>
+</html>
