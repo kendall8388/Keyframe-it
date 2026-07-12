@@ -2968,7 +2968,7 @@ export function ImageEditor() {
     <div className={'ie-fullscreen' + (editorView ? '' : ' ie-hidden')}>
       <div className="ie-topbar">
         <span className="brand">
-          <span className="brand-mark">◆</span> <span className="brand-w">Keyframe</span><span className="brand-mark">.</span><span className="brand-w">it</span>
+          <img className="brand-logo" src="/logo.png" alt="" /> <span className="brand-w">Keyframe</span><span className="brand-mark">.</span><span className="brand-w">it</span>
         </span>
         <div className="ie-tabs">
           <button onClick={() => setEditorView(false)} title="Back to the rig / animation workspace (your edits stay open)"><Icon name="studio" /> Studio</button>

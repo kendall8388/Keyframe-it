@@ -30,7 +30,7 @@ const SECTIONS: DocSection[] = [
         'Slot symbols (gem, coin, seven…) — ready-made starters.',
         'Empty project — just a root bone, build from scratch.',
       ] },
-      { t: 'p', text: 'Reopen this start screen any time by clicking the ◆ Keyframe.it brand (top-left).' },
+      { t: 'p', text: 'Reopen this start screen any time by clicking the Keyframe.it logo (top-left).' },
       { t: 'tip', text: 'Your work autosaves to this browser. Find past work under the menu → 📁 Projects…' },
     ],
   },

@@ -47,7 +47,7 @@ export function WelcomeModal() {
     <div className="modal-overlay welcome-overlay" onPointerDown={(e) => e.target === e.currentTarget && dismiss()}>
       <div className="welcome">
         <div className="welcome-head">
-          <div className="welcome-brand"><span className="wb-gold">◆</span> <span className="wb-white">Keyframe</span><span className="wb-gold">.</span><span className="wb-white">it</span></div>
+          <div className="welcome-brand"><img className="wb-logo" src="/logo.png" alt="" /> <span className="wb-white">Keyframe</span><span className="wb-gold">.</span><span className="wb-white">it</span></div>
           <div className="welcome-tag">2D skeletal animation for game-ready sprites</div>
         </div>
 

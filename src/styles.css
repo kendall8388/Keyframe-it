@@ -76,7 +76,8 @@ body {
   letter-spacing: 0.3px;
   margin-right: 6px;
 }
-.brand .brand-mark { color: var(--accent2, #ffcc33); } /* gold ◆ and . — matches the start screen */
+.brand .brand-mark { color: var(--accent2, #ffcc33); } /* gold . — matches the start screen */
+.brand .brand-logo { height: 18px; vertical-align: -4px; }
 .brand .brand-w { color: #fff; }
 .toolbar .group {
   display: flex;
@@ -3277,6 +3278,7 @@ button.ai-btn:hover:not(:disabled) {
 }
 .welcome-brand .wb-white { color: #fff; }
 .welcome-brand .wb-gold { color: var(--accent2, #ffcc33); }
+.welcome-brand .wb-logo { height: 30px; vertical-align: -5px; }
 .welcome-tag {
   color: var(--muted);
   font-size: 13px;
