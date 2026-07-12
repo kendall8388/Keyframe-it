@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Keyframe.it — 2D Skeletal Animation for Game Sprites</title>
-    <meta name="description" content="Keyframe.it is a free, browser-based 2D skeletal animation editor — a free alternative to Spine for web workflows. Rig bones, mesh-deform art, keyframe animations, and export straight to pixi-spine. No install, no signup." />
+    <meta name="description" content="Free browser-based 2D skeletal animation editor. Rig bones, mesh-deform art, keyframe animations, and export to pixi-spine. No install, no signup." />
     <meta name="keywords" content="2D animation, skeletal animation, bone rigging, spine animation, pixi-spine, sprite animation, game art, slot machine symbols, mesh deform, IK, keyframe editor, web animation tool" />
     <meta name="author" content="Keyframe.it" />
     <meta name="robots" content="index, follow" />
@@ -96,42 +96,48 @@
   <body>
     <div id="root"></div>
 
-    <!-- Crawlable content for search engines and AI crawlers that don't run JavaScript.
-         The interactive editor renders into #root via JS; this describes the app in plain HTML. -->
-    <noscript>
-      <main style="max-width:760px;margin:0 auto;padding:32px;font-family:system-ui,sans-serif;color:#c9d4e0;background:#141a23;line-height:1.6">
-        <h1>Keyframe.it — 2D Skeletal Animation for Game-Ready Sprites</h1>
-        <p><strong>Keyframe.it</strong> is a free, browser-based 2D skeletal animation editor. You rig your
-        artwork with bones, deform it with weighted meshes, animate it on a keyframe timeline, and export
-        straight to <strong>pixi-spine</strong> — all in the browser, with no install. It's especially suited
-        to animating slot-machine and game symbols.</p>
+    <!-- Static landing content for crawlers that don't execute JavaScript (AI crawlers like
+         GPTBot/ClaudeBot/PerplexityBot run zero JS; Bing renders unreliably). It paints until
+         the app mounts, then main.tsx removes it — the editor takes over the page. Keep the
+         copy in sync with the FAQPage JSON-LD above. -->
+    <main id="static-intro" style="max-width:760px;margin:0 auto;padding:32px;font-family:system-ui,sans-serif;color:#c9d4e0;background:#141a23;line-height:1.6">
+      <h1>Keyframe.it — free browser-based 2D skeletal animation for game sprites</h1>
+      <p><strong>Keyframe.it</strong> is a free, browser-based 2D skeletal animation editor. You rig your
+      artwork with bones, deform it with weighted meshes, animate it on a keyframe timeline, and export
+      straight to <strong>pixi-spine</strong> — all in the browser, with no install and no signup. It's
+      especially suited to animating slot-machine and game symbols (including stake-engine games).</p>
 
-        <h2>What you can do</h2>
-        <ul>
-          <li><strong>Rig</strong> characters and symbols with bones (forward kinematics) and inverse kinematics (IK).</li>
-          <li><strong>Mesh-deform</strong> art with bone weighting/skinning for natural bending and squash &amp; stretch.</li>
-          <li><strong>Animate</strong> on a keyframe timeline and curve graph editor, with spring physics for secondary motion (tails, hair, cloth).</li>
-          <li><strong>AI-assisted rigging</strong> from an image and <strong>AI-assisted animation</strong> from a plain text description.</li>
-          <li><strong>One-click slot-symbol animation pack</strong> — generate idle, win, drop and destroy clips at once.</li>
-          <li><strong>Import &amp; export Spine</strong> bundles (.json + .atlas + .png) for pixi-spine and other Spine runtimes; also export GIF, sprite sheet and video; import PSD layers as parts.</li>
-        </ul>
+      <h2>What you can do</h2>
+      <ul>
+        <li><strong>Rig</strong> characters and symbols with bones (forward kinematics) and inverse kinematics (IK).</li>
+        <li><strong>Mesh-deform</strong> art with bone weighting/skinning for natural bending and squash &amp; stretch.</li>
+        <li><strong>Animate</strong> on a keyframe timeline and curve graph editor, with spring physics for secondary motion (tails, hair, cloth).</li>
+        <li><strong>AI-assisted rigging</strong> from an image, <strong>AI-assisted animation</strong> from a text description, and a scripting API any AI agent can drive.</li>
+        <li><strong>One-click slot-symbol animation pack</strong> — generate idle, win, drop and destroy clips at once.</li>
+        <li><strong>Import &amp; export Spine</strong> bundles (.json or binary .skel + .atlas + .png) for pixi-spine and other Spine runtimes; also export GIF, sprite sheet and video; import PSD layers as parts.</li>
+      </ul>
 
-        <h2>Who it's for</h2>
-        <p>Game developers, slot/casino-game artists, and 2D animators who want a fast, <strong>free,
-        browser-based alternative to Spine</strong> for rigging and animating sprites and exporting to game
-        engines via pixi-spine. Try a live demo:
-        <a href="https://www.keyframe.it.com/?example=monkey">rigged monkey character</a> ·
-        <a href="https://www.keyframe.it.com/?example=cat">cat character</a> ·
-        <a href="https://www.keyframe.it.com/?example=gem">slot symbol</a>.</p>
+      <h2>Who it's for</h2>
+      <p>Game developers, slot/casino-game artists, and 2D animators who want a fast, <strong>free,
+      browser-based alternative to Spine</strong> for rigging and animating sprites and exporting to game
+      engines via pixi-spine. Try a live demo:
+      <a href="https://www.keyframe.it.com/?example=noir">noir character (production rig)</a> ·
+      <a href="https://www.keyframe.it.com/?example=monkey">rigged monkey character</a> ·
+      <a href="https://www.keyframe.it.com/?example=cat">cat character</a> ·
+      <a href="https://www.keyframe.it.com/?example=gem">slot symbol</a>.</p>
 
-        <h2>Frequently asked questions</h2>
-        <p><strong>Is Keyframe.it free?</strong> Yes — it's free to use in your browser.</p>
-        <p><strong>Does it export to Spine / pixi-spine?</strong> Yes — it exports Spine-compatible bundles and can import existing Spine exports.</p>
-        <p><strong>Do I need to install anything?</strong> No — it runs entirely in a modern web browser.</p>
-
-        <p><a href="https://www.keyframe.it.com/">Open Keyframe.it</a> (requires JavaScript enabled).</p>
-      </main>
-    </noscript>
+      <h2>Frequently asked questions</h2>
+      <p><strong>Is Keyframe.it free?</strong> Yes — Keyframe.it is free to use in your browser, with no
+      install and no signup. Optional AI-assisted rigging and animation use your own Anthropic API key.</p>
+      <p><strong>Is Keyframe.it a free alternative to Spine?</strong> For browser-based workflows, yes. It
+      covers bone rigging, weighted mesh deformation, IK, constraints, a dope sheet and curve editor, and
+      exports Spine-compatible bundles that load in pixi-spine and other Spine runtimes.</p>
+      <p><strong>Does it export to Spine / pixi-spine?</strong> Yes — it exports Spine 3.8 and 4.2 bundles
+      (.json or binary .skel + .atlas + .png) that load directly in pixi-spine, and it can import existing
+      Spine exports.</p>
+      <p><strong>Do I need to install anything?</strong> No — Keyframe.it runs entirely in a modern web
+      browser, and your work autosaves locally in the browser.</p>
+    </main>
 
     <script type="module" src="/src/main.tsx"></script>
   </body>

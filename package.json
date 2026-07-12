@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "ping-indexnow": "node scripts/ping-indexnow.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.105.0",

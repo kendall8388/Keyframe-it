@@ -158,6 +158,13 @@ type Layout = { dock: Dock; hierW: number; inspW: number; bottomH: number }
 const loadPresets = (): Record<string, Layout> => { try { return JSON.parse(localStorage.getItem('spine-studio:presets') || '{}') } catch { return {} } }
 
 export default function App() {
+  // The static landing content in index.html exists for crawlers that don't run JS (and as
+  // a brief loading page); once the editor mounts it must go — the app owns the viewport.
+  // Mount effect (not rAF/timers): it fires on commit even in a backgrounded tab.
+  useEffect(() => {
+    document.getElementById('static-intro')?.remove()
+  }, [])
+
   const [hierW, setHierW] = useState(() => loadW('spine-studio:hierW', 240))
   const [inspW, setInspW] = useState(() => loadW('spine-studio:inspW', 250))
   const [bottomH, setBottomHRaw] = useState(() => clampH(Number(localStorage.getItem('spine-studio:bottomH')) || 240))
