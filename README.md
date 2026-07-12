@@ -1,5 +1,4 @@
-# 🦴 Spine Studio
-
+# 🦴 Keyframe.it.com
 A browser-based **2D skeletal (bone) animation** editor. Build a rig from images and
 bones, pose it, keyframe transforms on a timeline, and play the animation back — all in
 the browser, saved to a simple custom JSON format.
