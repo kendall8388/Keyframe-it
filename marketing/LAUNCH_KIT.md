@@ -133,6 +133,65 @@ Alternates:
 
 ---
 
+## Stake Engine community (Discord: discord.com/invite/stakeengine)
+
+Research notes (verified 2026-07): their web-sdk ships one Spine skeleton per symbol
+(h1–h5, l1–l4) plus 13+ spine FX, the official FAQ recommends only Spine for
+animation ($379 for mesh features; the trial can't export), the going freelance rate
+for a symbol set is $50–400/game, and the standard deliverable is skeleton+atlas
+with `[symbol]_static` / `[symbol]_win` clips. Community tone is practical and
+low-hype. ~6k members; channel list is behind the rules gate — join, read rules,
+participate for a few days, THEN post in the showcase/tools channel.
+
+### Main post (attach keyframeit_gem_symbol_demo.mp4)
+
+> Hey all 👋 I've been building a free browser tool for exactly the gap I kept
+> hitting with stake-engine work: the SDK wants Spine files for every symbol, but
+> authoring them means a paid desktop editor or hiring it out per game.
+>
+> **keyframe.it.com** — free 2D skeletal animation editor, runs entirely in the
+> browser. In stake-engine terms:
+>
+> • drop in your symbol PNGs (or slice a sheet / import a PSD — image editor built in)
+> • rig with bones, auto-mesh + weights, keyframe on a dope sheet
+> • one-click symbol pack generates idle / win / drop / destroy clips to tune
+> • win FX presets: coin shower, shockwave, light rays, payline streak, anticipation
+> • exports Spine 3.8/4.2 skeleton + atlas + png that loads in spine-pixi-v8 — name
+>   your clips `symbol_static` / `symbol_win` to match the usual spec. Every export
+>   includes a test.html so you can check it renders before wiring it into the sdk.
+>
+> No install, no signup, autosaves locally, actually free.
+>
+> One more thing for the automation-minded: it has a scripting API
+> (keyframe.it.com/llms.txt, ~150 methods), so AI agents — Claude Cowork/Code,
+> ChatGPT agent mode, Cursor, anything that drives a browser — can slice, rig,
+> animate and export a whole symbol set on their own. I use Claude to batch-animate
+> while I work on other things.
+>
+> It's new and I'm looking for testers 🙏 — if you have symbol art lying around I'd
+> love to hear where it breaks. Live demos (real rigs, editable):
+> keyframe.it.com/?example=gem (symbol with the full clip pack) ·
+> keyframe.it.com/?example=noir (full character rig)
+
+### Short reply blurb (when someone asks about animation/spine tooling)
+
+> If it's symbol work, keyframe.it.com might save you the Spine license — free
+> browser editor, exports skeleton+atlas that loads in spine-pixi-v8, and it
+> generates idle/win/drop/destroy clip packs for symbols. The ?example=gem demo
+> shows the whole thing. (I made it — feedback very welcome.)
+
+### Power move (optional, high effort, high payoff)
+
+Offer in-thread: "drop a symbol PNG here and I'll post back a rigged idle+win with
+the project link so you can keep editing it." One live turnaround in front of the
+channel is worth fifty feature lists.
+
+### stakecommunity.com forum variant (secondary — audience is players, keep it tiny)
+
+> Made a free browser tool for animating slot symbols (bones/mesh/spine-compatible
+> export for stake-engine games) — keyframe.it.com, demo: keyframe.it.com/?example=gem
+> Feedback welcome! 🎰
+
 ## Positioning guardrails
 
 - Say **"Spine-compatible export"** / **"loads in pixi-spine"** — never "Spine
