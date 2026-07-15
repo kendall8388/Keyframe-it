@@ -52,6 +52,7 @@ const HELP: Record<string, string> = {
   'undo() / redo()': 'history',
   "loadExample('noir'|'monkey'|'cat'|'gem'|'coin'|'seven'|'bell'|'cherry')": 'async — load a demo project (replaces the current tab); resolves when it is actually in, with bone/part counts. noir = full production rig (meshes/springs/smoke)',
   'exportSpineJson(version?)': "async — the current doc as Spine JSON ('4.2' default or '3.8'); verify your work numerically",
+  'buildTestHtml(version?)': 'async — the standalone test.html preview (skeleton + packed atlas pages inline) for the current doc; save it yourself or inspect the real packed output',
   'screenFromWorld(x, y)': 'world coords → viewport clientX/clientY — for the rare click the API does not cover',
   'worldFromScreen(clientX, clientY)': 'viewport client coords → world x/y (e.g. convert a screenshot location)',
   'autoMesh(slotNames?, {detail?, uniform?})': 'async — auto-trace deform meshes for parts (default: every part with an image)',
@@ -630,6 +631,14 @@ export function installAgentApi() {
     async exportSpineJson(version: '3.8' | '4.2' = '4.2'): Promise<string> {
       const { buildSpineSkeleton } = await import('./spineExport')
       return JSON.stringify(buildSpineSkeleton(useStore.getState().doc, version), null, 1)
+    },
+
+    /** The standalone test.html preview for the current doc — skeleton, PACKED atlas pages
+     * (as data URLs inside), and player, exactly as a Spine bundle export ships it. Lets an
+     * agent (or a test) verify the real packing pipeline end-to-end without downloads. */
+    async buildTestHtml(version: '3.8' | '4.2' = '4.2'): Promise<string> {
+      const { buildTestHtmlForDoc } = await import('./spineExport')
+      return buildTestHtmlForDoc(useStore.getState().doc, version)
     },
 
     // ---- meshes & weights: make parts bend instead of staying rigid ----
