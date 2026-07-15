@@ -249,6 +249,23 @@ button.example:hover:not(:disabled) {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
 }
 
+/* feedback form attachments */
+.support-attach { display: flex; align-items: center; gap: 8px; }
+.support-attach-hint { font-size: 11px; color: #7f93a8; }
+.support-files { display: flex; flex-direction: column; gap: 4px; }
+.support-file {
+  display: flex; align-items: center; gap: 6px;
+  background: #1a2230; border: 1px solid #2a3648; border-radius: 6px;
+  padding: 3px 8px; font-size: 12px; color: #cfe0f0;
+}
+.support-file i { color: #7f93a8; font-style: normal; }
+.support-file button {
+  margin-left: auto; background: none; border: none; color: #8fa3b8;
+  cursor: pointer; padding: 0 2px;
+}
+.support-file button:hover { color: #ff7a7a; }
+.support-snap { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #b7c5d3; cursor: pointer; }
+
 /* passive corner note: springs (autosway) only move during playback */
 .spring-hint {
   position: absolute;

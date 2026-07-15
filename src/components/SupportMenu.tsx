@@ -20,6 +20,45 @@ const COFFEE = (
 
 type Kind = 'suggestion' | 'bug'
 
+type Attachment = { name: string; type: string; dataUrl: string; bytes: number }
+
+const MAX_FILES = 3
+const MAX_TOTAL = 3 * 1024 * 1024 // the /api/feedback body must stay under Vercel's 4.5MB limit after base64
+const ACCEPT = '.png,.jpg,.jpeg,.webp,.gif,.json,.zip,.atlas,.skel,.txt'
+
+const readFile = (f: File) =>
+  new Promise<Attachment>((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve({ name: f.name, type: f.type, dataUrl: String(r.result), bytes: f.size })
+    r.onerror = () => reject(new Error(`couldn't read ${f.name}`))
+    r.readAsDataURL(f)
+  })
+
+/** Downscaled JPEG of the live viewport canvas — the "what I'm looking at" attachment. */
+function canvasSnapshot(): Attachment | null {
+  const src = document.querySelector<HTMLCanvasElement>('canvas.viewport')
+  if (!src || !src.width) return null
+  const scale = Math.min(1, 1000 / src.width)
+  const c = document.createElement('canvas')
+  c.width = Math.round(src.width * scale)
+  c.height = Math.round(src.height * scale)
+  c.getContext('2d')!.drawImage(src, 0, 0, c.width, c.height)
+  const dataUrl = c.toDataURL('image/jpeg', 0.85)
+  return { name: 'canvas-snapshot.jpg', type: 'image/jpeg', dataUrl, bytes: Math.round(dataUrl.length * 0.75) }
+}
+
+/** Doc/browser facts that make a bug reproducible without a back-and-forth. */
+function appContext(): string {
+  const s = useStore.getState()
+  const d = s.doc
+  return [
+    `mode=${s.mode} anim=${d.animations.find((a) => a.id === s.activeAnimationId)?.name ?? '-'} playhead=${s.playhead.toFixed(2)}`,
+    `doc: ${d.bones.length} bones, ${d.slots.length} parts, ${d.images.length} images, ${d.animations.length} clips, fps=${d.fps ?? 30}`,
+    `page: ${location.href}`,
+    `ua: ${navigator.userAgent}`,
+  ].join('\n')
+}
+
 export function SupportMenu() {
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<'menu' | 'form'>('menu')
@@ -28,7 +67,31 @@ export function SupportMenu() {
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
+  const [files, setFiles] = useState<Attachment[]>([])
+  const [snapshot, setSnapshot] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
   const ref = useRef<HTMLDivElement>(null)
+
+  const addFiles = async (list: FileList | File[] | null) => {
+    if (!list) return
+    const incoming: Attachment[] = []
+    for (const f of Array.from(list)) {
+      if (!ACCEPT.split(',').some((ext) => f.name.toLowerCase().endsWith(ext))) {
+        setStatus(`“${f.name}” isn't a supported type (images, .json, .zip, .atlas, .skel, .txt).`)
+        continue
+      }
+      try { incoming.push(await readFile(f)) } catch { setStatus(`Couldn't read “${f.name}”.`) }
+    }
+    setFiles((cur) => {
+      const next = [...cur, ...incoming].slice(0, MAX_FILES)
+      const total = next.reduce((n, a) => n + a.bytes, 0)
+      if (total > MAX_TOTAL) {
+        setStatus('Attachments are limited to 3 MB total — for big projects use 📦 Package Project and a file-share link.')
+        return cur
+      }
+      return next
+    })
+  }
 
   // a one-shot request from elsewhere (e.g. the Help modal) opens the dropdown straight to the form
   const feedbackOpen = useStore((s) => s.feedbackOpen)
@@ -36,6 +99,7 @@ export function SupportMenu() {
   useEffect(() => {
     if (!feedbackOpen) return
     setKind(feedbackKind)
+    setSnapshot(feedbackKind === 'bug') // a bug report almost always wants "what I'm seeing"
     setView('form')
     setStatus('')
     setOpen(true)
@@ -62,28 +126,60 @@ export function SupportMenu() {
     setBusy(true)
     setStatus('Sending…')
     try {
-      const res = await fetch('https://api.web3forms.com/submit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
-          access_key: WEB3FORMS_KEY.trim(),
-          subject: `[Keyframe.it ${kind}] ${message.trim().slice(0, 60)}`,
-          from_name: 'Keyframe.it feedback',
-          // reply-to lets us answer if the user left an email (optional)
-          replyto: email.trim() || undefined,
-          kind,
-          message: message.trim(),
-          reply_email: email.trim() || '(not provided)',
-          page: location.href,
-          user_agent: navigator.userAgent,
-        }),
-      })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok || !data.success) throw new Error(data.message || `HTTP ${res.status}`)
-      setStatus('Thanks! Your ' + kind + ' was sent. 🙏')
+      const shot = snapshot ? canvasSnapshot() : null
+      const allFiles = shot ? [...files, shot].slice(0, MAX_FILES + 1) : files
+      // primary path: our endpoint (stores attachments, forwards the email)
+      let delivered = false
+      try {
+        const res = await fetch('/api/feedback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            kind,
+            message: message.trim(),
+            email: email.trim() || undefined,
+            context: appContext(),
+            files: allFiles.map(({ name, type, dataUrl }) => ({ name, type, dataUrl })),
+          }),
+        })
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}))
+          if (data.ok) {
+            delivered = true
+            setStatus(
+              data.skipped
+                ? `Sent — but ${data.skipped} attachment${data.skipped > 1 ? 's' : ''} couldn't be stored. 🙏`
+                : 'Thanks! Your ' + kind + ' was sent. 🙏',
+            )
+          }
+        }
+      } catch { /* endpoint unreachable (dev server) — fall through */ }
+
+      if (!delivered) {
+        // fallback: direct Web3Forms (text only — attachments need the deployed endpoint)
+        const res = await fetch('https://api.web3forms.com/submit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            access_key: WEB3FORMS_KEY.trim(),
+            subject: `[Keyframe.it ${kind}] ${message.trim().slice(0, 60)}`,
+            from_name: 'Keyframe.it feedback',
+            replyto: email.trim() || undefined,
+            kind,
+            message: message.trim(),
+            reply_email: email.trim() || '(not provided)',
+            app_context: appContext(),
+          }),
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok || !data.success) throw new Error(data.message || `HTTP ${res.status}`)
+        setStatus(allFiles.length ? 'Sent (without attachments — they need the live site). 🙏' : 'Thanks! Your ' + kind + ' was sent. 🙏')
+      }
       setMessage('')
       setEmail('')
-      setTimeout(() => { setView('menu'); setStatus('') }, 1600)
+      setFiles([])
+      setSnapshot(false)
+      setTimeout(() => { setView('menu'); setStatus('') }, 2000)
     } catch (e) {
       setStatus('Could not send: ' + (e as Error).message)
     } finally {
@@ -111,8 +207,8 @@ export function SupportMenu() {
               </a>
               <div className="support-sub">Donations are optional and fund development. Thank you! 💛</div>
               <div className="support-divider" />
-              <button className="support-link" onClick={() => { setKind('suggestion'); setView('form') }}>💡 Suggest a feature</button>
-              <button className="support-link" onClick={() => { setKind('bug'); setView('form') }}>🐞 Report a bug</button>
+              <button className="support-link" onClick={() => { setKind('suggestion'); setSnapshot(false); setView('form') }}>💡 Suggest a feature</button>
+              <button className="support-link" onClick={() => { setKind('bug'); setSnapshot(true); setView('form') }}>🐞 Report a bug</button>
             </>
           ) : (
             <>
@@ -130,7 +226,34 @@ export function SupportMenu() {
                 placeholder={kind === 'bug' ? 'What happened? What did you expect? Steps to reproduce…' : 'What would you like to see?'}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
+                onPaste={(e) => {
+                  const imgs = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'))
+                  if (imgs.length) { e.preventDefault(); void addFiles(imgs) }
+                }}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => { e.preventDefault(); void addFiles(e.dataTransfer?.files ?? null) }}
               />
+              <div className="support-attach">
+                <button className="mini" onClick={() => fileInput.current?.click()} disabled={files.length >= MAX_FILES}>
+                  📎 Attach files…
+                </button>
+                <span className="support-attach-hint">or paste / drop a screenshot above</span>
+                <input ref={fileInput} type="file" accept={ACCEPT} multiple hidden onChange={(e) => { void addFiles(e.target.files); e.target.value = '' }} />
+              </div>
+              {files.length > 0 && (
+                <div className="support-files">
+                  {files.map((f, i) => (
+                    <span key={i} className="support-file">
+                      {f.name} <i>({(f.bytes / 1024).toFixed(0)} KB)</i>
+                      <button onClick={() => setFiles(files.filter((_, j) => j !== i))} title="Remove">✕</button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <label className="support-snap">
+                <input type="checkbox" checked={snapshot} onChange={(e) => setSnapshot(e.target.checked)} />
+                Include a snapshot of my canvas
+              </label>
               <input
                 type="email"
                 placeholder="Your email (optional — for a reply)"
