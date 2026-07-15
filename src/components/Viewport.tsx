@@ -128,6 +128,7 @@ export function Viewport() {
   const ctxRef = useRef<CanvasRenderingContext2D | null>(null)
   const drag = useRef<DragState>({ kind: 'none', startX: 0, startY: 0 })
   const space = useRef(false)
+  const spacePanned = useRef(false) // a space+drag pan happened — that press wasn't a play/pause tap
   // current freehand guide stroke being drawn (centred image-local space)
   const guideStroke = useRef<{ x: number; y: number }[]>([])
   // rubber-band box for selecting mesh vertices (screen px)
@@ -310,12 +311,18 @@ export function Viewport() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing])
 
-  // keyboard for pan (space) + delete
+  // keyboard for pan (space, held) / play-pause (space, tapped) + delete
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.code === 'Space') space.current = true
       const s = useStore.getState()
       const tag = (e.target as HTMLElement)?.tagName
+      if (e.code === 'Space' && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && !(e.target as HTMLElement)?.isContentEditable) {
+        space.current = true
+        if (!e.repeat) spacePanned.current = false
+        // keep space from scrolling the page or re-firing a focused button; the
+        // play/pause decision happens on keyup (a tap), pan happens while held
+        if (tag !== 'BUTTON') e.preventDefault()
+      }
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       // let the timeline / graph editor own its own keys (delete keyframes, nudge keys, copy/paste…)
       if ((e.target as HTMLElement)?.closest?.('.timeline')) return
@@ -396,7 +403,19 @@ export function Viewport() {
       }
     }
     const up = (e: KeyboardEvent) => {
-      if (e.code === 'Space') space.current = false
+      if (e.code !== 'Space') return
+      const wasPan = spacePanned.current
+      space.current = false
+      spacePanned.current = false
+      if (wasPan) return // space+drag = pan, not a play/pause tap
+      const t = e.target as HTMLElement
+      const tag = t?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || t?.isContentEditable) return
+      if (document.querySelector('.modal-overlay')) return // don't drive playback behind a modal
+      if (document.querySelector('.ie-fullscreen:not(.ie-hidden)')) return // image editor owns the screen
+      const s = useStore.getState()
+      if (s.mode !== 'animate' || !s.activeAnimationId) return
+      s.setPlaying(!s.playing) // the universal animation-tool shortcut: tap space = play/pause
     }
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
@@ -1822,6 +1841,7 @@ export function Viewport() {
     const s = getState()
 
     if (e.button === 1 || space.current) {
+      if (space.current) spacePanned.current = true
       drag.current = { kind: 'pan', startX: sx, startY: sy }
       return
     }

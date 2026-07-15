@@ -278,6 +278,7 @@ const SECTIONS: DocSection[] = [
       ] },
       { t: 'sub', text: 'Viewport — posing & camera' },
       { t: 'keys', items: [
+        { k: 'Space (tap)', d: 'Play / pause the animation' },
         { k: 'Space (hold) + drag', d: 'Pan the canvas' },
         { k: '+ / −', d: 'Zoom in / out' },
         { k: '0', d: 'Reset zoom to 100%' },

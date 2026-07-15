@@ -451,7 +451,7 @@ export function Timeline() {
               <button className="mini" disabled={mode !== 'animate'} onClick={() => setPlayhead(0)} title="First frame">⏮</button>
               <button className="mini" disabled={mode !== 'animate'} onClick={() => jumpKey(-1)} title="Previous keyframe">⏪</button>
               <button className="mini" disabled={mode !== 'animate'} onClick={() => stepFrame(-1)} title="Previous frame">◁</button>
-              <button className="mini" onClick={() => setPlaying(!playing)} disabled={mode !== 'animate'} title="Play / pause">{playing ? '⏸' : '▶'}</button>
+              <button className="mini" onClick={() => setPlaying(!playing)} disabled={mode !== 'animate'} title="Play / pause (Space)">{playing ? '⏸' : '▶'}</button>
               <button className="mini" disabled={mode !== 'animate'} onClick={() => stepFrame(1)} title="Next frame">▷</button>
               <button className="mini" disabled={mode !== 'animate'} onClick={() => jumpKey(1)} title="Next keyframe">⏩</button>
               <button className="mini" disabled={mode !== 'animate'} onClick={() => anim && setPlayhead(anim.duration)} title="Last frame">⏭</button>
