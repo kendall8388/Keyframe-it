@@ -841,17 +841,41 @@ function applyMix(spine){
 }
 function show(spine, data, app){
   applyMix(spine);
-  var b = spine.getLocalBounds();
-  var sc = Math.min(460/(b.width||1), 460/(b.height||1));
-  spine.scale.set(sc);
-  spine.position.set(310 - (b.x + b.width/2)*sc, 285 - (b.y + b.height/2)*sc);
   app.stage.addChild(spine);
+  // Fit the camera to the WHOLE clip, not one frame — a clip keyed from a tiny scale
+  // (a "pop") must not zoom the camera into its first frame. Union of sampled bounds.
+  function measureClip(n){
+    try {
+      var st = spine.state;
+      var anim = spine.skeleton.data.findAnimation(n);
+      if (!anim || !(anim.duration > 0)) return null;
+      var steps = 30, minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+      st.clearTracks(); spine.skeleton.setToSetupPose(); st.setAnimation(0, n, false);
+      for (var i = 0; i <= steps; i++){
+        spine.update(i ? anim.duration/steps : 0); // advances state + syncs the pixi children
+        var b = spine.getLocalBounds();
+        if (b.width > 0 && b.height > 0){ minX = Math.min(minX, b.x); minY = Math.min(minY, b.y); maxX = Math.max(maxX, b.x + b.width); maxY = Math.max(maxY, b.y + b.height); }
+      }
+      st.clearTracks(); spine.skeleton.setToSetupPose();
+      if (maxX <= minX) return null;
+      return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }; // already pixi coords
+    } catch(e){ window.__kfFitErr = String(e); return null; }
+  }
+  function fit(b){
+    b = b || spine.getLocalBounds();
+    var w = b.width || 1, h = b.height || 1;
+    var sc = Math.min(460/w, 460/h, 2.5); // cap upscale so tiny art doesn't blur to fill
+    window.__kfFit = { x: b.x, y: b.y, w: w, h: h, scale: sc }; // debug aid for bug reports
+    spine.scale.set(sc);
+    spine.position.set(310 - (b.x + w/2)*sc, 285 - (b.y + h/2)*sc);
+  }
   var bar = document.getElementById('bar');
   var names = data.animations.map(function(a){ return a.name; });
-  function play(n){ spine.state.setAnimation(0, n, true);
-    Array.prototype.forEach.call(bar.children, function(c){ c.style.background = c.textContent===n ? '#4f93f7' : '#222c3a'; c.style.color = c.textContent===n ? '#08111f' : '#cdd6e0'; }); }
+  function play(n){ var u = measureClip(n); spine.state.setAnimation(0, n, true);
+    Array.prototype.forEach.call(bar.children, function(c){ c.style.background = c.textContent===n ? '#4f93f7' : '#222c3a'; c.style.color = c.textContent===n ? '#08111f' : '#cdd6e0'; });
+    if (u) fit(u); else requestAnimationFrame(function(){ fit(); }); }
   names.forEach(function(n){ var btn=document.createElement('button'); btn.textContent=n; btn.onclick=function(){play(n);}; bar.appendChild(btn); });
-  if(names.length) play(names[0]); else bar.innerHTML='<span class="muted">No animations (rig only — setup pose).</span>';
+  if(names.length) play(names[0]); else { bar.innerHTML='<span class="muted">No animations (rig only — setup pose).</span>'; fit(); }
 }
 function loadImg(src){ return new Promise(function(res, rej){ var im = new Image(); im.onload = function(){ res(im); }; im.onerror = rej; im.src = src; }); }
 window.addEventListener('load', function(){
@@ -959,19 +983,51 @@ try {
   wrap.addChild(spine);
   app.stage.addChild(wrap);
 
-  const fit = () => {
-    const b = spine.getLocalBounds();
+  // Fit the camera to the WHOLE clip, not a single frame: a clip that starts tiny (a
+  // "pop" keyed from scale 0.08) used to be measured at its first frame, so the camera
+  // zoomed ~70x and the animation played gigantic. Sample skeleton bounds across the
+  // clip and fit the union.
+  const measureClip = (name) => {
+    try {
+      const sk = spine.skeleton, st = spine.state;
+      const anim = sk.data.findAnimation(name);
+      if (!anim || !(anim.duration > 0)) return null;
+      const off = new window.spine.Vector2(), size = new window.spine.Vector2();
+      let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+      const steps = 30;
+      st.clearTracks(); sk.setToSetupPose(); st.setAnimation(0, name, false);
+      for (let i = 0; i <= steps; i++) {
+        st.update(i ? anim.duration / steps : 0);
+        st.apply(sk);
+        sk.updateWorldTransform(window.spine.Physics.update);
+        sk.getBounds(off, size);
+        if (size.x > 0 && size.y > 0) {
+          minX = Math.min(minX, off.x); minY = Math.min(minY, off.y);
+          maxX = Math.max(maxX, off.x + size.x); maxY = Math.max(maxY, off.y + size.y);
+        }
+      }
+      st.clearTracks(); sk.setToSetupPose();
+      if (maxX <= minX) return null;
+      // spine-pixi-v8 runs the skeleton y-down already, so its bounds ARE pixi-space
+      return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+    } catch (e) { window.__kfFitErr = String(e); return null; }
+  };
+
+  const fit = (b) => {
+    b = b || spine.getLocalBounds();
     const w = b.width || 1, h = b.height || 1;
-    const sc = Math.min(460/w, 460/h);
+    const sc = Math.min(460/w, 460/h, 2.5); // cap upscale so tiny art doesn't blur to fill
+    window.__kfFit = { x: b.x, y: b.y, w, h, scale: sc }; // debug aid for bug reports
     wrap.scale.set(sc);
     wrap.position.set(310 - (b.x + w/2)*sc, 285 - (b.y + h/2)*sc);
   };
 
   const bar = document.getElementById('bar');
   const names = data.animations.map(a => a.name);
-  const play = (n) => { spine.state.setAnimation(0, n, true);
+  const play = (n) => { const u = measureClip(n);
+    spine.state.setAnimation(0, n, true);
     Array.prototype.forEach.call(bar.children, c => { const on = c.textContent===n; c.style.background = on?'#4f93f7':'#222c3a'; c.style.color = on?'#08111f':'#cdd6e0'; });
-    requestAnimationFrame(fit); };
+    if (u) fit(u); else requestAnimationFrame(() => fit()); };
   names.forEach(n => { const btn=document.createElement('button'); btn.textContent=n; btn.onclick=()=>play(n); bar.appendChild(btn); });
   // skins beyond "default": expose a picker — a game must call setSkinByName the same way,
   // or skin-only attachments render as MISSING parts
@@ -980,12 +1036,12 @@ try {
     const row = document.createElement('div'); row.id = 'skins'; row.style.cssText = 'display:flex;gap:7px;flex-wrap:wrap;justify-content:center';
     const setSkin = (n) => { spine.skeleton.setSkinByName(n); spine.skeleton.setSlotsToSetupPose();
       Array.prototype.forEach.call(row.children, c => { const on = c.textContent==='🎭 '+n; c.style.background = on?'#7a5af5':'#222c3a'; });
-      requestAnimationFrame(fit); };
+      requestAnimationFrame(() => fit()); };
     skinNames.forEach(n => { const b=document.createElement('button'); b.textContent='🎭 '+n; b.onclick=()=>setSkin(n); row.appendChild(b); });
     bar.parentNode.insertBefore(row, bar.nextSibling);
     setSkin(skinNames[0]);
   }
-  if (names.length) play(names[0]); else { bar.innerHTML='<span class="muted">No animations (rig only).</span>'; requestAnimationFrame(fit); }
+  if (names.length) play(names[0]); else { bar.innerHTML='<span class="muted">No animations (rig only).</span>'; requestAnimationFrame(() => fit()); }
 } catch (e) { fail('Error: ' + (e && e.message || e)); }
 </script></body></html>`
 }

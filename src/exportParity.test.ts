@@ -39,6 +39,39 @@ describe('export parity: editor engine vs official runtime', () => {
     expect(dedupe(problems)).toEqual([])
   })
 
+  it('a "pop" clip (keyed from near-zero scale + fade-out) is 1:1', () => {
+    // the Example-Multiplier-Pop user report: scale 0.08 -> 1.32 -> 1 with a fade-out.
+    // The export DATA was always right (the bug was the test.html camera) — this locks it.
+    const anim: Animation = {
+      id: 'p', name: 'pop', duration: 1.3,
+      tracks: {
+        b1: { boneId: 'b1', keys: [
+          { time: 0, easing: 'linear', value: { x: 0, y: 0, rotation: 0, scaleX: 0.08, scaleY: 0.08 } },
+          { time: 0.1, easing: 'linear', value: { x: 0, y: -14, rotation: 0, scaleX: 1.32, scaleY: 1.32 } },
+          { time: 0.33, easing: 'linear', value: { x: 0, y: -34, rotation: 0, scaleX: 1, scaleY: 1 } },
+          { time: 1.3, easing: 'linear', value: { x: 0, y: -62, rotation: 0, scaleX: 1, scaleY: 1 } },
+        ] },
+      },
+      colorTracks: {
+        s1: { slotId: 's1', keys: [
+          { time: 0, r: 1, g: 1, b: 1, a: 1, easing: 'linear' },
+          { time: 0.9, r: 1, g: 1, b: 1, a: 1, easing: 'linear' },
+          { time: 1.3, r: 1, g: 1, b: 1, a: 0, easing: 'linear' },
+        ] },
+      },
+    } as unknown as Animation
+    const d = doc({
+      bones: [bone('root', null), bone('b1', 'root')],
+      slots: [slot('s1', 'b1', 'imgA', 0)],
+      images: [image('imgA', 196, 79)],
+      animations: [anim],
+      fps: 30,
+    })
+    const problems = checkDoc(d, 'pop')
+    if (problems.length) console.log(dedupe(problems).join('\n'))
+    expect(dedupe(problems)).toEqual([])
+  })
+
   it('per-key swap OFFSETS survive the export', () => {
     // a swap key that places its image with its own offset (Spine imports & hand-placed
     // swaps do this) — the runtime must draw it where the editor does
