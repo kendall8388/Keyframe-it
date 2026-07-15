@@ -982,6 +982,7 @@ try {
   const wrap = new Container();
   wrap.addChild(spine);
   app.stage.addChild(wrap);
+  window.__kfApp = app; window.__kfSpine = spine; // debug aids for bug reports
 
   // Fit the camera to the WHOLE clip, not a single frame: a clip that starts tiny (a
   // "pop" keyed from scale 0.08) used to be measured at its first frame, so the camera

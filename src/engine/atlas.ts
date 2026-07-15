@@ -113,15 +113,16 @@ export function packImagesMultiPage(
 }
 
 /**
- * Edge-extrude (alpha bleed) a cutout image into a tile with a `pad`-px transparent
- * margin around it. A linear-filtered atlas samples the edge texel against its
- * neighbour; if that neighbour is transparent black it produces a dark, fuzzy
- * fringe. Bleeding the part's own edge colour outward into the margin removes it.
+ * Edge-extrude (alpha bleed) a cutout image into a tile with a `pad`-px margin around
+ * it. A linear-filtered atlas samples the edge texel against its neighbour; if that
+ * neighbour is transparent black it produces a dark, fuzzy fringe. Replicating the
+ * part's outermost texel rows/columns into the margin removes it.
  *
- * The part is drawn centred at (pad, pad); each pass smears the existing pixels 1px
- * outward via `destination-over` (which only fills still-transparent pixels, so the
- * opaque art is never touched and anti-aliased edges keep their ramp — now over solid
- * colour instead of black). Returns a (w+2·pad)×(h+2·pad) canvas.
+ * The margin bands are the image's 1-px edge strips stretched outward (nearest-
+ * neighbour), corners filled from the corner texels; the art itself is drawn on top,
+ * untouched. The old self-compositing smear (`destination-over` of the whole canvas,
+ * pad times) RE-STACKED every semi-transparent pixel onto itself — alpha compounds as
+ * 2a−a² per pass, which turned soft glows into opaque slabs in exported atlases.
  */
 export function extrudeTile(
   img: CanvasImageSource,
@@ -134,14 +135,18 @@ export function extrudeTile(
   cv.height = h + pad * 2
   const c = cv.getContext('2d')!
   c.imageSmoothingEnabled = false
-  c.drawImage(img, pad, pad, w, h)
-  for (let i = 0; i < pad; i++) {
-    c.globalCompositeOperation = 'destination-over'
-    c.drawImage(cv, -1, 0)
-    c.drawImage(cv, 1, 0)
-    c.drawImage(cv, 0, -1)
-    c.drawImage(cv, 0, 1)
+  if (pad > 0) {
+    // edge bands: 1-px strips stretched across the whole margin
+    c.drawImage(img, 0, 0, w, 1, pad, 0, w, pad) // top
+    c.drawImage(img, 0, h - 1, w, 1, pad, pad + h, w, pad) // bottom
+    c.drawImage(img, 0, 0, 1, h, 0, pad, pad, h) // left
+    c.drawImage(img, w - 1, 0, 1, h, pad + w, pad, pad, h) // right
+    // corners: the corner texel fills each pad×pad block
+    c.drawImage(img, 0, 0, 1, 1, 0, 0, pad, pad)
+    c.drawImage(img, w - 1, 0, 1, 1, pad + w, 0, pad, pad)
+    c.drawImage(img, 0, h - 1, 1, 1, 0, pad + h, pad, pad)
+    c.drawImage(img, w - 1, h - 1, 1, 1, pad + w, pad + h, pad, pad)
   }
-  c.globalCompositeOperation = 'source-over'
+  c.drawImage(img, pad, pad, w, h)
   return cv
 }
