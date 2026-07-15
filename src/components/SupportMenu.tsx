@@ -127,54 +127,50 @@ export function SupportMenu() {
     setStatus('Sending…')
     try {
       const shot = snapshot ? canvasSnapshot() : null
-      const allFiles = shot ? [...files, shot].slice(0, MAX_FILES + 1) : files
-      // primary path: our endpoint (stores attachments, forwards the email)
-      let delivered = false
-      try {
-        const res = await fetch('/api/feedback', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            kind,
-            message: message.trim(),
-            email: email.trim() || undefined,
-            context: appContext(),
-            files: allFiles.map(({ name, type, dataUrl }) => ({ name, type, dataUrl })),
-          }),
-        })
-        if (res.ok) {
-          const data = await res.json().catch(() => ({}))
-          if (data.ok) {
-            delivered = true
-            setStatus(
-              data.skipped
-                ? `Sent — but ${data.skipped} attachment${data.skipped > 1 ? 's' : ''} couldn't be stored. 🙏`
-                : 'Thanks! Your ' + kind + ' was sent. 🙏',
-            )
-          }
-        }
-      } catch { /* endpoint unreachable (dev server) — fall through */ }
+      const allFiles = shot ? [...files, shot] : files
 
-      if (!delivered) {
-        // fallback: direct Web3Forms (text only — attachments need the deployed endpoint)
-        const res = await fetch('https://api.web3forms.com/submit', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({
-            access_key: WEB3FORMS_KEY.trim(),
-            subject: `[Keyframe.it ${kind}] ${message.trim().slice(0, 60)}`,
-            from_name: 'Keyframe.it feedback',
-            replyto: email.trim() || undefined,
-            kind,
-            message: message.trim(),
-            reply_email: email.trim() || '(not provided)',
-            app_context: appContext(),
-          }),
-        })
-        const data = await res.json().catch(() => ({}))
-        if (!res.ok || !data.success) throw new Error(data.message || `HTTP ${res.status}`)
-        setStatus(allFiles.length ? 'Sent (without attachments — they need the live site). 🙏' : 'Thanks! Your ' + kind + ' was sent. 🙏')
+      // 1) store attachments via our endpoint (Vercel Blob) — Web3Forms attachments are a
+      //    paid feature, so files become LINKS in the message instead
+      let links: { name: string; url: string; kb: number }[] = []
+      let skipped = 0
+      if (allFiles.length) {
+        try {
+          const res = await fetch('/api/feedback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ files: allFiles.map(({ name, type, dataUrl }) => ({ name, type, dataUrl })) }),
+          })
+          const data = res.ok ? await res.json().catch(() => ({})) : {}
+          if (data.ok) { links = data.links ?? []; skipped = data.skipped ?? 0 }
+          else skipped = allFiles.length // endpoint present but storage unavailable
+        } catch {
+          skipped = allFiles.length // dev server / offline — send the text anyway
+        }
       }
+
+      // 2) deliver via Web3Forms from the browser (their free tier is client-side only)
+      const res = await fetch('https://api.web3forms.com/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          access_key: WEB3FORMS_KEY.trim(),
+          subject: `[Keyframe.it ${kind}] ${message.trim().slice(0, 60)}`,
+          from_name: 'Keyframe.it feedback',
+          replyto: email.trim() || undefined,
+          kind,
+          message: message.trim(),
+          reply_email: email.trim() || '(not provided)',
+          attachments: links.length ? links.map((l) => `${l.name} (${l.kb} KB): ${l.url}`).join('\n') : '(none)',
+          app_context: appContext(),
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.success) throw new Error(data.message || `HTTP ${res.status}`)
+      setStatus(
+        skipped
+          ? `Sent — but ${skipped} attachment${skipped > 1 ? 's' : ''} couldn't be uploaded. 🙏`
+          : 'Thanks! Your ' + kind + ' was sent. 🙏',
+      )
       setMessage('')
       setEmail('')
       setFiles([])
