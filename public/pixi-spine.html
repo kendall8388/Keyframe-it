@@ -16,6 +16,36 @@
     <meta property="og:description" content="The missing authoring tool for pixi-spine: rig, animate, export a Spine-compatible bundle, and load it in PixiJS v8 — free." />
     <meta property="og:image" content="https://www.keyframe.it.com/og-image.png" />
     <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- HowTo mirrors the visible numbered workflow below; Breadcrumb gives search engines
+         (and AI answer engines) the site's shape from a single page fetch. -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "HowTo",
+      "name": "Author a Spine-compatible animation for pixi-spine, free in the browser",
+      "description": "Rig and animate 2D art in Keyframe.it, export a Spine-compatible bundle, and load it in PixiJS v8 with spine-pixi-v8.",
+      "totalTime": "PT30M",
+      "estimatedCost": { "@type": "MonetaryAmount", "currency": "USD", "value": "0" },
+      "tool": [{ "@type": "HowToTool", "name": "Keyframe.it (free, browser-based)" }],
+      "step": [
+        { "@type": "HowToStep", "name": "Bring in art", "text": "Drop in images, import a PSD (layers become parts), or slice a sprite sheet with the built-in slicer (boxes, lasso, magic wand).", "url": "https://www.keyframe.it.com/pixi-spine#step1" },
+        { "@type": "HowToStep", "name": "Rig", "text": "Draw bones over the art, attach parts, add IK for planted feet or aimed hands. Auto-mesh and auto-weights make parts bend at joints.", "url": "https://www.keyframe.it.com/pixi-spine#step2" },
+        { "@type": "HowToStep", "name": "Animate", "text": "Keyframe on a dope sheet with a curve editor, add spring physics for hair, tails and cloth, and use image-swap tracks for blinks and expressions.", "url": "https://www.keyframe.it.com/pixi-spine#step3" },
+        { "@type": "HowToStep", "name": "Export", "text": "Choose Spine 4.2 for spine-pixi-v8 or Spine 3.8 for older pipelines. The bundle ships with a test.html preview so you can verify it before integrating.", "url": "https://www.keyframe.it.com/pixi-spine#step4" }
+      ]
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "Keyframe.it", "item": "https://www.keyframe.it.com/" },
+        { "@type": "ListItem", "position": 2, "name": "Author animations for pixi-spine", "item": "https://www.keyframe.it.com/pixi-spine" }
+      ]
+    }
+    </script>
     <style>
       body { margin: 0; background: #141a23; color: #c9d4e0; font-family: system-ui, sans-serif; line-height: 1.65; }
       main { max-width: 760px; margin: 0 auto; padding: 32px 24px 64px; }
@@ -45,10 +75,10 @@
 
       <h2>The workflow, end to end</h2>
       <ol>
-        <li><strong>Bring in art</strong> — drop in images, import a PSD (layers become parts), or slice a sprite sheet with the built-in slicer (boxes, lasso, magic wand).</li>
-        <li><strong>Rig</strong> — draw bones over the art, attach parts, add IK where you need planted feet or aimed hands. Auto-mesh + auto-weights make parts bend at joints.</li>
-        <li><strong>Animate</strong> — keyframe on a dope sheet with a curve editor; add spring physics for hair/tails/cloth (baked to keys on export); image-swap tracks handle blinks and expressions.</li>
-        <li><strong>Export</strong> — choose Spine 4.2 (for spine-pixi-v8) or Spine 3.8 (for older pipelines). The bundle ships with a ready-to-open test.html so you can verify it before integrating.</li>
+        <li id="step1"><strong>Bring in art</strong> — drop in images, import a PSD (layers become parts), or slice a sprite sheet with the built-in slicer (boxes, lasso, magic wand).</li>
+        <li id="step2"><strong>Rig</strong> — draw bones over the art, attach parts, add IK where you need planted feet or aimed hands. Auto-mesh + auto-weights make parts bend at joints.</li>
+        <li id="step3"><strong>Animate</strong> — keyframe on a dope sheet with a curve editor; add spring physics for hair/tails/cloth (baked to keys on export); image-swap tracks handle blinks and expressions.</li>
+        <li id="step4"><strong>Export</strong> — choose Spine 4.2 (for spine-pixi-v8) or Spine 3.8 (for older pipelines). The bundle ships with a ready-to-open test.html so you can verify it before integrating.</li>
       </ol>
 
       <h2>Load it in PixiJS v8</h2>

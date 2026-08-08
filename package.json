@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
-    "ping-indexnow": "node scripts/ping-indexnow.mjs"
+    "ping-indexnow": "node scripts/ping-indexnow.mjs",
+    "prebuild": "node scripts/build-llms-full.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.105.0",

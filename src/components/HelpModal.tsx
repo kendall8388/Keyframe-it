@@ -10,6 +10,7 @@ type Block =
   | { t: 'list'; items: string[] }
   | { t: 'tip'; text: string }
   | { t: 'keys'; items: { k: string; d: string }[] }
+  | { t: 'links'; items: { href: string; label: string; d: string }[] }
 
 interface DocSection {
   id: string
@@ -336,6 +337,13 @@ const SECTIONS: DocSection[] = [
       { t: 'tip', text: 'Most buttons also show their shortcut in the tooltip when you hover them.' },
       { t: 'sub', text: 'Scripting & AI agents' },
       { t: 'tip', text: 'The editor exposes a scripting API on window.keyframe (open the browser console and run window.keyframe.help()). Read the document as JSON, pose and key bones by name, move the playhead, and export Spine JSON — handy for power users, test scripts, and AI browser agents like Claude. Edits are undoable and update the UI live.' },
+      { t: 'sub', text: 'Guides' },
+      { t: 'links', items: [
+        { href: 'https://www.keyframe.it.com/pixi-spine', label: 'Load your export in PixiJS', d: 'the full workflow plus copy-paste spine-pixi-v8 code' },
+        { href: 'https://www.keyframe.it.com/slot-symbol-animation', label: 'Slot symbol animation', d: 'idle / win / drop / destroy clips and the win-FX library' },
+        { href: 'https://www.keyframe.it.com/spine-alternative', label: 'Coming from Spine?', d: 'what maps across, and what differs' },
+        { href: 'https://www.keyframe.it.com/llms.txt', label: 'llms.txt', d: 'the scripting API reference for AI agents' },
+      ] },
     ],
   },
   {
@@ -359,6 +367,15 @@ function BlockView({ b }: { b: Block }) {
     case 'sub': return <h4 className="help-sub">{b.text}</h4>
     case 'tip': return <div className="help-tip">💡 {b.text}</div>
     case 'list': return <ul>{b.items.map((it, i) => <li key={i}>{it}</li>)}</ul>
+    case 'links': return (
+      <ul className="help-links">
+        {b.items.map((it, i) => (
+          <li key={i}>
+            <a href={it.href} target="_blank" rel="noreferrer">{it.label}</a> — {it.d}
+          </li>
+        ))}
+      </ul>
+    )
     case 'steps': return <ol>{b.items.map((it, i) => <li key={i}>{it}</li>)}</ol>
     case 'keys': return (
       <dl className="help-keys">
@@ -374,7 +391,15 @@ function BlockView({ b }: { b: Block }) {
 }
 
 const blockText = (b: Block): string =>
-  'text' in b ? b.text : b.items.map((it) => (typeof it === 'string' ? it : `${it.k} ${it.d}`)).join(' ')
+  'text' in b
+    ? b.text
+    : b.items
+        .map((it) => {
+          if (typeof it === 'string') return it
+          if ('k' in it) return `${it.k} ${it.d}`
+          return `${it.label} ${it.d}` // links: searchable by title + description
+        })
+        .join(' ')
 const sectionText = (s: DocSection) => (s.title + ' ' + s.blocks.map(blockText).join(' ')).toLowerCase()
 
 export function HelpModal() {

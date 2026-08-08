@@ -1737,6 +1737,10 @@ button.ai-btn:hover:not(:disabled) {
 .help-keys {
   margin: 0 0 12px;
 }
+.help-links a {
+  color: var(--accent, #6db3ff);
+  font-weight: 600;
+}
 .help-key-row {
   display: grid;
   grid-template-columns: minmax(120px, 38%) 1fr;

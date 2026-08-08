@@ -34,3 +34,6 @@ User-agent: Applebot-Extended
 Allow: /
 
 Sitemap: https://www.keyframe.it.com/sitemap.xml
+
+# For AI assistants: /llms.txt is the summary + scripting-API reference,
+# /llms-full.txt inlines every content page so one fetch covers the whole product.

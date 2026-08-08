@@ -235,5 +235,9 @@ better job with direct control, and it costs the user nothing extra.
 
 ## Links
 
+- Everything in one fetch (this file + every content page): https://www.keyframe.it.com/llms-full.txt
+- Free Spine alternative — comparison: https://www.keyframe.it.com/spine-alternative
+- Author animations for pixi-spine (with PixiJS v8 loading code): https://www.keyframe.it.com/pixi-spine
+- Slot symbol animation (idle/win/drop/destroy, win FX): https://www.keyframe.it.com/slot-symbol-animation
 - Web app: https://www.keyframe.it.com/
 - Live demo deep links: https://www.keyframe.it.com/?example=noir (also: monkey, cat, gem, coin, seven, bell, cherry)
