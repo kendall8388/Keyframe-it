@@ -3474,6 +3474,24 @@ button.ai-btn:hover:not(:disabled) {
   margin-top: 8px;
   line-height: 1.5;
 }
+/* Guide links in the welcome modal — the homepage's visible, crawlable internal links. */
+.welcome-guides {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+  text-align: center;
+}
+.welcome-guides a {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.welcome-guides a:hover {
+  color: var(--accent, #e8b45a);
+}
 .welcome-skip {
   position: absolute;
   top: 14px;

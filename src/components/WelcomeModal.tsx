@@ -115,6 +115,18 @@ export function WelcomeModal() {
           </section>
         </div>
 
+        {/* Real anchors, visibly rendered: these are the homepage's crawlable internal links to the
+            guide pages (the static intro is hidden once the app mounts), and they double as a way in
+            for anyone who landed on the editor looking for docs. */}
+        <div className="welcome-guides">
+          Guides:{' '}
+          <a href="/spine-alternative">free Spine alternative</a>
+          {' · '}
+          <a href="/pixi-spine">animating for pixi-spine</a>
+          {' · '}
+          <a href="/slot-symbol-animation">slot symbol animation</a>
+        </div>
+
         <button className="welcome-skip" onClick={dismiss}>Skip →</button>
 
         <input ref={docInput} type="file" accept="application/json,.json" hidden onClick={(e) => ((e.target as HTMLInputElement).value = '')} onChange={(e) => openFile(e.target.files)} />

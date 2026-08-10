@@ -158,11 +158,20 @@ type Layout = { dock: Dock; hierW: number; inspW: number; bottomH: number }
 const loadPresets = (): Record<string, Layout> => { try { return JSON.parse(localStorage.getItem('spine-studio:presets') || '{}') } catch { return {} } }
 
 export default function App() {
-  // The static landing content in index.html exists for crawlers that don't run JS (and as
-  // a brief loading page); once the editor mounts it must go — the app owns the viewport.
+  // The static landing content in index.html is the homepage's only crawlable copy, and it holds
+  // the only internal links to the /spine-alternative, /pixi-spine and /slot-symbol-animation
+  // guides. Googlebot indexes the RENDERED DOM, so remove() made the homepage look empty and
+  // link-less to Google: Search Console reported 0 internal links, and the two guide pages sat at
+  // "URL is unknown to Google" for a month despite being in the sitemap. Hide it in place instead —
+  // the app still owns the viewport, but the markup and its links stay in the rendered DOM.
+  // `inert` + aria-hidden keep it out of the tab order and the accessibility tree.
   // Mount effect (not rAF/timers): it fires on commit even in a backgrounded tab.
   useEffect(() => {
-    document.getElementById('static-intro')?.remove()
+    const intro = document.getElementById('static-intro')
+    if (!intro) return
+    intro.style.display = 'none'
+    intro.setAttribute('inert', '')
+    intro.setAttribute('aria-hidden', 'true')
   }, [])
 
   const [hierW, setHierW] = useState(() => loadW('spine-studio:hierW', 240))

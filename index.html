@@ -65,43 +65,22 @@
     }
     </script>
 
-    <!-- FAQ structured data (matches the visible FAQ in the noscript content below) -->
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "FAQPage",
-      "mainEntity": [
-        {
-          "@type": "Question",
-          "name": "Is Keyframe.it free?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Yes — Keyframe.it is free to use in your browser, with no install and no signup. Optional AI-assisted rigging and animation use your own Anthropic API key." }
-        },
-        {
-          "@type": "Question",
-          "name": "Is Keyframe.it a free alternative to Spine?",
-          "acceptedAnswer": { "@type": "Answer", "text": "For browser-based workflows, yes. Keyframe.it covers bone rigging, weighted mesh deformation, IK, constraints, a dope sheet and curve editor, and exports Spine-compatible bundles (JSON or binary .skel + atlas) that load in pixi-spine and other Spine runtimes." }
-        },
-        {
-          "@type": "Question",
-          "name": "Does it export to Spine / pixi-spine?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Yes — it exports Spine 3.8 and 4.2 bundles (.json or binary .skel + .atlas + .png) that load directly in pixi-spine, and it can import existing Spine exports." }
-        },
-        {
-          "@type": "Question",
-          "name": "Do I need to install anything?",
-          "acceptedAnswer": { "@type": "Answer", "text": "No — Keyframe.it runs entirely in a modern web browser, and your work autosaves locally in the browser." }
-        }
-      ]
-    }
-    </script>
+    <!-- No FAQPage markup here. Google requires FAQ markup to correspond to FAQ content that is
+         VISIBLE on the page, and #static-intro below is hidden once the editor mounts. The guide
+         pages (/spine-alternative etc.) keep their own markup, where the copy stays visible.
+         Google also stopped showing FAQ rich results for non-government/health sites in 2023, so
+         there is nothing to lose here. -->
   </head>
   <body>
     <div id="root"></div>
 
-    <!-- Static landing content for crawlers that don't execute JavaScript (AI crawlers like
-         GPTBot/ClaudeBot/PerplexityBot run zero JS; Bing renders unreliably). It paints until
-         the app mounts, then main.tsx removes it — the editor takes over the page. Keep the
-         copy in sync with the FAQPage JSON-LD above. -->
+    <!-- The homepage's crawlable content. It serves three audiences: AI crawlers that run zero JS
+         (GPTBot/ClaudeBot/PerplexityBot), Bing (unreliable renderer), and Googlebot — which DOES
+         render, so this block must survive rendering. It paints until the app mounts, then App.tsx
+         hides it with display:none + inert rather than removing it, so the copy and, critically,
+         the internal links to the guide pages stay in the DOM Google indexes. Do not go back to
+         .remove(): that is what left the homepage with 0 internal links in Search Console and the
+         guide pages uncrawled. -->
     <main id="static-intro" style="max-width:760px;margin:0 auto;padding:32px;font-family:system-ui,sans-serif;color:#c9d4e0;background:#141a23;line-height:1.6">
       <h1>Keyframe.it — free browser-based 2D skeletal animation for game sprites</h1>
       <p><strong>Keyframe.it</strong> is a free, browser-based 2D skeletal animation editor. You rig your
