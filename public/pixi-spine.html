@@ -106,6 +106,12 @@ character.state.setAnimation(0, 'idle', true)</code></pre>
       <p>Keyframe.it exposes a scripting API (<code>window.keyframe</code>, 150+ methods) that coding agents
       like Claude Code can drive — slice, rig, animate and export without touching the UI. Docs live at
       <a href="/llms.txt">keyframe.it.com/llms.txt</a>.</p>
+      <p>There's also an official <a href="https://modelcontextprotocol.io">MCP</a> server, so any MCP
+      client can drive the editor after a one-line install:</p>
+      <pre><code>claude mcp add keyframe -- npx -y keyframe-mcp</code></pre>
+      <p>It opens the editor in your own Chrome and returns rendered frames as real images, so the model
+      can see the animation it's building — see
+      <a href="https://www.npmjs.com/package/keyframe-mcp">keyframe-mcp on npm</a>.</p>
 
       <p><a class="cta" href="/">Start animating</a></p>
 

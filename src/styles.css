@@ -1585,6 +1585,12 @@ button.ai-btn:hover:not(:disabled) {
 .use-ai-modal .uam-prompt i {
   color: #7f93a8;
 }
+.use-ai-modal .uam-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #8fa3b8;
+  line-height: 1.5;
+}
 .use-ai-modal .uam-foot {
   margin: 2px;
   color: #8fa3b8;

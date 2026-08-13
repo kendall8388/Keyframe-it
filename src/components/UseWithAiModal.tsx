@@ -11,10 +11,15 @@ It has a scripting API built for AI agents: run \`window.keyframe\` methods in t
 
 My task: `
 
+// One-liner for MCP clients — the published connector (npmjs.com/package/keyframe-mcp)
+// drives this editor in the user's own Chrome and exposes the scripting API as tools.
+const MCP_INSTALL = 'claude mcp add keyframe -- npx -y keyframe-mcp'
+
 export function UseWithAiModal() {
   const open = useStore((s) => s.useWithAiOpen)
   const close = () => useStore.getState().setUseWithAiOpen(false)
   const [copied, setCopied] = useState(false)
+  const [copiedMcp, setCopiedMcp] = useState(false)
 
   if (!open) return null
 
@@ -26,6 +31,17 @@ export function UseWithAiModal() {
       trackEvent('ai_prompt_copied')
     } catch {
       // clipboard denied — the prompt is selectable below
+    }
+  }
+
+  const copyMcp = async () => {
+    try {
+      await navigator.clipboard.writeText(MCP_INSTALL)
+      setCopiedMcp(true)
+      setTimeout(() => setCopiedMcp(false), 1600)
+      trackEvent('ai_mcp_copied')
+    } catch {
+      // clipboard denied — the command is selectable above
     }
   }
 
@@ -44,13 +60,31 @@ export function UseWithAiModal() {
         </p>
 
         <div className="uam-step">
-          <div className="uam-step-title">1 · Paste this into your agent</div>
+          <div className="uam-step-title">1 · Easiest: install the MCP server</div>
+          <p>
+            For Claude Code, Claude Desktop, Cursor — anything that speaks{' '}
+            <a href="https://modelcontextprotocol.io" target="_blank" rel="noreferrer">MCP</a>. One line,
+            no clone:
+          </p>
+          <pre className="uam-prompt">{MCP_INSTALL}</pre>
+          <button onClick={copyMcp}>{copiedMcp ? '✓ Copied' : '📋 Copy command'}</button>
+          <p className="uam-note">
+            It opens this editor in your Chrome and hands your agent the whole API as tools — rendered
+            frames come back as real images, so it can see what it's animating.{' '}
+            <a href="https://www.npmjs.com/package/keyframe-mcp" target="_blank" rel="noreferrer" onClick={() => trackEvent('ai_mcp_npm_opened')}>
+              keyframe-mcp on npm
+            </a>
+          </p>
+        </div>
+
+        <div className="uam-step">
+          <div className="uam-step-title">2 · Or just paste this into any browser-driving agent</div>
           <pre className="uam-prompt">{AGENT_PROMPT}<i>describe what you want rigged or animated…</i></pre>
           <button className="accent" onClick={copyPrompt}>{copied ? '✓ Copied' : '📋 Copy prompt'}</button>
         </div>
 
         <div className="uam-step">
-          <div className="uam-step-title">2 · It reads the docs and drives the editor</div>
+          <div className="uam-step-title">3 · It reads the docs and drives the editor</div>
           <p>
             The full API reference lives at{' '}
             <a href="/llms.txt" target="_blank" rel="noreferrer" onClick={() => trackEvent('ai_llms_opened')}>

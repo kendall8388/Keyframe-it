@@ -29,6 +29,22 @@ Keyframe.it runs entirely in a modern web browser. It is aimed at game developer
 
 Free to use in the browser. Optional AI features use the user's own Anthropic API key (billed to them); donations are optional.
 
+## MCP server (easiest setup for MCP clients)
+
+There is an official MCP server on npm — `keyframe-mcp`. It opens this editor in the
+user's own Chrome and exposes the whole scripting API as tools, with rendered frames
+returned as real images. One line, no clone:
+
+    claude mcp add keyframe -- npx -y keyframe-mcp
+
+Or in any MCP client's config: command `npx`, args `["-y", "keyframe-mcp"]`.
+Tools: keyframe_open (call first), keyframe_methods, keyframe_call {method, args},
+keyframe_screenshot. Requires Node 18+ and Google Chrome installed.
+Package: https://www.npmjs.com/package/keyframe-mcp
+
+Everything below works either way — through the MCP server, or by driving
+`window.keyframe` directly in a browser you control.
+
 ## For AI agents driving the editor
 
 The stage is a canvas — there is no DOM to read, and dragging pixels is slow and
@@ -333,6 +349,12 @@ Spine runtime.
 Keyframe.it exposes a scripting API (window.keyframe, 150+ methods) that coding agents
 like Claude Code can drive — slice, rig, animate and export without touching the UI. Docs live at
 keyframe.it.com/llms.txt.
+There's also an official MCP server, so any MCP
+client can drive the editor after a one-line install:
+claude mcp add keyframe -- npx -y keyframe-mcp
+It opens the editor in your own Chrome and returns rendered frames as real images, so the model
+can see the animation it's building — see
+keyframe-mcp on npm.
 Start animating
 Spine is a trademark of Esoteric Software LLC; pixi-spine and spine-pixi-v8 are their respective
 maintainers’ projects. Keyframe.it is an independent tool — check your runtime’s license terms for
