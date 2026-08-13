@@ -63,8 +63,9 @@ export function UseWithAiModal() {
 
         <p className="uam-foot">
           Exploring by hand? Open the DevTools console and run <code>keyframe.help()</code>.
-          Prefer a built-in assistant? <b>✨ AI Rig</b> and <b>✨ AI Animate</b> stay right here in
-          the AI menu (they use your own Anthropic API key).
+          No agent handy? Everything here is doable directly in the editor — and the slot-symbol
+          starters on the start screen come with idle, land, anticipation and win clips already
+          keyed.
         </p>
       </div>
     </div>

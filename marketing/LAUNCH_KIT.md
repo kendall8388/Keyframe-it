@@ -154,7 +154,7 @@ participate for a few days, THEN post in the showcase/tools channel.
 >
 > • drop in your symbol PNGs (or slice a sheet / import a PSD — image editor built in)
 > • rig with bones, auto-mesh + weights, keyframe on a dope sheet
-> • one-click symbol pack generates idle / win / drop / destroy clips to tune
+> • symbol starters arrive with idle / land / anticipation / win clips already keyed
 > • win FX presets: coin shower, shockwave, light rays, payline streak, anticipation
 > • exports Spine 3.8/4.2 skeleton + atlas + png that loads in spine-pixi-v8 — name
 >   your clips `symbol_static` / `symbol_win` to match the usual spec. Every export

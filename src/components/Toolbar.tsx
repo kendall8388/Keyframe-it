@@ -10,6 +10,12 @@ import { ProblemsMenu } from './ProblemsMenu'
 import { SupportMenu } from './SupportMenu'
 import { trackEvent } from '../metrics'
 
+// The built-in AI Rig / AI Animate tools are hidden: the scripting API lets any agent
+// (Claude Code, Cursor, the keyframe-mcp server) do the same work with direct control and
+// no Anthropic API key of the user's to manage. The features and their modals are kept
+// intact — flip this to `true` to bring the menu items back.
+const SHOW_BUILTIN_AI = false
+
 export function Toolbar() {
   const mode = useStore((s) => s.mode)
   const tool = useStore((s) => s.tool)
@@ -210,24 +216,28 @@ export function Toolbar() {
         </MenuItem>
       </Menu>
 
-      <Menu label={<Icon name="ai" />} title="AI — drive the editor with your own agent, or use the built-in tools">
+      <Menu label={<Icon name="ai" />} title="AI — drive the editor with your own agent">
         <MenuItem
           onClick={() => { trackEvent('ai_use_with_ai_open'); useStore.getState().setUseWithAiOpen(true) }}
           title="Claude Code, Cursor & co. can rig and animate here through a scripting API built for agents"
         >
           🤖 Use with your AI…
         </MenuItem>
-        <MenuDivider />
-        <MenuItem onClick={() => { trackEvent('ai_rig_open'); useStore.getState().setAiRigOpen(true) }} title="Built-in: let Claude rig a character (from an image, a part sheet, or the parts in the scene) — uses your Anthropic API key">
-          ✨ AI Rig…
-        </MenuItem>
-        <MenuItem
-          onClick={() => { trackEvent('ai_animate_open'); useStore.getState().setAiOpen(true) }}
-          disabled={!hasAnim && useStore.getState().doc.bones.length <= 1}
-          title="Built-in: describe a motion and let Claude generate keyframes — uses your Anthropic API key"
-        >
-          ✨ AI Animate…
-        </MenuItem>
+        {SHOW_BUILTIN_AI && (
+          <>
+            <MenuDivider />
+            <MenuItem onClick={() => { trackEvent('ai_rig_open'); useStore.getState().setAiRigOpen(true) }} title="Built-in: let Claude rig a character (from an image, a part sheet, or the parts in the scene) — uses your Anthropic API key">
+              ✨ AI Rig…
+            </MenuItem>
+            <MenuItem
+              onClick={() => { trackEvent('ai_animate_open'); useStore.getState().setAiOpen(true) }}
+              disabled={!hasAnim && useStore.getState().doc.bones.length <= 1}
+              title="Built-in: describe a motion and let Claude generate keyframes — uses your Anthropic API key"
+            >
+              ✨ AI Animate…
+            </MenuItem>
+          </>
+        )}
       </Menu>
 
       <div className="group icon-group">

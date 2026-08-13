@@ -12,8 +12,9 @@ Keyframe.it runs entirely in a modern web browser. It is aimed at game developer
 - Mesh deformation with bone weighting (skinning) for natural bending and squash & stretch
 - Spring physics for automatic secondary motion (tails, hair, cloth, ears)
 - Keyframe timeline with a curve/graph editor and dope sheet
-- AI-assisted rigging from an image, and AI-assisted animation from a plain-text description
-- One-click slot-symbol animation pack: generate idle, win, drop, and destroy clips at once
+- A scripting API (150+ methods) that lets an AI agent drive the whole editor
+- Slot-symbol starters that come with idle, land, anticipation and win clips already keyed
+- One-click win-FX library (coin shower, shockwave, light rays, payline streak, and more)
 - Import and export Spine bundles (.json + .atlas + .png) compatible with pixi-spine
 - Additional exports: GIF, sprite sheet, and video
 - PSD import (each layer becomes an animatable part)
@@ -228,10 +229,10 @@ RULES THAT KEEP YOU OUT OF DEAD ENDS:
 4. Blinks/expressions are ATTACHMENT swaps (`swapImage` with `fade: 0`), never
    alpha-tint tricks — swaps export to Spine, per-frame alpha hacks read as bugs.
 
-Note: the app also has built-in AI Rig / AI Animate buttons — those are for human
-users (they call a hosted model with the user's own API key). As an agent, do NOT
-click them: do the rigging and animating yourself through this API — you'll do a
-better job with direct control, and it costs the user nothing extra.
+Note: there is no "generate this for me" button in the app — rigging and animating
+are YOUR job as the agent, through this API. That is the intended design: you have
+direct control, you can verify with renderFrame/renderClip, and it costs the user
+nothing beyond your own tokens.
 
 ## Links
 
@@ -269,7 +270,7 @@ Try it now — open a full production rig
 - Animation — dope sheet, curve/graph editor with bezier easing, draw-order keys, image swaps with crossfades, animation events with payloads, skins.
 - Spring physics — automatic secondary motion for hair, tails, cloth and smoke that bakes to keyframes on export.
 - Export — Spine 3.8 and 4.2 bundles (.json or binary .skel + .atlas + packed .png), plus GIF, sprite sheet, and video. It imports existing Spine exports too.
-- Extras Spine doesn’t have — a built-in image editor and sheet slicer, AI-assisted rigging and animation, and a scripting API any AI agent can drive.
+- Extras Spine doesn’t have — a built-in image editor and sheet slicer, slot-symbol starters with clips already keyed, a win-FX library, and a scripting API any AI agent can drive.
 ### Honest differences
 |  | Keyframe.it | Spine (Esoteric Software)
 | Price | Free | Paid desktop license (Essential/Professional)
@@ -353,7 +354,7 @@ workflow — from raw art to a game-ready pixi-spine bundle, GIF, sprite sheet
 or video, with no install and no signup.
 Open a live slot symbol demo
 ### Built for symbol work
-- One-click animation pack — generate idle, win, drop and destroy clips for a symbol at once, then tune them on the dope sheet.
+- Symbol starters with clips already keyed — pick a cell size and get idle, land, anticipation and win animations to tune on the dope sheet, rather than starting from an empty timeline.
 - Win FX library — coin showers, shockwave rings, light rays, sparkle bursts, payline streaks, electric arcs, shine sweeps, hit flashes and anticipation shakes, keyed into your win clip with one click.
 - Slot-symbol canvas guides — cell-size guides (256²–1024²) so art sits correctly in the reel cell with FX headroom.
 - Spring physics — hair, cloth, chains and smoke sway automatically and bake to keyframes on export.

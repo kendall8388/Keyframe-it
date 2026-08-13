@@ -68,7 +68,7 @@ const SECTIONS: DocSection[] = [
         'Attach parts to bones — drag a slot row onto a bone row in the Hierarchy, or right-click for “Attach selected parts → bone”. Multi-select to batch.',
       ] },
       { t: 'p', text: 'The setup pose is the rig’s rest position. Re-attaching a part to a different bone preserves its on-screen position.' },
-      { t: 'tip', text: 'Prefer fewer, well-placed bones. You can also let AI place a starting skeleton — see “AI rig”.' },
+      { t: 'tip', text: 'Prefer fewer, well-placed bones. An AI agent can also lay in a starting skeleton for you — see “Use with your AI”.' },
     ],
   },
   {
@@ -170,7 +170,7 @@ const SECTIONS: DocSection[] = [
         'In a chain, make tips floppier (lower stiffness) than their base.',
         'Spring only genuinely floppy parts — never limbs, hands, feet, head, or the core.',
       ] },
-      { t: 'tip', text: 'When AI animates, it puts secondary parts on springs instead of hand-keying them — the body motion whips them naturally.' },
+      { t: 'tip', text: 'Put secondary parts (hair, tails, cloth) on springs instead of hand-keying them — the body motion whips them naturally, and the sway bakes to keys on export.' },
       { t: 'p', text: 'By default springs are baked into keyframes on export, so the result matches the editor exactly. In the Spine 4.2 export you can instead tick “Springs → live physics” to emit them as real Spine physics constraints (re-simulated at runtime) — handy if you want to keep tweaking the physics in Spine, though it won’t match the editor preview exactly.' },
     ],
   },
@@ -186,34 +186,22 @@ const SECTIONS: DocSection[] = [
     ],
   },
   {
-    id: 'ai-animate', icon: '✨', title: 'AI animate',
+    id: 'use-with-ai', icon: '🤖', title: 'Use with your AI',
     blocks: [
-      { t: 'p', text: 'Describe a motion and Claude generates keyframes for your rig — applying real animation principles (anticipation, follow-through, arcs), plus springs, draw order, image swaps, color/tint, and IK where useful.' },
-      { t: 'sub', text: 'Symbol pack' },
-      { t: 'p', text: 'In AI animate, switch to 🎰 Symbol pack to generate the full slot-symbol set — idle, win, drop, destroy — in one click. Idle loops, win pops with overshoot, drop falls and squash-lands, destroy collapses and fades fully out. Each lands as its own refinable clip.' },
-      { t: 'sub', text: 'Setup' },
-      { t: 'list', items: [
-        'Paste an Anthropic API key (console.anthropic.com). It’s stored only in this browser and calls Claude directly; generations are billed to your key.',
-        'Pick a model (Opus = best, Sonnet = balanced, Haiku = fastest). “Higher quality (thinking)” improves motion at extra cost.',
-        'Build or load a rig first — AI animate needs bones to move.',
+      { t: 'p', text: 'Keyframe.it is built to be driven by an AI agent. Anything you can do by hand — slicing a sheet, rigging bones, meshing and weighting, keyframing, adding FX, exporting — an agent can do through the editor’s scripting API, working in this very tab while you watch.' },
+      { t: 'sub', text: 'Getting started' },
+      { t: 'steps', items: [
+        'Open the 🤖 menu → “Use with your AI…” and copy the prompt it gives you.',
+        'Paste it into Claude Code, Claude Desktop, Cursor, ChatGPT agent mode — anything that can drive a browser.',
+        'It reads keyframe.it.com/llms.txt for the full API, then works directly in your editor.',
       ] },
+      { t: 'sub', text: 'Why it works well' },
       { t: 'list', items: [
-        'Refine conversationally: after a generation, type an adjustment ("bouncier", "slower settle") in the ↻ Refine box — the updated clip replaces the previous one, and repeat refinements are cheap (the rig prompt is cached).',
-        'The 🎰 Symbol pack generates its four clips mostly in parallel, so it takes roughly the time of two generations, not four.',
+        '150+ methods covering the whole pipeline, with recipes that encode the right order of operations for rigging, meshing, idle loops and walk cycles.',
+        'The agent can SEE its work: renderFrame and renderClip hand back real images, so it judges motion instead of guessing.',
+        'Everything is undoable and checkpointed — ask it to checkpoint before an experiment and roll back if you don’t like the result.',
       ] },
-      { t: 'tip', text: 'Generate, then refine: AI gives a strong first pass you adjust with ↻ Refine or tweak in the timeline — no need to start from a blank clip.' },
-    ],
-  },
-  {
-    id: 'ai-rig', icon: '🪄', title: 'AI rig',
-    blocks: [
-      { t: 'p', text: 'AI rig from image places a skeleton on a character and slices the parts onto it — a rough starting rig you refine and animate.' },
-      { t: 'list', items: [
-        'Best input: one character in a neutral A/T-pose, facing forward, limbs apart, plain/transparent background.',
-        'Sketch the skeleton yourself for the most reliable result — you place the joints, AI slices parts onto them.',
-        'Scene rig (⚡) rigs parts already in the scene (e.g. from a PSD import) without needing an image.',
-        'Auto mesh + weight is optional — off gives rigid parts that pose more cleanly.',
-      ] },
+      { t: 'tip', text: 'Exploring by hand? Open the browser console and run keyframe.help() for the same API listing.' },
     ],
   },
   {
