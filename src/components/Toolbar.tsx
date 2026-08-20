@@ -10,11 +10,12 @@ import { ProblemsMenu } from './ProblemsMenu'
 import { SupportMenu } from './SupportMenu'
 import { trackEvent } from '../metrics'
 
-// The built-in AI Rig / AI Animate tools are hidden: the scripting API lets any agent
-// (Claude Code, Cursor, the keyframe-mcp server) do the same work with direct control and
-// no Anthropic API key of the user's to manage. The features and their modals are kept
-// intact — flip this to `true` to bring the menu items back.
-const SHOW_BUILTIN_AI = false
+// The built-in AI Rig / AI Animate tools sit below "Use with your AI" in the menu: agents
+// driving the scripting API are the headline path, but these were briefly hidden and real
+// users asked for them back, so they stay. Flip to `false` to hide them again — and if you
+// do, re-check the AI claims in index.html, /spine-alternative, llms.txt and HelpModal,
+// which describe these features.
+const SHOW_BUILTIN_AI = true
 
 export function Toolbar() {
   const mode = useStore((s) => s.mode)
@@ -216,7 +217,7 @@ export function Toolbar() {
         </MenuItem>
       </Menu>
 
-      <Menu label={<Icon name="ai" />} title="AI — drive the editor with your own agent">
+      <Menu label={<Icon name="ai" />} title="AI — drive the editor with your own agent, or use the built-in tools">
         <MenuItem
           onClick={() => { trackEvent('ai_use_with_ai_open'); useStore.getState().setUseWithAiOpen(true) }}
           title="Claude Code, Cursor & co. can rig and animate here through a scripting API built for agents"

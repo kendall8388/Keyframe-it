@@ -68,7 +68,7 @@ const SECTIONS: DocSection[] = [
         'Attach parts to bones — drag a slot row onto a bone row in the Hierarchy, or right-click for “Attach selected parts → bone”. Multi-select to batch.',
       ] },
       { t: 'p', text: 'The setup pose is the rig’s rest position. Re-attaching a part to a different bone preserves its on-screen position.' },
-      { t: 'tip', text: 'Prefer fewer, well-placed bones. An AI agent can also lay in a starting skeleton for you — see “Use with your AI”.' },
+      { t: 'tip', text: 'Prefer fewer, well-placed bones. You can also let AI place a starting skeleton — see “AI rig”, or hand the job to your own agent via “Use with your AI”.' },
     ],
   },
   {
@@ -202,6 +202,37 @@ const SECTIONS: DocSection[] = [
         'Everything is undoable and checkpointed — ask it to checkpoint before an experiment and roll back if you don’t like the result.',
       ] },
       { t: 'tip', text: 'Exploring by hand? Open the browser console and run keyframe.help() for the same API listing.' },
+    ],
+  },
+  {
+    id: 'ai-animate', icon: '✨', title: 'AI animate',
+    blocks: [
+      { t: 'p', text: 'Describe a motion and Claude generates keyframes for your rig — applying real animation principles (anticipation, follow-through, arcs), plus springs, draw order, image swaps, color/tint, and IK where useful. Find it under the 🧠 AI menu.' },
+      { t: 'sub', text: 'Symbol pack' },
+      { t: 'p', text: 'In AI animate, switch to 🎰 Symbol pack to generate the full slot-symbol set — idle, win, drop, destroy — in one click. Idle loops, win pops with overshoot, drop falls and squash-lands, destroy collapses and fades fully out. Each lands as its own refinable clip.' },
+      { t: 'sub', text: 'Setup' },
+      { t: 'list', items: [
+        'Paste an Anthropic API key (console.anthropic.com). It’s stored only in this browser and calls Claude directly; generations are billed to your key.',
+        'Pick a model (Opus = best, Sonnet = balanced, Haiku = fastest). “Higher quality (thinking)” improves motion at extra cost.',
+        'Build or load a rig first — AI animate needs bones to move.',
+      ] },
+      { t: 'list', items: [
+        'Refine conversationally: after a generation, type an adjustment ("bouncier", "slower settle") in the ↻ Refine box — the updated clip replaces the previous one, and repeat refinements are cheap (the rig prompt is cached).',
+        'The 🎰 Symbol pack generates its four clips mostly in parallel, so it takes roughly the time of two generations, not four.',
+      ] },
+      { t: 'tip', text: 'Generate, then refine: AI gives a strong first pass you adjust with ↻ Refine or tweak in the timeline — no need to start from a blank clip.' },
+    ],
+  },
+  {
+    id: 'ai-rig', icon: '🪄', title: 'AI rig',
+    blocks: [
+      { t: 'p', text: 'AI rig from image places a skeleton on a character and slices the parts onto it — a rough starting rig you refine and animate. Find it under the 🧠 AI menu.' },
+      { t: 'list', items: [
+        'Best input: one character in a neutral A/T-pose, facing forward, limbs apart, plain/transparent background.',
+        'Sketch the skeleton yourself for the most reliable result — you place the joints, AI slices parts onto them.',
+        'Scene rig (⚡) rigs parts already in the scene (e.g. from a PSD import) without needing an image.',
+        'Auto mesh + weight is optional — off gives rigid parts that pose more cleanly.',
+      ] },
     ],
   },
   {

@@ -13,6 +13,8 @@ Keyframe.it runs entirely in a modern web browser. It is aimed at game developer
 - Spring physics for automatic secondary motion (tails, hair, cloth, ears)
 - Keyframe timeline with a curve/graph editor and dope sheet
 - A scripting API (150+ methods) that lets an AI agent drive the whole editor
+- Built-in AI-assisted rigging from an image, and AI animation from a text description
+- One-click slot-symbol animation pack: idle, win, drop and destroy clips at once
 - Slot-symbol starters that come with idle, land, anticipation and win clips already keyed
 - One-click win-FX library (coin shower, shockwave, light rays, payline streak, and more)
 - Import and export Spine bundles (.json + .atlas + .png) compatible with pixi-spine
@@ -245,10 +247,10 @@ RULES THAT KEEP YOU OUT OF DEAD ENDS:
 4. Blinks/expressions are ATTACHMENT swaps (`swapImage` with `fade: 0`), never
    alpha-tint tricks — swaps export to Spine, per-frame alpha hacks read as bugs.
 
-Note: there is no "generate this for me" button in the app — rigging and animating
-are YOUR job as the agent, through this API. That is the intended design: you have
-direct control, you can verify with renderFrame/renderClip, and it costs the user
-nothing beyond your own tokens.
+Note: the app also has built-in AI Rig / AI Animate buttons under the 🧠 menu — those
+are for HUMAN users (they call a hosted model with the user's own Anthropic API key).
+As an agent, do NOT click them: do the rigging and animating yourself through this
+API — you'll do a better job with direct control, and it costs the user nothing extra.
 
 ## Links
 
