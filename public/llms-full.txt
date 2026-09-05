@@ -518,7 +518,7 @@ Game symbolsPlay
 Interactive preview loads when visible.
 Game symbolsCherry animation packA cherry symbol with an editable rig and four clips. A compact example for learning timing, bounce and game feedback.
 Explore this example →
-Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsMCP connector
 
 
 ---
@@ -543,7 +543,7 @@ Interactive preview loads when visible.
 - Export a GIF to share, or a Spine bundle to bring the character into your game.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsMCP connector
 
 
 ---
@@ -568,7 +568,7 @@ Interactive preview loads when visible.
 - Export a Spine 4.2 bundle with an atlas and a ready-to-open preview.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsMCP connector
 
 
 ---
@@ -593,7 +593,7 @@ Interactive preview loads when visible.
 - Keep the editable project JSON alongside your game-ready export.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsMCP connector
 
 
 ---
@@ -618,7 +618,7 @@ Interactive preview loads when visible.
 - Save a project copy before experimenting with the rig.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsMCP connector
 
 
 ---
@@ -643,7 +643,7 @@ Interactive preview loads when visible.
 - Compare the editor result with the preview included in a Spine export.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsMCP connector
 
 
 ---
@@ -668,7 +668,7 @@ Interactive preview loads when visible.
 - Export a GIF preview and keep the editable project for your next iteration.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsMCP connector
 
 
 ---
@@ -685,7 +685,7 @@ Three small projects to help you learn the workflow.
 Learn by doingGive a character a breathing idleStart with a rigged monkey, change a pose and export your first loop.
 Learn by doingTake a game symbol from Keyframe to PixiJSPreview a gem, export a Spine bundle and verify it before adding it to your game.
 Learn by doingBuild and review an animation with an AI agentConnect an MCP client, give it a clear brief and inspect the result before export.
-Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsMCP connector
 
 
 ---
@@ -709,7 +709,7 @@ Scrub from the last frame back to the first. Their poses should match for a seam
 ### 4. Export and keep an editable copy
 Open Export, choose GIF and render the active animation. Use project JSON to keep an editable backup; a GIF contains rendered frames, not the bones and keyframes. Your project also autosaves in this browser.
 Next experiment: delay a head movement slightly after the body movement. That small offset can make the motion feel less mechanical.
-Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsMCP connector
 
 
 ---
@@ -735,7 +735,7 @@ Put the skeleton, atlas and textures in your game's public assets folder. Load t
 Export limits: clips bake constraints and secondary motion into keys. Meshed parts currently export as static regions, so compare the exported result with the editor if your artwork depends on mesh deformation.
 PixiJS integration guide →
 Official spine-pixi documentation →
-Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsMCP connector
 
 
 ---
@@ -760,4 +760,4 @@ Ask for a project JSON export and a GIF preview. Use keyframe_open_result to sav
 The connector is free. Model usage follows the pricing of your chosen AI client. The editor's optional built-in AI is a separate feature that uses your own provider key.
 Connector setup and tool reference →
 Browser scripting reference →
-Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsMCP connector
