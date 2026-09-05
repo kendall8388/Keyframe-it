@@ -65,6 +65,11 @@ export function dropHistory(id: string) {
   stacks.delete(id)
 }
 
+/** Keep a complete scripted command separate from neighboring edits in Undo. */
+export function flushHistory() {
+  if (cur && timer) { clearTimeout(timer); commit() }
+}
+
 function setDoc(doc: SkeletonDoc) {
   applying = true
   useStore.setState({ doc, selectedKey: null })

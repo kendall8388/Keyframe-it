@@ -1,14 +1,27 @@
 {
   "name": "keyframe-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MCP server for Keyframe.it — let Claude (or any MCP client) rig, animate and export 2D skeletal animations by driving the free Keyframe.it editor in your browser.",
   "type": "module",
-  "bin": { "keyframe-mcp": "server.mjs" },
+  "bin": {
+    "keyframe-mcp": "server.mjs"
+  },
   "main": "server.mjs",
-  "files": ["server.mjs", "README.md"],
-  "engines": { "node": ">=18" },
+  "files": [
+    "server.mjs",
+    "session.mjs",
+    "runner.mjs",
+    "tools.mjs",
+    "README.md"
+  ],
+  "scripts": { "test": "node --test runner.test.mjs", "prepublishOnly": "npm test" },
+  "engines": {
+    "node": ">=18"
+  },
   "homepage": "https://www.keyframe.it.com/",
-  "bugs": { "url": "https://www.keyframe.it.com/" },
+  "bugs": {
+    "url": "https://www.keyframe.it.com/"
+  },
   "author": "Keyframe.it",
   "license": "MIT",
   "keywords": [
@@ -30,6 +43,7 @@
   ],
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",
+    "ajv": "^8.20.0",
     "playwright-core": "^1.49.0"
   }
 }

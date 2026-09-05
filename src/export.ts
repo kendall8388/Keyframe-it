@@ -30,16 +30,30 @@ interface Bounds {
 /** Ensure every asset is decoded INTO the shared cache that `getImage` reads, so off-screen
  * rasterizing finds it on the first call (vs. `preloadImages`, which decodes throwaways). */
 function warmImageCache(doc: SkeletonDoc): Promise<void> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const pending = () => doc.images.some((a) => !getImage(a)) // getImage kicks off the decode
     if (!pending()) return resolve()
+    const timer = setTimeout(() => { off(); reject(new Error('Image cache did not finish loading')) }, 15000)
     const off = onImageLoaded(() => {
       if (!pending()) {
         off()
+        clearTimeout(timer)
         resolve()
       }
     })
   })
+}
+
+/** Bounded decode with explicit failures for agent renders; avoids returning a blank first frame. */
+export async function prepareAgentImages(doc: SkeletonDoc): Promise<void> {
+  await Promise.all(doc.images.map(asset => new Promise<void>((resolve, reject) => {
+    const image = new Image()
+    const timer = window.setTimeout(() => reject(new Error(`Image decode timed out: ${asset.name}`)), 15000)
+    image.onload = () => { clearTimeout(timer); getImage(asset); resolve() }
+    image.onerror = () => { clearTimeout(timer); reject(new Error(`Cannot decode image: ${asset.name}`)) }
+    image.src = asset.src
+  })))
+  await warmImageCache(doc)
 }
 
 /** Ensure every used image is decoded before we render frames off-screen. */
@@ -189,7 +203,7 @@ function download(blob: Blob, name: string) {
 
 /** Render ONE posed frame to a PNG data URL (no UI chrome) — the agent API's eyes. */
 export async function renderFramePng(doc: SkeletonDoc, anim: Animation | null, time: number, size = 512, skinId: string | null = null): Promise<{ dataUrl: string; width: number; height: number }> {
-  await preloadImages(doc)
+  await prepareAgentImages(doc)
   const { cellW, cellH, center } = framing(doc, anim, size, skinId)
   const canvas = document.createElement('canvas')
   canvas.width = cellW
@@ -201,7 +215,7 @@ export async function renderFramePng(doc: SkeletonDoc, anim: Animation | null, t
 
 /** Render a whole clip to an animated-GIF data URL — lets an agent judge MOTION. */
 export async function renderClipGif(doc: SkeletonDoc, anim: Animation, opts: { fps?: number; size?: number; skinId?: string | null } = {}): Promise<{ dataUrl: string; frames: number; width: number; height: number }> {
-  await preloadImages(doc)
+  await prepareAgentImages(doc)
   const fps = opts.fps ?? 12
   const { cellW, cellH, center } = framing(doc, anim, opts.size ?? 256, opts.skinId ?? null)
   const times = frameTimes(anim, fps)
@@ -223,6 +237,42 @@ export async function renderClipGif(doc: SkeletonDoc, anim: Animation, opts: { f
     r.readAsDataURL(blob)
   })
   return { dataUrl, frames: frames.length, width: cellW, height: cellH }
+}
+
+/** Sampled poses use one camera, include loop endpoints, and report painted pixels at frame edges. */
+export async function renderContactSheet(doc: SkeletonDoc, anim: Animation, opts: { samples?: number; size?: number; skinId?: string | null } = {}) {
+  await prepareAgentImages(doc)
+  const samples = Math.max(2, Math.min(24, Math.round(opts.samples ?? 8)))
+  const size = Math.max(64, Math.min(512, Math.round(opts.size ?? 256)))
+  const skinId = opts.skinId ?? null
+  const { cellW, cellH, center } = framing(doc, anim, size, skinId)
+  const cols = Math.min(4, samples), labelH = 24
+  const out = document.createElement('canvas')
+  out.width = cols * cellW; out.height = Math.ceil(samples / cols) * (cellH + labelH)
+  const ctx = out.getContext('2d')!
+  const frame = document.createElement('canvas'); frame.width = cellW; frame.height = cellH
+  const fc = frame.getContext('2d', { willReadFrequently: true })!
+  const times = Array.from({ length: samples }, (_, i) => i * anim.duration / (samples - 1))
+  const springs = springSequence(doc, anim, times)
+  const edgeFrames: number[] = [], emptyFrames: number[] = []
+  times.forEach((t, i) => {
+    fc.clearRect(0, 0, cellW, cellH)
+    drawPose(fc, doc, anim, t, center(cellW, cellH), skinId, springs[i])
+    const pixels = fc.getImageData(0, 0, cellW, cellH).data
+    let painted = false, edge = false
+    for (let y = 0; y < cellH; y++) for (let x = 0; x < cellW; x++) if (pixels[(y * cellW + x) * 4 + 3] > 8) {
+      painted = true
+      if (x === 0 || y === 0 || x === cellW - 1 || y === cellH - 1) edge = true
+    }
+    if (!painted) emptyFrames.push(t)
+    if (edge) edgeFrames.push(t)
+    const x = i % cols * cellW, y = Math.floor(i / cols) * (cellH + labelH)
+    ctx.fillStyle = '#202733'; ctx.fillRect(x, y, cellW, cellH + labelH)
+    ctx.drawImage(frame, x, y)
+    ctx.fillStyle = '#ffffff'; ctx.font = '12px sans-serif'; ctx.fillText(`${t.toFixed(3)}s${edge ? ' · edge' : ''}`, x + 8, y + cellH + 16)
+  })
+  return { dataUrl: out.toDataURL('image/png'), width: out.width, height: out.height, times,
+    edgeFrames, emptyFrames, framing: 'One auto-fit camera across the clip. Edge warnings indicate possible clipping, not a fixed game viewport.' }
 }
 
 /** Export every frame tiled into one PNG sprite sheet. */

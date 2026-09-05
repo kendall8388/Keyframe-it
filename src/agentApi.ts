@@ -7,6 +7,8 @@
 // mutations return { ok } / { ok:false, error } instead of throwing, and `help()` makes the
 // whole surface discoverable from the console. Also described in public/llms.txt.
 import { useStore } from './store'
+import { createAgentWorkflow } from './agentWorkflow'
+import { validateTransform } from './agentAnimation'
 import { undo as historyUndo, redo as historyRedo } from './history'
 import { poseWorld, resolveLocals } from './engine/pose'
 import { DEFAULT_SPRING } from './engine/physics'
@@ -19,6 +21,15 @@ const err = (error: string): Result => ({ ok: false, error })
 const r2 = (n: number) => Math.round(n * 100) / 100
 
 const HELP: Record<string, string> = {
+  'ready() / sessionInfo()': 'await restored projects before acting; project ID, revision, and supported capabilities',
+  'listProjects() / saveProject() / openProject(id)': 'async — list, commit or reopen projects in this browser profile',
+  'buildAnimation({name,duration,fps?,loop?,replace?,poses:[{time,bones:{name:transform},easing?,bezier?}]}, {projectId?,revision?})': 'atomically build a clip. Absolute local values; omitted channels carry forward from setup. loop:true closes to the first pose. FPS is project-wide. Existing names require replace:true',
+  'configureAnimation(name, {duration?,fps?}, {projectId?,revision?})': 'set duration and project FPS; rejects shortening past existing keys/events',
+  'inspectAnimation(name?, {samples?})': 'async — loop transform discontinuities, hidden parts, document problems; warnings can be intentional',
+  'renderContactSheet(name?, {samples?,size?})': 'async — labelled PNG of 2–24 poses in one camera, including both loop endpoints; reports blank frames and possible clipping',
+  'exportArtifact({format:"project"|"gif"|"spine",animation?,version?,binary?,fps?,size?,download?})': 'async — finished file as artifact data; MCP saves it and returns a file link. Project JSON keeps editable image layers',
+  'getImageLayers(asset) / getImageLayerPng(asset,id)': 'inspect layer IDs, editable text, locks and bottom-to-top order; PNG returns actual pixels',
+  'editImageLayers(asset, operations[], {projectId?,revision?})': 'async atomic layer batch: add {name,src OR text}, update {id,patch}, move {id,targetId,above}, delete {id}. Full TextMeta for new text; updates merge text properties. Locked content requires unlock first; refuses an open human image-editor session',
   'help()': 'this list',
   'describe()': 'app + project overview: mode, animation, playhead, counts',
   'getState()': 'full document as JSON: bones, slots, animations, selection',
@@ -197,13 +208,18 @@ function withRecording<T>(fn: () => T): T {
   }
 }
 
-export function installAgentApi() {
+let disposeWorkflow: (() => void) | undefined
+export function installAgentApi(boot: Promise<unknown> = Promise.resolve()) {
+  disposeWorkflow?.()
+  const workflow = createAgentWorkflow(boot)
+  disposeWorkflow = workflow.dispose
   // document snapshots for safe experimentation (docs are immutable — references are cheap)
   const checkpoints: { id: number; label: string; projectId: string; doc: SkeletonDoc }[] = []
   let cpSeq = 0
 
   const api = {
-    version: 1,
+    version: 2,
+    ...workflow.api,
 
     help: () => Object.entries(HELP).map(([k, v]) => `${k} — ${v}`).join('\n'),
 
@@ -213,6 +229,7 @@ export function installAgentApi() {
       return {
         app: 'Keyframe.it — 2D skeletal animation editor (Spine-compatible)',
         project: s.projectName,
+        ...workflow.api.sessionInfo(),
         mode: s.mode,
         playhead: r2(s.playhead),
         playing: s.playing,
@@ -304,6 +321,13 @@ export function installAgentApi() {
      *  playhead first, so a whole animation frame is a single call. */
     applyPose(pose: Record<string, Partial<Transform>>, opts: { time?: number } = {}) {
       if (!pose || typeof pose !== 'object' || !Object.keys(pose).length) return err('pass {boneName: patch, ...}')
+      // Validate the entire pose before touching the playhead or any bone.
+      try {
+        for (const [name, patch] of Object.entries(pose)) {
+          if (useStore.getState().doc.bones.filter(b => b.name === name).length !== 1) return err(`bone "${name}" is missing or ambiguous`)
+          validateTransform(patch)
+        }
+      } catch (e) { return err(e instanceof Error ? e.message : String(e)) }
       if (opts.time !== undefined) {
         if (!Number.isFinite(opts.time)) return err('time must be a number (seconds)')
         useStore.getState().setPlayhead(opts.time)

@@ -11,7 +11,6 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import { installAgentApi } from './agentApi'
 
 initHistory()
-installAgentApi() // window.keyframe — scripting surface for AI agents & power users (see public/llms.txt)
 
 // Shareable demo deep links: ?example=noir|monkey|cat|mesh-swap|gem|coin|seven|bell|cherry|blank
 // opens that example animating immediately — so a shared link lands in a live demo, not an
@@ -31,14 +30,19 @@ const EXAMPLES: Record<string, () => void> = {
 }
 const exampleParam = new URLSearchParams(window.location.search).get('example')?.toLowerCase() ?? ''
 
-void initTabs().then(() => {
+const boot = initTabs().then(async () => {
   const load = EXAMPLES[exampleParam]
   if (!load) return
   const s = useStore.getState()
   // Each loader creates its own project only after the example is ready.
-  load()
+  await load()
   s.setWelcomeOpen(false)
+  // Reloads and connector handoffs should restore edits instead of opening another copy.
+  const url = new URL(window.location.href)
+  url.searchParams.delete('example')
+  window.history.replaceState(null, '', url)
 })
+installAgentApi(boot) // ready() resolves only after saved projects and any deep-linked example are loaded
 initAutosave()
 
 createRoot(document.getElementById('root')!).render(

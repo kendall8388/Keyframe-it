@@ -12,7 +12,7 @@ Keyframe.it runs entirely in a modern web browser. It is aimed at game developer
 - Mesh deformation with bone weighting (skinning) for natural bending and squash & stretch
 - Spring physics for automatic secondary motion (tails, hair, cloth, ears)
 - Keyframe timeline with a curve/graph editor and dope sheet
-- A scripting API (150+ methods) that lets an AI agent drive the whole editor
+- A scripting API and typed MCP tools that let an AI agent drive the editor
 - Built-in AI-assisted rigging from an image, and AI animation from a text description
 - One-click slot-symbol animation pack: idle, win, drop and destroy clips at once
 - Slot-symbol starters that come with idle, land, anticipation and win clips already keyed
@@ -34,20 +34,96 @@ Free to use in the browser. Optional AI features use the user's own Anthropic AP
 ## MCP server (easiest setup for MCP clients)
 
 There is an official MCP server on npm — `keyframe-mcp`. It opens this editor in the
-user's own Chrome and exposes the whole scripting API as tools, with rendered frames
+user's installed Chrome in a dedicated persistent profile and exposes the scripting API as tools, with rendered frames
 returned as real images. One line, no clone:
 
     claude mcp add keyframe -- npx -y keyframe-mcp
 
 Or in any MCP client's config: command `npx`, args `["-y", "keyframe-mcp"]`.
-Tools: keyframe_open (call first), keyframe_methods, keyframe_call {method, args},
-keyframe_screenshot. Requires Node 18+ and Google Chrome installed.
+Connector 0.2.0 adds named tools: keyframe_session, keyframe_list_projects,
+keyframe_open_project, keyframe_save, keyframe_build_animation,
+keyframe_configure_animation, keyframe_apply_pose, keyframe_contact_sheet,
+keyframe_check_animation, keyframe_export, keyframe_image_layers,
+keyframe_image_layer_png, keyframe_edit_image_layers and keyframe_open_result.
+keyframe_open (call first), keyframe_methods, keyframe_call {method, args} and
+keyframe_screenshot remain available. Requires Node 18+ and Google Chrome installed.
+The connector saves changes before responding. keyframe_open_result saves and opens
+a visible editor window; use keyframe_export format:project to transfer work to a
+different browser. It does not attach to the user's existing Chrome tabs.
+KEYFRAME_PROFILE_DIR selects storage (default ~/.keyframe-mcp/profile); use a separate
+profile for concurrent connector instances. KEYFRAME_HEADLESS=0 shows work as it happens.
+KEYFRAME_EXPORT_DIR selects the export folder (default ~/.keyframe-mcp/exports).
 Package: https://www.npmjs.com/package/keyframe-mcp
 
 Everything below works either way — through the MCP server, or by driving
 `window.keyframe` directly in a browser you control.
 
 ## For AI agents driving the editor
+
+First await keyframe.ready(): the API appears before saved projects finish restoring.
+Read sessionInfo() for projectId/revision; pass those as the expected argument to
+buildAnimation, configureAnimation and editImageLayers to reject stale edits.
+New workflow methods return {ok:false,error} on failure. MCP also sets isError:true.
+
+Recommended animation workflow (browser API; the named MCP tools expose schemas):
+
+    await keyframe.ready();
+    const expected = keyframe.sessionInfo();
+    keyframe.buildAnimation({
+      name: 'idle', duration: 2, fps: 24, loop: true,
+      poses: [
+        {time: 0, bones: {root: {y: 0, scaleY: 1}}},
+        {time: 1, bones: {root: {y: -6, scaleY: 1.03}}}
+      ]
+    }, expected);
+    await keyframe.renderContactSheet('idle', {samples: 8, size: 256});
+    await keyframe.inspectAnimation('idle');
+    await keyframe.saveProject();
+    await keyframe.exportArtifact({format: 'project', download: true});
+
+buildAnimation validates the ENTIRE clip before one document update/undo step.
+Use actual unique bone names from getState. Transform channels: x,y,rotation,
+scaleX,scaleY,shearX,shearY. Partial values carry forward from setup, not the current
+playhead. Each time appears once; combine its bones into one pose. Easing defaults
+to easeInOut; linear, step, easeIn, easeOut, bezier are supported. Bezier requires
+[x1,y1,x2,y2] with x coordinates in 0..1. loop:true copies the first pose to duration,
+overriding any supplied end pose. Existing clip names require replace:true, which
+replaces all that clip's tracks. Limits: duration .05–120s, 1–2048 poses, FPS 1–60.
+FPS is project-wide. configureAnimation(name,{duration?,fps?},expected?) rejects
+shortening past existing keys/events.
+
+renderContactSheet(name?,{samples?:2..24,size?:64..512}) returns a PNG dataUrl,
+timestamps, emptyFrames and edgeFrames (possible clipping). It uses one auto-fit
+camera, not a game viewport. inspectAnimation(name?,{samples?:2..60}) reports loop
+endpoint discontinuities, sampled invisible parts and rig problems. Intentional
+fades/hides and non-looping clips can produce warnings; endpoint transform checks
+exclude spring simulation. Review rendered motion too.
+
+exportArtifact({format:'project'|'gif'|'spine',animation?,version?:'3.8'|'4.2',
+binary?,size?,fps?,download?}) returns {artifact:{name,mimeType,bytes,dataUrl}}.
+Project JSON preserves editable image layers. Spine ZIP contains textures, atlas,
+skeleton and test.html. Binary requires 4.2. GIF limits: size64–1024, FPS1–60,
+up to1200 frames and64 million frame-pixels. MCP writes the bytes to a local file
+and returns a resource link; resources/read can retrieve exports from that session.
+
+Image layers: getImageLayers(assetName) returns stable layer IDs in bottom-to-top
+order. getImageLayerPng(assetName,id) returns pixels. editImageLayers(assetName,
+operations,expected?) validates and commits a batch of 1–100 operations atomically:
+- {action:'add',name,src} for an embedded PNG/JPEG/WebP/SVG layer, or {action:'add',name,text}
+- {action:'update',id,patch:{name?,visible?,locked?,opacity?:0..1,mode?,text?}}
+- {action:'move',id,targetId,above:boolean}
+- {action:'delete',id}
+Text fields on add: str,font,size,bold,italic,outline,fill,stroke,x,y. Optional warp,
+vertical,distH,distV match the image editor. On update text fields merge with the
+existing text. Use installed/loaded fonts. Pixels use the asset's canvas dimensions;
+larger layers are clipped. Locked layers must be unlocked in a separate operation
+before content edits; a locked or final layer cannot be deleted. Close/Apply any
+human image-editor session before agent layer edits. Failed batches leave pixels
+and editable metadata unchanged. At most100 layers per asset.
+
+listProjects(), openProject(id) and saveProject() use this browser profile's local
+project storage. Different browsers/profiles have separate projects. Import/export
+project JSON to transfer them. Save before closing or handing off a direct browser session.
 
 The stage is a canvas — there is no DOM to read, and dragging pixels is slow and
 error-prone. Instead use the scripting API exposed on `window.keyframe` (available on

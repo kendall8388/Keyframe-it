@@ -7,12 +7,12 @@ const SITE = 'https://www.keyframe.it.com'
 // The whole pitch in one paste: where the app is, where the docs are, how to start.
 const AGENT_PROMPT = `I'm using Keyframe.it, a browser editor for 2D skeletal animation (game sprites), at ${SITE} — open it in your browser.
 
-It has a scripting API built for AI agents: run \`window.keyframe\` methods in the page console. Read ${SITE}/llms.txt first — it documents every method. Then call keyframe.help() for the live overview and keyframe.recipes() for step-by-step flows (slice a sheet, rig a character, mesh + weights, idle loops, walk cycles, FX).
+It has an MCP connector (keyframe-mcp) and a browser scripting API. Read ${SITE}/llms.txt first. With MCP, start with keyframe_open and keyframe_methods. With the browser API, await keyframe.ready(), then read keyframe.help() and keyframe.recipes(). Build complete clips with buildAnimation, review a contact sheet and animation checks, then export the editable project and show me the result with keyframe_open_result.
 
 My task: `
 
 // One-liner for MCP clients — the published connector (npmjs.com/package/keyframe-mcp)
-// drives this editor in the user's own Chrome and exposes the scripting API as tools.
+// drives the editor in a dedicated, persistent Chrome profile.
 const MCP_INSTALL = 'claude mcp add keyframe -- npx -y keyframe-mcp'
 
 export function UseWithAiModal() {
@@ -56,7 +56,7 @@ export function UseWithAiModal() {
         <p className="uam-lead">
           This editor is <b>agent-ready</b>: any AI that can drive a browser (Claude Code, Claude
           Desktop, Cursor…) can slice sheets, rig bones, weight meshes, keyframe animation and
-          export — through a scripting API with 150+ documented methods, recipes and validation.
+          export — through documented tools, recipes and validation.
         </p>
 
         <div className="uam-step">
@@ -69,8 +69,8 @@ export function UseWithAiModal() {
           <pre className="uam-prompt">{MCP_INSTALL}</pre>
           <button onClick={copyMcp}>{copiedMcp ? '✓ Copied' : '📋 Copy command'}</button>
           <p className="uam-note">
-            It opens this editor in your Chrome and hands your agent the whole API as tools — rendered
-            frames come back as real images, so it can see what it's animating.{' '}
+            It uses a dedicated Chrome profile that keeps your agent's projects between sessions.
+            Rendered frames come back as images, so it can see what it's animating.{' '}
             <a href="https://www.npmjs.com/package/keyframe-mcp" target="_blank" rel="noreferrer" onClick={() => trackEvent('ai_mcp_npm_opened')}>
               keyframe-mcp on npm
             </a>
@@ -90,8 +90,9 @@ export function UseWithAiModal() {
             <a href="/llms.txt" target="_blank" rel="noreferrer" onClick={() => trackEvent('ai_llms_opened')}>
               {SITE.replace('https://', '')}/llms.txt
             </a>
-            . Your agent works in this very tab — you watch it pose, key and play in real time, and
-            you can undo anything it does (it gets checkpoints, too).
+            . Ask the agent to open the finished result so you can continue editing in its Chrome
+            window. To move it into your usual browser, ask for the editable project JSON and import
+            it here. The connector's saved projects are separate from this tab's projects.
           </p>
         </div>
 

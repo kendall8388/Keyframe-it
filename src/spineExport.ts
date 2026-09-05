@@ -1063,7 +1063,7 @@ export async function buildTestHtmlForDoc(doc: SkeletonDoc, version: SpineVersio
 
 /** Export the document as a pixi-spine bundle (.json + .atlas + .png) inside a ZIP download.
  *  `version` picks the Spine format: '3.8' (pixi-spine 3.x) or '4.2' (@esotericsoftware/spine-pixi-v8). */
-export async function exportSpineBundle(doc: SkeletonDoc, scale = 1, version: SpineVersion = '3.8', opts?: { physics?: boolean; binary?: boolean }): Promise<{ bones: number; slots: number; animations: number; bytes: number; pages: number; binary: boolean }> {
+export async function buildSpineBundle(doc: SkeletonDoc, scale = 1, version: SpineVersion = '3.8', opts?: { physics?: boolean; binary?: boolean }): Promise<{ blob: Blob; filename: string; stats: { bones: number; slots: number; animations: number; bytes: number; pages: number; binary: boolean } }> {
   const name = (doc.name || 'skeleton').replace(/[^a-z0-9_.-]+/gi, '_') || 'skeleton'
   const skel = buildSpineSkeleton(doc, version, opts)
   // binary .skel is a 4.2-only format (the 3.8 binary layout differs and isn't supported here)
@@ -1141,13 +1141,18 @@ export async function exportSpineBundle(doc: SkeletonDoc, scale = 1, version: Sp
   ])
   void dataUrlToBytes
   const blob = new Blob([zip.buffer as ArrayBuffer], { type: 'application/zip' })
+  return { blob, filename: name + '_spine.zip', stats: { bones: doc.bones.length, slots: doc.slots.length, animations: doc.animations.length, bytes: zip.length, pages: pages.length, binary } }
+}
+
+export async function exportSpineBundle(doc: SkeletonDoc, scale = 1, version: SpineVersion = '3.8', opts?: { physics?: boolean; binary?: boolean }) {
+  const { blob, filename, stats } = await buildSpineBundle(doc, scale, version, opts)
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `${name}_spine.zip`
+  a.download = filename
   document.body.appendChild(a)
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
-  return { bones: doc.bones.length, slots: doc.slots.length, animations: doc.animations.length, bytes: zip.length, pages: pages.length, binary }
+  return stats
 }
