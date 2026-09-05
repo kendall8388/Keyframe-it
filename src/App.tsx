@@ -31,6 +31,7 @@ import { SlidersPanel } from './components/SlidersModal'
 import { TransformPanel } from './components/TransformConstraintsModal'
 import { MetricsPanel } from './components/MetricsPanel'
 import { Toasts } from './components/Toasts'
+import { QuickStartGuide } from './components/QuickStartGuide'
 
 const clampW = (w: number) => Math.max(160, Math.min(760, w))
 const clampH = (h: number) => Math.max(120, Math.min(window.innerHeight - 180, h))
@@ -184,6 +185,7 @@ export default function App() {
 
   const [dock, setDock] = useState<Dock>(loadDock)
   const mode = useStore((s) => s.mode)
+  const quickStartOpen = useStore((s) => s.quickStartOpen)
   // the timeline/graph are animation tools → hide the bottom zone in setup mode when it holds only
   // those (reclaiming viewport height for rigging). The Animate button creates the first clip itself,
   // so the timeline is never the only way in. A custom panel docked to the bottom keeps it visible.
@@ -267,6 +269,7 @@ export default function App() {
           </div>
         </details>
         <ProjectTabs />
+        <button className="mini" aria-expanded={quickStartOpen} aria-controls="quick-start-guide" onClick={() => useStore.getState().setQuickStartOpen(!quickStartOpen)}>Quick start</button>
         <select value={presetSel} onChange={(e) => onPreset(e.target.value)} title="Switch workspace layout (panel arrangement — not your project)">
           <option value="">Layout…</option>
           <option value="__default__">Default</option>
@@ -275,6 +278,7 @@ export default function App() {
         <button className="mini" onClick={saveCurrentPreset} title="Save the current PANEL LAYOUT as a workspace preset. This does NOT save your project — projects autosave, and files export from the 💾 menu.">＋ save layout</button>
         {presetSel && presets[presetSel] && <button className="mini danger" onClick={deletePreset} title="Delete this layout preset">✕</button>}
       </div>
+      <QuickStartGuide />
       <div className="main">
         <DockZone zone="left" dock={dock} style={{ width: hierW }} maximized={maxZone === 'left'} onMoveZone={moveToZone} onActivate={activate} onClose={closePanel} onToggleMax={toggleMax} onCtx={openCtx} onReorder={reorderPanel} onSplit={splitPanel} onJoinBody={joinBody} />
         {dock.left.length > 0 && <Resizer onDrag={(dx) => setHier(hierW + dx)} />}

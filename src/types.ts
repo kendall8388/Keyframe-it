@@ -48,6 +48,7 @@ export interface ImageAsset {
   height: number
   psdSource?: string // filename of the PSD this layer was imported from (for re-sync + provenance)
   themeBase?: string // original (un-recoloured) data URL, kept so a recolor theme can be re-applied/cleared
+  editorDocument?: import('./imageEditorDocument').ImageEditorDocument // editable source; src remains the rendered image
 }
 
 /**

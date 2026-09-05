@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { ColorPicker } from './ColorPicker'
 import { Icon } from './Icon'
+import { saveProject } from '../persistence'
+import { imageFingerprint, reorderImageLayers, type ImageEditorDocument, type ImageEditorLayer as Layer, type TextMeta, type WarpKind } from '../imageEditorDocument'
 
 type Tool =
   | 'move' | 'brush' | 'pencil' | 'pen' | 'pathpen' | 'text' | 'eraser' | 'magic' | 'wand' | 'fill' | 'gradient' | 'clone'
@@ -118,20 +120,6 @@ const MAX_H = 600
 type Pt = { x: number; y: number }
 // a live text layer: its pixels are always regenerated from this meta, so the text stays
 // editable (string, font, styling, position) until the layer is painted on (→ rasterized)
-type WarpKind =
-  | 'arc' | 'arch' | 'bulge' | 'shellL' | 'shellU' | 'flag' | 'wave'
-  | 'fish' | 'rise' | 'fisheye' | 'inflate' | 'squeeze' | 'twist'
-type TextWarp = { kind: WarpKind; bend: number } // bend -100..100
-type TextMeta = {
-  str: string; font: string; size: number; bold: boolean; italic: boolean
-  outline: number; fill: string; stroke: string; x: number; y: number
-  warp?: TextWarp // undefined = straight
-  vertical?: boolean // stack the characters top-to-bottom
-  distH?: number // -100..100 — perspective along the string (letters grow toward one end)
-  distV?: number // -100..100 — vertical lean (glyphs shear)
-}
-type Layer = { id: string; name: string; visible: boolean; opacity: number; mode: GlobalCompositeOperation; text?: TextMeta }
-
 const BLEND_MODES: [GlobalCompositeOperation, string][] = [
   ['source-over', 'Normal'],
   ['multiply', 'Multiply'],
@@ -212,6 +200,13 @@ export function ImageEditor() {
   const navDragging = useRef(false)
   // layer canvases, keyed by layer id (metadata lives in `layers` state)
   const canvases = useRef<Map<string, HTMLCanvasElement>>(new Map())
+  const thumbnails = useRef(new Map<string, HTMLCanvasElement>())
+  const draggedLayer = useRef<string | null>(null)
+  const layerDragStart = useRef<Pt | null>(null)
+  const [layerDrop, setLayerDrop] = useState<{ id: string; above: boolean } | null>(null)
+  const [loadedSession, setLoadedSession] = useState<typeof session>(null)
+  const [loadError, setLoadError] = useState('')
+  const [savingImage, setSavingImage] = useState(false)
   const undoStack = useRef<Snap[]>([])
   const redoStack = useRef<Snap[]>([])
   const drawing = useRef(false)
@@ -323,22 +318,50 @@ export function ImageEditor() {
   const [hasCloneSrc, setHasCloneSrc] = useState(false)
   const [flash, setFlash] = useState('')
 
-  // load the session src as the base layer
+  // Decode into a temporary map so a cancelled load cannot replace a newer edit.
   useEffect(() => {
     if (!session) return
-    const img = new Image()
-    img.onload = () => {
-      const w = img.naturalWidth
-      const h = img.naturalHeight
-      const base = makeCanvas(w, h)
-      base.getContext('2d')!.drawImage(img, 0, 0)
-      const id = newId()
-      canvases.current = new Map([[id, base]])
+    let cancelled = false
+    setLoadError('')
+    const decode = (src: string) => new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image()
+      img.onload = () => resolve(img)
+      img.onerror = () => reject(new Error('Unable to load image pixels.'))
+      img.src = src
+    })
+    const load = async () => {
+      const saved = session.editorDocument
+      const base = saved ? null : await decode(session.src)
+      const w = saved?.width ?? base!.naturalWidth
+      const h = saved?.height ?? base!.naturalHeight
+      const id = saved?.activeId ?? newId()
+      const entries = saved?.layers ?? [{ id, name: 'Base', visible: true, opacity: 1, mode: 'source-over' as const, src: session.src }]
+      const map = new Map<string, HTMLCanvasElement>()
+      const metas: Layer[] = []
+      for (const { src, ...meta } of entries) {
+        const img = base ?? await decode(src)
+        if (cancelled) return
+        if (img.naturalWidth !== w || img.naturalHeight !== h) throw new Error('Layer dimensions do not match the canvas.')
+        const cv = makeCanvas(w, h)
+        cv.getContext('2d')!.drawImage(img, 0, 0)
+        map.set(meta.id, cv)
+        metas.push(meta)
+      }
+      if (cancelled) return
+      canvases.current = map
       undoStack.current = []
       redoStack.current = []
       selMask.current = null
       cloneSrc.current = null
-      setLayers([{ id, name: 'Base', visible: true, opacity: 1, mode: 'source-over' }])
+      drawing.current = false
+      moveRef.current = null
+      strokeBuf.current = null
+      textAnchor.current = null
+      textEditSnap.current = null
+      tfSrc.current = null
+      tfHole.current = null
+      setTransforming(false)
+      setLayers(metas)
       setActiveId(id)
       setCanUndo(false)
       setCanRedo(false)
@@ -351,9 +374,13 @@ export function ImageEditor() {
       setBri(0)
       setCon(0)
       setSat(0)
+      setLoadedSession(session)
     }
-    img.src = session.src
-  }, [session?.src])
+    void load().catch(() => {
+      if (!cancelled) setLoadError('The editable image could not be loaded. Close the editor and try again; your saved image has not changed.')
+    })
+    return () => { cancelled = true }
+  }, [session])
 
   // fit the image into the available stage area (measured); falls back before first measure
   const padW = Math.max(40, stageBox.w - 24)
@@ -421,6 +448,14 @@ export function ImageEditor() {
   }
 
   // composite all visible layers onto the display canvas (active layer gets the live adjust filter)
+  const drawThumbnail = (id: string, thumb: HTMLCanvasElement) => {
+    const cv = canvases.current.get(id)
+    const ctx = thumb.getContext('2d')!
+    ctx.clearRect(0, 0, 40, 40)
+    if (!cv) return
+    const scale = Math.min(36 / cv.width, 36 / cv.height)
+    ctx.drawImage(cv, (40 - cv.width * scale) / 2, (40 - cv.height * scale) / 2, cv.width * scale, cv.height * scale)
+  }
   const recomposite = () => {
     const disp = dispRef.current
     if (!disp) return
@@ -439,7 +474,7 @@ export function ImageEditor() {
       if (!cv) continue
       ctx.globalAlpha = L.opacity
       ctx.globalCompositeOperation = L.mode
-      ctx.filter = L.id === activeId ? filter : 'none'
+      ctx.filter = L.id === activeId && !L.locked ? filter : 'none'
       if (L.id === activeId && transforming && tfSrc.current) {
         if (tfHole.current) ctx.drawImage(tfHole.current, 0, 0) // selection transform: the rest of the layer stays put
         ctx.save()
@@ -453,7 +488,10 @@ export function ImageEditor() {
     ctx.globalAlpha = 1
     ctx.globalCompositeOperation = 'source-over'
     ctx.filter = 'none'
-    if (!drawing.current) updateNav() // the thumbnail can wait until the stroke ends
+    if (!drawing.current) {
+      updateNav()
+      thumbnails.current.forEach((thumb, id) => drawThumbnail(id, thumb))
+    }
   }
   recompositeRef.current = recomposite
   // coalesce stroke redraws: any number of dabs between two frames → one composite / overlay pass
@@ -548,7 +586,7 @@ export function ImageEditor() {
       ro.disconnect()
       window.removeEventListener('resize', measure)
     }
-  }, [session?.src, editorView])
+  }, [session, loadedSession, editorView])
 
   // keep the symmetry guide in sync with the mirror toggle / active tool, and abandon any
   // half-built polygon outline when switching tools
@@ -575,7 +613,7 @@ export function ImageEditor() {
 
   // keyboard shortcuts — only while the editor is the active full-screen view
   useEffect(() => {
-    if (!session || !editorView) return
+    if (!session || !editorView || loadedSession !== session || savingImage) return
     const isField = (t: EventTarget | null) => {
       const n = (t as HTMLElement)?.tagName
       return n === 'INPUT' || n === 'TEXTAREA' || n === 'SELECT'
@@ -661,7 +699,7 @@ export function ImageEditor() {
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
     }
-  }, [session, editorView, zoom, pan, color, bgColor, dims])
+  }, [session, loadedSession, editorView, savingImage, zoom, pan, color, bgColor, dims, layers, activeId])
 
   // load previously uploaded fonts (persisted as data URLs) so they're usable every session
   useEffect(() => {
@@ -704,7 +742,7 @@ export function ImageEditor() {
     setTextDistH(m.distH ?? 0)
     setTextDistV(m.distV ?? 0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tool, activeId])
+  }, [tool, activeId, loadedSession])
 
   // text options changed: live-edit the active text layer, and refresh the drafting preview
   useEffect(() => {
@@ -713,9 +751,21 @@ export function ImageEditor() {
   }, [textStr, fontFamily, fontSize, fontBold, fontItalic, textOutline, textWarp, textBend, textVertical, textDistH, textDistV, color, bgColor])
 
   if (!session) return null
+  if (loadedSession !== session) return editorView ? <div className="ie-loading" role="status">
+    <p>{loadError || 'Loading editable image…'}</p><button onClick={close}>Close editor</button>
+  </div> : null
 
   const active = () => canvases.current.get(activeId)!
   const actx = () => active().getContext('2d', { willReadFrequently: true })!
+
+  const activeLocked = !!layers.find(l => l.id === activeId)?.locked
+  const allowEdit = (all = false, id = activeId) => {
+    if (layers.some(l => l.locked && (all || l.id === id))) {
+      flashMsg(all ? 'Unlock all layers before changing the canvas.' : 'This layer is locked. Unlock it to edit.')
+      return false
+    }
+    return true
+  }
 
   // ---- selection (raster mask) ----
   const scratch = () => {
@@ -992,7 +1042,8 @@ export function ImageEditor() {
   // undo brings the editability back); text/move/layer-management ops pass false to keep it.
   // `scope: 'active'` = the op mutates ONLY the active layer's pixels (hot stroke paths);
   // anything that adds/removes/reorders layers, resizes, or touches other layers uses 'all'.
-  const snapshot = (rasterizeText = true, scope: 'all' | 'active' = 'all') => {
+  const snapshot = (rasterizeText: boolean | 'all' = true, scope: 'all' | 'active' = 'all') => {
+    if (rasterizeText && !allowEdit(rasterizeText === 'all')) return false
     undoStack.current.push(captureSnap(scope === 'active' ? new Set([activeId]) : undefined))
     // depth-capped AND byte-budgeted — a dozen 2048² multi-layer snapshots is real memory
     let total = undoStack.current.reduce((n, s) => n + snapBytes(s), 0)
@@ -1003,12 +1054,18 @@ export function ImageEditor() {
     setCanUndo(true)
     setCanRedo(false)
     if (rasterizeText) {
-      setLayers((ls) => ls.map((l) => (l.id === activeId && l.text ? { ...l, text: undefined } : l)))
+      setLayers((ls) => ls.map((l) => ((rasterizeText === 'all' || l.id === activeId) && l.text ? { ...l, text: undefined } : l)))
     }
+    return true
   }
   // capture the redo/undo counterpart of `snap`: pixel data for exactly the layers it carries
-  const counterSnap = (snap: Snap) =>
-    captureSnap(new Set(snap.layers.filter((L) => L.data).map((L) => L.meta.id)))
+  const counterSnap = (snap: Snap) => {
+    const previousIds = new Set(snap.layers.map(l => l.meta.id))
+    const changedIds = new Set(snap.layers.filter(l => l.data).map(l => l.meta.id))
+    // Undoing an add removes its canvas; redo must carry those new pixels explicitly.
+    for (const l of layers) if (!previousIds.has(l.id)) changedIds.add(l.id)
+    return captureSnap(changedIds)
+  }
   const undo = () => {
     const snap = undoStack.current.pop()
     if (!snap) return
@@ -1418,6 +1475,7 @@ export function ImageEditor() {
     return { minX, minY, maxX, maxY }
   }
   const enterTransform = () => {
+    if (!allowEdit()) return
     const src = makeCanvas(dims.w, dims.h)
     const sctx = src.getContext('2d')!
     sctx.drawImage(active(), 0, 0)
@@ -1447,7 +1505,7 @@ export function ImageEditor() {
   }
   const applyTransform = () => {
     if (tfSrc.current) {
-      snapshot()
+      if (!snapshot()) return
       // a PURE translation must land on whole pixels — fractional offsets resample the whole
       // layer into permanent blur. Rotation/scale resample inherently, so leave those exact.
       if (tf.current.rot === 0 && tf.current.s === 1) {
@@ -1516,6 +1574,7 @@ export function ImageEditor() {
       return
     }
     const p = toPx(e)
+    if (['brush', 'pencil', 'pen', 'eraser', 'magic', 'fill', 'gradient', 'clone', 'drect', 'dellipse', 'dline', 'dstamp', 'text'].includes(drawTool) && !allowEdit()) return
     if (drawTool === 'move') {
       // smart move: pick the TOPMOST visible layer with opaque pixels under the cursor
       let targetId = activeId
@@ -1524,7 +1583,7 @@ export function ImageEditor() {
         const py = Math.round(clampN(p.y, 0, dims.h - 1))
         for (let i = layers.length - 1; i >= 0; i--) {
           const L = layers[i]
-          if (!L.visible) continue
+          if (!L.visible || L.locked) continue
           const cv = canvases.current.get(L.id)
           if (!cv) continue
           const a = cv.getContext('2d', { willReadFrequently: true })!.getImageData(px, py, 1, 1).data[3]
@@ -1538,6 +1597,7 @@ export function ImageEditor() {
           flashMsg(`Layer: ${layers.find((l) => l.id === targetId)?.name ?? ''}`)
         }
       }
+      if (!allowEdit(false, targetId)) return
       snapshot(false) // moving a text layer keeps it editable (its anchor syncs on release)
       const src = makeCanvas(dims.w, dims.h)
       src.getContext('2d')!.drawImage(canvases.current.get(targetId)!, 0, 0)
@@ -1554,12 +1614,12 @@ export function ImageEditor() {
       return
     }
     if (drawTool === 'magic') {
-      snapshot()
+      if (!snapshot()) return
       magicErase(p.x, p.y)
       return
     }
     if (drawTool === 'fill') {
-      snapshot()
+      if (!snapshot()) return
       floodFill(p.x, p.y)
       return
     }
@@ -1637,7 +1697,7 @@ export function ImageEditor() {
         drawOverlay()
         return
       }
-      snapshot(true, 'active') // a clone stroke only touches the active layer
+      if (!snapshot(true, 'active')) return // a clone stroke only touches the active layer
       const snap = makeCanvas(dims.w, dims.h)
       snap.getContext('2d')!.drawImage(active(), 0, 0)
       strokeSnap.current = snap
@@ -1648,7 +1708,7 @@ export function ImageEditor() {
       return
     }
     // brush / pencil / pen / eraser stroke (pen is always full-opacity ink)
-    snapshot(true, 'active') // strokes only touch the active layer — skip copying the rest
+    if (!snapshot(true, 'active')) return // strokes only touch the active layer — skip copying the rest
     if (strokeOpacity < 100 && drawTool !== 'pen') {
       const snap = makeCanvas(dims.w, dims.h)
       snap.getContext('2d')!.drawImage(active(), 0, 0)
@@ -1917,7 +1977,7 @@ export function ImageEditor() {
       selMask.current = mask
       setHasSel(true)
     } else {
-      snapshot()
+      if (!snapshot()) return
       const buf = makeCanvas(dims.w, dims.h)
       const b = buf.getContext('2d')!
       if (action === 'fill') {
@@ -1955,7 +2015,7 @@ export function ImageEditor() {
     shapeSel.current = null
     if (!sh || Math.hypot(sh.x1 - sh.x0, sh.y1 - sh.y0) < 4) return
     const end = sh.shift ? snap45(sh) : { x1: sh.x1, y1: sh.y1 }
-    snapshot()
+    if (!snapshot()) return
     const buf = makeCanvas(dims.w, dims.h)
     const b = buf.getContext('2d')!
     const gr = b.createLinearGradient(sh.x0, sh.y0, end.x1, end.y1)
@@ -2007,7 +2067,7 @@ export function ImageEditor() {
         b.globalCompositeOperation = 'source-over'
       }
     }
-    snapshot()
+    if (!snapshot()) return
     if (selMask.current) {
       b.globalCompositeOperation = 'destination-in'
       b.drawImage(selMask.current, 0, 0)
@@ -2175,7 +2235,7 @@ export function ImageEditor() {
    * One undo snapshot per edit session (first change after selecting the layer). */
   const updateTextLayer = (patch: Partial<TextMeta>) => {
     const L = layers.find((l) => l.id === activeId)
-    if (!L?.text) return
+    if (!L?.text || L.locked) return
     const m = { ...L.text, ...patch }
     if (JSON.stringify(m) === JSON.stringify(L.text)) return
     if (textEditSnap.current !== activeId) {
@@ -2268,7 +2328,7 @@ export function ImageEditor() {
   /** Stroke the selection edge with the foreground colour onto the active layer. */
   const strokeSel = (w: number) => {
     if (!selMask.current) return
-    snapshot()
+    if (!snapshot()) return
     const ring = makeCanvas(dims.w, dims.h)
     const rc = ring.getContext('2d')!
     rc.drawImage(grownMask(selMask.current, Math.max(1, Math.ceil(w / 2))), 0, 0)
@@ -2284,7 +2344,7 @@ export function ImageEditor() {
   /** Fill the selected pixels with the foreground colour on the active layer. */
   const fillSel = () => {
     if (!selMask.current) return
-    snapshot()
+    if (!snapshot()) return
     const buf = makeCanvas(dims.w, dims.h)
     const b = buf.getContext('2d')!
     b.fillStyle = color
@@ -2312,7 +2372,7 @@ export function ImageEditor() {
   }
   const deleteSel = (inside: boolean) => {
     if (!selMask.current) return
-    snapshot()
+    if (!snapshot()) return
     const ctx = actx()
     // when erasing the selected region (e.g. a magic-wand bg pick), grow it by `edgePx` so the
     // fringe just outside the selection goes too. Keep-only stays exact.
@@ -2327,7 +2387,7 @@ export function ImageEditor() {
   /** Copy (or cut) the selected pixels of the active layer onto a NEW layer above it. */
   const selToLayer = (cut: boolean) => {
     if (!selMask.current) return
-    snapshot()
+    if (!snapshot()) return
     const id = newId()
     const cv = makeCanvas(dims.w, dims.h)
     const c = cv.getContext('2d')!
@@ -2382,7 +2442,7 @@ export function ImageEditor() {
   // borders transparency — removes a leftover anti-aliased halo without needing a selection.
   const cleanEdges = () => {
     const n = Math.max(1, Math.round(edgePx))
-    snapshot()
+    if (!snapshot()) return
     const ctx = actx()
     const w = dims.w, h = dims.h
     const id = ctx.getImageData(0, 0, w, h)
@@ -2412,7 +2472,7 @@ export function ImageEditor() {
     canvases.current = map
   }
   const flip = (horizontal: boolean) => {
-    snapshot()
+    if (!snapshot('all')) return
     const w = dims.w
     const h = dims.h
     eachLayer((src) => {
@@ -2430,7 +2490,7 @@ export function ImageEditor() {
 
   // rotate ALL layers 90° (the canvas turns with them, so width/height swap)
   const rotateAll = (cw: boolean) => {
-    snapshot()
+    if (!snapshot('all')) return
     const w = dims.w
     const h = dims.h
     eachLayer((src) => {
@@ -2471,7 +2531,7 @@ export function ImageEditor() {
   const trim = () => {
     const { minX, minY, maxX, maxY } = contentBounds()
     if (maxX < 0 || (minX === 0 && minY === 0 && maxX === dims.w - 1 && maxY === dims.h - 1)) return
-    snapshot()
+    if (!snapshot('all')) return
     const tw = maxX - minX + 1
     const th = maxY - minY + 1
     eachLayer((src) => {
@@ -2486,7 +2546,7 @@ export function ImageEditor() {
   const expand = () => {
     const m = Math.max(0, Math.round(margin))
     if (!m) return
-    snapshot()
+    if (!snapshot('all')) return
     const nw = dims.w + m * 2
     const nh = dims.h + m * 2
     eachLayer((src) => {
@@ -2501,7 +2561,7 @@ export function ImageEditor() {
 
   // ---- effects on the active layer ----
   const effectOutline = () => {
-    snapshot()
+    if (!snapshot()) return
     const w = dims.w
     const h = dims.h
     const src = active()
@@ -2528,7 +2588,7 @@ export function ImageEditor() {
     flashMsg(`Outline added to “${layers.find((l) => l.id === activeId)?.name}”`)
   }
   const effectShadow = () => {
-    snapshot()
+    if (!snapshot()) return
     const w = dims.w
     const h = dims.h
     const src = active()
@@ -2548,6 +2608,7 @@ export function ImageEditor() {
 
   // ---- layer operations ----
   const addLayer = () => {
+    snapshot(false)
     const id = newId()
     canvases.current.set(id, makeCanvas(dims.w, dims.h))
     setLayers((ls) => {
@@ -2597,7 +2658,7 @@ export function ImageEditor() {
     w = Math.round(w); h = Math.round(h)
     if (w < 1 || h < 1 || w > 4096 || h > 4096) return
     if (w === dims.w && h === dims.h) return
-    snapshot()
+    if (!snapshot('all')) return
     for (const [id, cv] of canvases.current) {
       const next = makeCanvas(w, h)
       const nc = next.getContext('2d')!
@@ -2627,7 +2688,7 @@ export function ImageEditor() {
     setActiveId(id)
   }
   const deleteLayer = () => {
-    if (layers.length <= 1) return
+    if (layers.length <= 1 || !allowEdit()) return
     snapshot(false)
     const i = layers.findIndex((l) => l.id === activeId)
     canvases.current.delete(activeId)
@@ -2648,8 +2709,8 @@ export function ImageEditor() {
   }
   const mergeDown = () => {
     const i = layers.findIndex((l) => l.id === activeId)
-    if (i <= 0) return
-    snapshot() // merging destroys a layer — it MUST be undoable
+    if (i <= 0 || !allowEdit(false, layers[i - 1].id)) return
+    if (!snapshot()) return // merging destroys a layer — it MUST be undoable
     const below = layers[i - 1]
     const belowCtx = canvases.current.get(below.id)!.getContext('2d')!
     belowCtx.save()
@@ -2661,13 +2722,13 @@ export function ImageEditor() {
     canvases.current.delete(activeId)
     // merging into a HIDDEN layer used to make the art silently vanish ("my scene got
     // deleted") — the layer receiving the merge always becomes visible
-    setLayers((ls) => ls.filter((l) => l.id !== activeId).map((l) => (l.id === below.id ? { ...l, visible: true } : l)))
+    setLayers((ls) => ls.filter((l) => l.id !== activeId).map((l) => (l.id === below.id ? { ...l, visible: true, text: undefined } : l)))
     setActiveId(below.id)
     flashMsg(`Merged into “${below.name}”`)
   }
   // flip ONLY the active layer across the canvas centre (the bottom Flip H/V flip every layer)
   const flipLayer = (horizontal: boolean) => {
-    snapshot()
+    if (!snapshot()) return
     const w = dims.w, h = dims.h
     const out = makeCanvas(w, h)
     const o = out.getContext('2d')!
@@ -2695,7 +2756,7 @@ export function ImageEditor() {
     if (maxX < 0) { flashMsg('Layer is empty'); return }
     const bw = maxX - minX + 1, bh = maxY - minY + 1
     const s = Math.min(w / bw, h / bh)
-    snapshot()
+    if (!snapshot()) return
     const out = makeCanvas(w, h)
     const o = out.getContext('2d')!
     o.imageSmoothingEnabled = true
@@ -2743,7 +2804,7 @@ export function ImageEditor() {
     if (keep.length <= 1) { flashMsg('Only one piece found — nothing to split'); return }
     let capped = false
     if (keep.length > 64) { keep = keep.slice(0, 64); capped = true }
-    snapshot()
+    if (!snapshot()) return
     const baseName = layers.find((l) => l.id === activeId)?.name || 'Piece'
     const made: Layer[] = []
     for (let idx = 0; idx < keep.length; idx++) {
@@ -2774,13 +2835,46 @@ export function ImageEditor() {
     flashMsg(`Split into ${made.length} layers${capped ? ' (largest 64)' : ''}`)
   }
   const setActiveMode = (v: GlobalCompositeOperation) => {
+    if (!allowEdit()) return
+    snapshot(false)
     setLayers((ls) => ls.map((l) => (l.id === activeId ? { ...l, mode: v } : l)))
   }
   const setActiveOpacity = (v: number) => {
+    if (!allowEdit()) return
+    snapshot(false)
     setLayers((ls) => ls.map((l) => (l.id === activeId ? { ...l, opacity: v } : l)))
   }
   const toggleVisible = (id: string) => {
+    snapshot(false)
     setLayers((ls) => ls.map((l) => (l.id === id ? { ...l, visible: !l.visible } : l)))
+  }
+  const toggleLocked = (id: string) => {
+    if (transforming || drawing.current) { flashMsg('Finish the current edit before locking a layer.'); return }
+    if (id === activeId) { bakeAdjust(); setBri(0); setCon(0); setSat(0) }
+    snapshot(false)
+    textEditSnap.current = null
+    setLayers(ls => ls.map(l => l.id === id ? { ...l, locked: !l.locked } : l))
+  }
+  const layerAtPointer = (e: React.PointerEvent) => {
+    const row = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-ie-layer]')
+    if (!row) return null
+    const r = row.getBoundingClientRect()
+    return { id: row.dataset.ieLayer!, above: e.clientY < r.top + r.height / 2 }
+  }
+  const dropLayer = (e: React.PointerEvent) => {
+    e.preventDefault(); e.stopPropagation()
+    const id = draggedLayer.current
+    const start = layerDragStart.current
+    draggedLayer.current = null
+    layerDragStart.current = null
+    setLayerDrop(null)
+    const target = layerAtPointer(e)
+    if (!id || !start || !target || transforming || Math.hypot(e.clientX - start.x, e.clientY - start.y) < 4) return
+    const next = reorderImageLayers(layers, id, target.id, target.above)
+    if (next === layers) return
+    snapshot(false)
+    setLayers(next)
+    setActiveId(id)
   }
   const renameLayer = (id: string, name: string) => {
     setLayers((ls) => ls.map((l) => (l.id === id ? { ...l, name } : l)))
@@ -2788,7 +2882,8 @@ export function ImageEditor() {
 
   // bake the live colour adjust into the active layer
   const bakeAdjust = () => {
-    if (bri === 0 && con === 0 && sat === 0) return
+    if (activeLocked || (bri === 0 && con === 0 && sat === 0)) return
+    if (!snapshot()) return
     const w = dims.w
     const h = dims.h
     const tmp = makeCanvas(w, h)
@@ -2846,24 +2941,41 @@ export function ImageEditor() {
     flashMsg(`Saved “${name}” as a new image (${tw}×${th})`)
   }
 
-  const saveAndClose = () => {
-    const out = flatten()
-    const url = out.toDataURL('image/png')
-    if (session.imageId) updateImageAsset(session.imageId, url, out.width, out.height)
-    else session.onApply?.(url, out.width, out.height)
-    close()
+  const saveImage = async (slice = false) => {
+    if (savingImage) return
+    if (transforming) { flashMsg('Apply or cancel the transform before saving.'); return }
+    const state = useStore.getState()
+    if (session.imageId && (state.projectId !== session.projectId || !state.doc.images.some(i => i.id === session.imageId))) {
+      flashMsg('Return to the original project before applying this edit.')
+      return
+    }
+    setSavingImage(true)
+    try {
+      const adjusted = !activeLocked && (bri !== 0 || con !== 0 || sat !== 0)
+      const out = flatten()
+      const url = out.toDataURL('image/png')
+      if (session.imageId) {
+        const editorDocument: ImageEditorDocument = {
+          version: 1, width: dims.w, height: dims.h, activeId, sourceFingerprint: imageFingerprint(url),
+          layers: layers.map(l => ({ ...l, text: adjusted && l.id === activeId ? undefined : l.text,
+            src: canvases.current.get(l.id)!.toDataURL('image/png') })),
+        }
+        updateImageAsset(session.imageId, url, out.width, out.height, editorDocument)
+        const current = useStore.getState()
+        await saveProject({ id: current.projectId, name: current.projectName, doc: current.doc, updatedAt: Date.now() })
+        useStore.getState().dismissToast('autosave-fail')
+      } else session.onApply?.(url, out.width, out.height)
+      if (useStore.getState().editorSession !== session) return
+      close()
+      if (slice) useStore.getState().openSlicer(url)
+    } catch {
+      flashMsg('Could not save locally. Keep the editor open and try again, or export your project from Studio.')
+    } finally {
+      setSavingImage(false)
+    }
   }
-
-  // Apply the edit like saveAndClose, then jump straight into the sheet slicer with the
-  // edited result — closes the "edited a sheet here but can't slice it" dead-end.
-  const saveAndSlice = () => {
-    const out = flatten()
-    const url = out.toDataURL('image/png')
-    if (session.imageId) updateImageAsset(session.imageId, url, out.width, out.height)
-    else session.onApply?.(url, out.width, out.height)
-    close()
-    useStore.getState().openSlicer(url)
-  }
+  const saveAndClose = () => saveImage()
+  const saveAndSlice = () => saveImage(true)
 
   // zoom keeping a native point fixed under a given viewport position
   const zoomAround = (z1: number, nx: number, ny: number, vx: number, vy: number) => {
@@ -2965,7 +3077,9 @@ export function ImageEditor() {
   }
 
   return (
-    <div className={'ie-fullscreen' + (editorView ? '' : ' ie-hidden')}>
+    <div className={'ie-fullscreen' + (editorView ? '' : ' ie-hidden')} aria-busy={savingImage}
+      onKeyDownCapture={savingImage ? e => { e.preventDefault(); e.stopPropagation() } : undefined}>
+      {savingImage && <div className="ie-saving" role="status">Saving image and editable layers…</div>}
       <div className="ie-topbar">
         <span className="brand">
           <img className="brand-logo" src="/logo.png" alt="" /> <span className="brand-w">Keyframe</span><span className="brand-mark">.</span><span className="brand-w">it</span>
@@ -2978,7 +3092,7 @@ export function ImageEditor() {
         <div className="spacer" />
         <button onClick={close} title="Discard edits and close">Cancel</button>
         <button onClick={saveAndSlice} title="Apply the edit, then open the result in the sheet slicer to cut it into parts">✂ Apply &amp; Slice</button>
-        <button className="accent on" onClick={saveAndClose} title="Flatten all layers and save back onto the image">💾 Apply</button>
+        <button className="accent on" onClick={saveAndClose} title={session.imageId ? "Save image with editable layers" : "Apply the rendered image"}>💾 Apply</button>
       </div>
       <div className="ie-body">
         <div className="ie-tools">
@@ -3309,39 +3423,60 @@ export function ImageEditor() {
               <span className="ie-layer-btns">
                 <button className="mini" onClick={addLayer} title="Add a layer">＋</button>
                 <button className="mini" onClick={duplicateLayer} title="Duplicate active layer">⧉</button>
-                <button className="mini" onClick={() => moveLayer(1)} title="Move up">▲</button>
-                <button className="mini" onClick={() => moveLayer(-1)} title="Move down">▼</button>
-                <button className="mini" onClick={mergeDown} title="Merge active layer down" disabled={layers.findIndex((l) => l.id === activeId) <= 0}>⤓</button>
-                <button className="mini danger" onClick={deleteLayer} title="Delete active layer" disabled={layers.length <= 1}>✕</button>
+                <button className="mini" onClick={() => moveLayer(1)} title="Move up" disabled={layers[layers.length - 1]?.id === activeId || transforming}>▲</button>
+                <button className="mini" onClick={() => moveLayer(-1)} title="Move down" disabled={layers[0]?.id === activeId || transforming}>▼</button>
+                <button className="mini" onClick={mergeDown} title="Merge active layer down" disabled={activeLocked || layers.findIndex((l) => l.id === activeId) <= 0 || layers[layers.findIndex(l => l.id === activeId) - 1]?.locked}>⤓</button>
+                <button className="mini danger" onClick={deleteLayer} title="Delete active layer" disabled={layers.length <= 1 || activeLocked}>✕</button>
               </span>
             }>
               <div className="ie-layers">
                 {layers.slice().reverse().map((L) => (
-                  <div key={L.id} className={'ie-layer' + (L.id === activeId ? ' on' : '')} onClick={() => setActiveId(L.id)}>
+                  <div key={L.id} data-ie-layer={L.id} className={'ie-layer' + (L.id === activeId ? ' on' : '') + (layerDrop?.id === L.id ? layerDrop.above ? ' drop-above' : ' drop-below' : '')}
+                    onClick={() => { if (!transforming) setActiveId(L.id) }}>
+                    <button className="ie-layer-grip" title={`Drag to reorder ${L.name}`} aria-label={`Select ${L.name}`}
+                      aria-pressed={L.id === activeId}
+                      onPointerDown={(e) => {
+                        if (transforming || e.button !== 0) return
+                        e.currentTarget.setPointerCapture(e.pointerId)
+                        draggedLayer.current = L.id
+                        layerDragStart.current = { x: e.clientX, y: e.clientY }
+                      }}
+                      onPointerMove={(e) => { if (draggedLayer.current) setLayerDrop(layerAtPointer(e)) }}
+                      onPointerUp={dropLayer}
+                      onPointerCancel={() => { draggedLayer.current = null; layerDragStart.current = null; setLayerDrop(null) }}>⠿</button>
+                    <canvas width={40} height={40} className="ie-layer-thumb" aria-label={`${L.name} preview`}
+                      ref={node => { if (node) { thumbnails.current.set(L.id, node); drawThumbnail(L.id, node) } else thumbnails.current.delete(L.id) }} />
                     <button
                       className="ie-eye"
                       onClick={(e) => { e.stopPropagation(); toggleVisible(L.id) }}
-                      title={L.visible ? 'Hide' : 'Show'}
+                      title={`${L.visible ? 'Hide' : 'Show'} ${L.name}`}
                     >
                       {L.visible ? '👁' : '◌'}
                     </button>
                     <input
                       className="ie-layer-name"
+                      aria-label={`Layer name: ${L.name}`}
                       value={L.name}
-                      onClick={(e) => e.stopPropagation()}
+                      onFocus={() => { if (!transforming) setActiveId(L.id); snapshot(false) }}
                       onChange={(e) => renameLayer(L.id, e.target.value)}
                     />
+                    {L.text && <span className="ie-layer-type" title="Editable text">T</span>}
+                    <button className="ie-eye" onClick={(e) => { e.stopPropagation(); toggleLocked(L.id) }}
+                      aria-pressed={!!L.locked} title={`${L.locked ? 'Unlock' : 'Lock'} ${L.name}`}>
+                      {L.locked ? '🔒' : '🔓'}
+                    </button>
                   </div>
                 ))}
               </div>
+              <p className="ie-layer-hint">{activeLocked ? 'Locked · unlock to edit pixels or text' : session.imageId ? 'Apply keeps your layers editable' : 'Apply exports a rendered image'}</p>
               <label className="field"><span>blend</span>
-                <select className="ie-blend" value={activeMode} onChange={(e) => setActiveMode(e.target.value as GlobalCompositeOperation)}>
+                <select className="ie-blend" disabled={activeLocked} value={activeMode} onChange={(e) => setActiveMode(e.target.value as GlobalCompositeOperation)}>
                   {BLEND_MODES.map(([v, label]) => (
                     <option key={v} value={v}>{label}</option>
                   ))}
                 </select>
               </label>
-              <label className="field"><span>opacity</span><input type="range" min={0} max={1} step={0.05} value={activeOpacity} onChange={(e) => setActiveOpacity(+e.target.value)} /></label>
+              <label className="field"><span>opacity</span><input type="range" disabled={activeLocked} min={0} max={1} step={0.05} value={activeOpacity} onChange={(e) => setActiveOpacity(+e.target.value)} /></label>
               <button className="mini wide" onClick={saveLayerAsImage} title="Pull the active layer out as its own image asset you can place on a bone, move and recolour">
                 ⤴ Save layer as new image
               </button>

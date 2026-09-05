@@ -50,7 +50,7 @@ const HELP: Record<string, string> = {
   'setPlayhead(seconds)': 'move the playhead',
   'play() / pause()': 'toggle playback',
   'undo() / redo()': 'history',
-  "loadExample('noir'|'monkey'|'cat'|'gem'|'coin'|'seven'|'bell'|'cherry')": 'async — load a demo project (replaces the current tab); resolves when it is actually in, with bone/part counts. noir = full production rig (meshes/springs/smoke)',
+  "loadExample('noir'|'monkey'|'cat'|'gem'|'coin'|'seven'|'bell'|'cherry')": 'async — open a demo as a new project, preserving the current project; resolves when loaded, with bone/part counts. noir = full production rig (meshes/springs/smoke)',
   'exportSpineJson(version?)': "async — the current doc as Spine JSON ('4.2' default or '3.8'); verify your work numerically",
   'buildTestHtml(version?)': 'async — the standalone test.html preview (skeleton + packed atlas pages inline) for the current doc; save it yourself or inspect the real packed output',
   'screenFromWorld(x, y)': 'world coords → viewport clientX/clientY — for the rare click the API does not cover',
@@ -603,7 +603,7 @@ export function installAgentApi() {
 
     async loadExample(name: string) {
       const s = useStore.getState()
-      const map: Record<string, () => void> = {
+      const map: Record<string, () => void | Promise<boolean>> = {
         noir: () => s.loadNoirExample(),
         monkey: () => s.loadMonkeyExample(),
         cat: () => s.loadExample(),
@@ -615,16 +615,8 @@ export function installAgentApi() {
       }
       const load = map[name?.toLowerCase?.() ?? '']
       if (!load) return err(`unknown example "${name}" (have: ${Object.keys(map).join(', ')})`)
-      const before = s.doc
-      load()
-      // some examples fetch their doc asynchronously — resolve only when it's actually in,
-      // so `await loadExample(...)` is always safe to follow with getState()
-      const t0 = Date.now()
-      while (useStore.getState().doc === before && Date.now() - t0 < 5000) {
-        await new Promise((r) => setTimeout(r, 50))
-      }
+      if (await load() === false) return err('the example could not be loaded, or the active project changed while loading')
       const d = useStore.getState().doc
-      if (d === before) return err('the example did not finish loading within 5s')
       return { ok: true, bones: d.bones.length, parts: d.slots.length, animations: d.animations.map((a) => a.name) }
     },
 

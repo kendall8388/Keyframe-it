@@ -64,6 +64,16 @@ A `Mesh` (optional, for free-form deform / skinning) holds `vertices`, `uvs`, `t
 ```
 Art is embedded inline as a data URL, so the document is self-contained.
 
+Images edited in Image Studio may also have an optional `editorDocument` (version 1).
+It stores the canvas `width`/`height`, `activeId`, and a bottom-to-top `layers` array.
+Each layer contains its `id`, `name`, `visible`, `locked`, `opacity`, blend `mode`, a
+full-canvas PNG `src`, and optional editable `text` styling/position. The regular image
+`src` remains the finished composite used by renderers and exports. `sourceFingerprint`
+detects a composite replaced outside the editor, so stale layers are not reopened.
+Apply saves this editing data in the project; Cancel discards the current session.
+Layer PNGs increase project size. Custom font files remain in the editor's local font
+library and must be installed again when editing text on another device.
+
 ### `Animation`
 ```jsonc
 {

@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { usableEditorDocument, type ImageEditorDocument } from './imageEditorDocument'
 import type {
   Animation,
   AnimEvent,
@@ -153,6 +154,8 @@ interface EditorState {
     src: string
     name: string
     imageId?: string
+    projectId?: string
+    editorDocument?: ImageEditorDocument
     onApply?: (src: string, width: number, height: number) => void
   } | null
   // whether the full-screen editor is the front view (false = minimised to Studio, session kept)
@@ -162,12 +165,14 @@ interface EditorState {
   openImageEditorSrc: (src: string, onApply: (src: string, w: number, h: number) => void, name?: string) => void
   closeImageEditor: () => void
   /** Replace an image asset's pixels (after editing) and refresh the render. */
-  updateImageAsset: (id: string, src: string, width: number, height: number) => void
+  updateImageAsset: (id: string, src: string, width: number, height: number, editorDocument?: ImageEditorDocument) => void
   // projects library modal visibility
   projectsOpen: boolean
   setProjectsOpen: (v: boolean) => void
   welcomeOpen: boolean
   setWelcomeOpen: (v: boolean) => void
+  quickStartOpen: boolean
+  setQuickStartOpen: (v: boolean) => void
   // AI animation modal visibility
   aiOpen: boolean
   setAiOpen: (v: boolean) => void
@@ -564,9 +569,9 @@ interface EditorState {
   // ---- document ----
   loadDoc: (doc: SkeletonDoc) => void
   newDoc: () => void
-  loadExample: () => void
-  loadMonkeyExample: () => void
-  loadNoirExample: () => void
+  loadExample: () => Promise<boolean>
+  loadMonkeyExample: () => Promise<boolean>
+  loadNoirExample: () => Promise<boolean>
   loadMeshSwapExample: () => void
   loadIdleTemplate: () => void
   loadSlotSymbol: (kind?: string) => void
@@ -765,6 +770,7 @@ export const useStore = create<EditorState>((set, get) => ({
   editorView: false,
   projectsOpen: false,
   welcomeOpen: false,
+  quickStartOpen: false,
   aiOpen: false,
   aiRigOpen: false,
   useWithAiOpen: false,
@@ -3312,21 +3318,23 @@ export const useStore = create<EditorState>((set, get) => ({
   openImageEditor: (imageId) =>
     set((s) => {
       const a = s.doc.images.find((i) => i.id === imageId)
-      return a ? { editorSession: { src: a.src, name: a.name, imageId }, editorView: true } : {}
+      return a ? { editorSession: { src: a.src, name: a.name, imageId, projectId: s.projectId,
+        editorDocument: usableEditorDocument(a.editorDocument, a.src) }, editorView: true } : {}
     }),
   openImageEditorSrc: (src, onApply, name = 'image') => set({ editorSession: { src, name, onApply }, editorView: true }),
   closeImageEditor: () => set({ editorSession: null, editorView: false }),
-  updateImageAsset: (id, src, width, height) => {
+  updateImageAsset: (id, src, width, height, editorDocument) => {
     invalidateImage(id) // drop the stale decoded image so the canvas re-decodes
     set((s) => ({
       doc: {
         ...s.doc,
-        images: s.doc.images.map((i) => (i.id === id ? { ...i, src, width, height } : i)),
+        images: s.doc.images.map((i) => (i.id === id ? { ...i, src, width, height, editorDocument } : i)),
       },
     }))
   },
   setProjectsOpen: (v) => set({ projectsOpen: v }),
   setWelcomeOpen: (v) => set({ welcomeOpen: v }),
+  setQuickStartOpen: (v) => set({ quickStartOpen: v }),
   setAiOpen: (v) => set({ aiOpen: v }),
   setAiRigOpen: (v) => set({ aiRigOpen: v }),
   setUseWithAiOpen: (v) => set({ useWithAiOpen: v }),
@@ -3741,87 +3749,88 @@ export const useStore = create<EditorState>((set, get) => ({
       return { ...anim, constraintTracks: tracks }
     })),
 
-  loadExample: () => {
+  loadExample: async () => {
     // the bundled Cat character (loaded from public/cat.json, async)
-    void loadCatDoc().then((doc) => {
-      addCatAutosway(doc) // give the tail + ears springs so the example shows off autosway
-      set({
-        doc,
-        selectedBoneId: 'root',
-        selectedSlotId: null,
-        selectedSlotIds: [],
-        activeAnimationId: doc.animations[0]?.id ?? null,
-        mode: doc.animations.length ? 'animate' : 'setup',
-        playhead: 0,
-        playing: doc.animations.length > 0, // autoplay the idle so it reads as alive
-        recording: true,
-        fitNonce: ++fitSeq,
-      })
+    const projectId = get().projectId
+    const doc = await loadCatDoc()
+    if (get().projectId !== projectId) return false
+    addCatAutosway(doc) // give the tail + ears springs so the example shows off autosway
+    get().loadDoc(doc) // new identity, save target and skin; preserve the outgoing project
+    set({
+      doc,
+      selectedBoneId: 'root',
+      selectedSlotId: null,
+      selectedSlotIds: [],
+      activeAnimationId: doc.animations[0]?.id ?? null,
+      mode: doc.animations.length ? 'animate' : 'setup',
+      playhead: 0,
+      playing: doc.animations.length > 0, // autoplay the idle so it reads as alive
+      recording: true,
+      fitNonce: ++fitSeq,
     })
+    return true
   },
 
   loadIdleTemplate: () => {
-    // same Cat character (the gray mannequin template was retired in favour of it)
-    void loadCatDoc().then((doc) => {
-      addCatAutosway(doc)
-      set({
-        doc,
-        selectedBoneId: 'root',
-        selectedSlotId: null,
-        selectedSlotIds: [],
-        activeAnimationId: doc.animations[0]?.id ?? null,
-        mode: doc.animations.length ? 'animate' : 'setup',
-        playhead: 0,
-        playing: doc.animations.length > 0, // autoplay the idle so it reads as alive
-        recording: true,
-        fitNonce: ++fitSeq,
-      })
-    })
+    void get().loadExample()
   },
 
-  loadMonkeyExample: () => {
+  loadMonkeyExample: async () => {
     // the bundled Monkey character — a complete hand-rigged doc (public/MonkeyBones.json) with
     // its own skeleton + idle, so it loads as-is (no auto-rig step).
-    void loadMonkeyDoc().then((doc) => {
-      if (!doc) { set({ welcomeOpen: false }); return } // not bundled yet — leave current project
-      set({
-        doc,
-        selectedBoneId: 'root',
-        selectedSlotId: null,
-        selectedSlotIds: [],
-        activeAnimationId: doc.animations[0]?.id ?? null,
-        mode: doc.animations.length ? 'animate' : 'setup',
-        playhead: 0,
-        playing: doc.animations.length > 0,
-        recording: true,
-        fitNonce: ++fitSeq,
-      })
+    const projectId = get().projectId
+    const doc = await loadMonkeyDoc()
+    if (get().projectId !== projectId) return false
+    if (!doc) {
+      get().pushToast('Could not load the Monkey example. Check your connection and try again.', 'error')
+      return false
+    }
+    get().loadDoc(doc)
+    set({
+      doc,
+      selectedBoneId: 'root',
+      selectedSlotId: null,
+      selectedSlotIds: [],
+      activeAnimationId: doc.animations[0]?.id ?? null,
+      mode: doc.animations.length ? 'animate' : 'setup',
+      playhead: 0,
+      playing: doc.animations.length > 0,
+      recording: true,
+      fitNonce: ++fitSeq,
     })
+    return true
   },
 
-  loadNoirExample: () => {
+  loadNoirExample: async () => {
     // the bundled Noir character — a donated real production rig (public/noir.json):
     // weighted meshes, bust springs, smoke, three clips. Loads as-is.
-    void loadNoirDoc().then((doc) => {
-      if (!doc) { set({ welcomeOpen: false }); return } // not bundled — leave current project
-      set({
-        doc,
-        selectedBoneId: 'root',
-        selectedSlotId: null,
-        selectedSlotIds: [],
-        activeAnimationId: doc.animations[0]?.id ?? null,
-        mode: doc.animations.length ? 'animate' : 'setup',
-        playhead: 0,
-        playing: doc.animations.length > 0,
-        recording: true,
-        fitNonce: ++fitSeq,
-      })
+    const projectId = get().projectId
+    const doc = await loadNoirDoc()
+    if (get().projectId !== projectId) return false
+    if (!doc) {
+      get().pushToast('Could not load the Noir example. Check your connection and try again.', 'error')
+      return false
+    }
+    get().loadDoc(doc)
+    set({
+      doc,
+      selectedBoneId: 'root',
+      selectedSlotId: null,
+      selectedSlotIds: [],
+      activeAnimationId: doc.animations[0]?.id ?? null,
+      mode: doc.animations.length ? 'animate' : 'setup',
+      playhead: 0,
+      playing: doc.animations.length > 0,
+      recording: true,
+      fitNonce: ++fitSeq,
     })
+    return true
   },
 
   loadMeshSwapExample: () => {
     // a code-built demo of per-attachment meshes: one slot swaps between three deformable meshes
     const doc = buildMeshSwapDemo()
+    get().loadDoc(doc)
     set({
       doc,
       selectedBoneId: null,
@@ -3840,6 +3849,7 @@ export const useStore = create<EditorState>((set, get) => ({
   loadSlotSymbol: (kind = 'gem') => {
     // a procedural slot symbol (idle / land / anticipation / win) — a stake-engine symbol demo
     const doc = buildSlotSymbolDoc(kind)
+    get().loadDoc(doc)
     const win = doc.animations.find((a) => a.name === 'win') ?? doc.animations[0]
     set({
       doc,
@@ -3857,6 +3867,7 @@ export const useStore = create<EditorState>((set, get) => ({
 
   loadBlankSymbol: (size = 256) => {
     const doc = buildBlankSymbol(size)
+    get().loadDoc(doc)
     set({
       doc,
       selectedBoneId: 'symbol',

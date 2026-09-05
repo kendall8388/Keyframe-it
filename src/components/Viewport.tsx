@@ -125,6 +125,7 @@ const DEG = Math.PI / 180
 
 export function Viewport() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const viewportSize = useRef({ width: 0, height: 0 })
   const ctxRef = useRef<CanvasRenderingContext2D | null>(null)
   const drag = useRef<DragState>({ kind: 'none', startX: 0, startY: 0 })
   const space = useRef(false)
@@ -257,7 +258,16 @@ export function Viewport() {
       if (!initialized.current && r.width && r.height) {
         initialized.current = true
         useStore.getState().setView({ panX: r.width / 2, panY: r.height / 2 })
+      } else if (r.width > 0 && r.height > 0 && viewportSize.current.width > 0 && viewportSize.current.height > 0) {
+        // Keep the same world point at the center when panels or the timeline change size.
+        const dx = (r.width - viewportSize.current.width) / 2
+        const dy = (r.height - viewportSize.current.height) / 2
+        if (dx || dy) {
+          const state = useStore.getState()
+          state.setView({ panX: state.view.panX + dx, panY: state.view.panY + dy })
+        }
       }
+      if (r.width > 0 && r.height > 0) viewportSize.current = { width: r.width, height: r.height }
       requestRender()
     }
     resize()
@@ -1365,6 +1375,8 @@ export function Viewport() {
     if (!Number.isFinite(minX)) return
     const pad = 50, bx = maxX - minX || 1, by = maxY - minY || 1
     const z = Math.max(0.1, Math.min(maxZoom, Math.min((cw - pad * 2) / bx, (ch - pad * 2) / by)))
+    // An explicit fit already uses the new dimensions; don't apply a resize offset afterward.
+    viewportSize.current = { width: cw, height: ch }
     s.setView({ zoom: z, panX: cw / 2 - ((minX + maxX) / 2) * z, panY: ch / 2 - ((minY + maxY) / 2) * z })
   }
 

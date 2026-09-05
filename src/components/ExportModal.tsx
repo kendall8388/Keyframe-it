@@ -42,17 +42,17 @@ export function ExportModal() {
   const run = async () => {
     setBusy(true)
     setStatus('Rendering…')
-    // the encoders (GIF/WebM/PSD/Spine writers) are heavy and rarely needed at boot —
-    // loaded on demand so they stay out of the main bundle
-    const [{ exportAtlas, exportGif, exportHtml, exportLayeredPsd, exportSpriteSheet, exportWebM }, { exportSpineBundle }] =
-      await Promise.all([import('../export'), import('../spineExport')])
-    const opts: ExportOpts = {
-      fps,
-      size,
-      background: transparent ? null : bg,
-      skinId: useStore.getState().activeSkinId,
-    }
     try {
+      // the encoders (GIF/WebM/PSD/Spine writers) are heavy and rarely needed at boot —
+      // loaded on demand so they stay out of the main bundle
+      const [{ exportAtlas, exportGif, exportHtml, exportLayeredPsd, exportSpriteSheet, exportWebM }, { exportSpineBundle }] =
+        await Promise.all([import('../export'), import('../spineExport')])
+      const opts: ExportOpts = {
+        fps,
+        size,
+        background: transparent ? null : bg,
+        skinId: useStore.getState().activeSkinId,
+      }
       if (format === 'atlas') {
         const r = await exportAtlas(doc, padding, true, atlasScale)
         const saved = r.trimmedPx > 0 ? `, trimmed ${(r.trimmedPx / 1000).toFixed(0)}k transparent px` : ''
@@ -303,7 +303,7 @@ export function ExportModal() {
               {busy ? 'Working…' : 'Export'}
             </button>
           </div>
-          {status && <div className="export-status">{status}</div>}
+          {status && <div className="export-status" role="status">{status}</div>}
         </div>
       </div>
     </div>

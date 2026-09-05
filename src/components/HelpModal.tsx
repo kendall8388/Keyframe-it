@@ -466,6 +466,7 @@ export function HelpModal() {
             {active ? (
               <>
                 <h3>{active.icon} {active.title}</h3>
+                {active.id === 'start' && <button className="on" onClick={() => { close(); useStore.getState().setQuickStartOpen(true) }}>Open the quick start guide</button>}
                 {active.blocks.map((b, i) => <BlockView key={i} b={b} />)}
               </>
             ) : (

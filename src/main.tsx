@@ -35,7 +35,7 @@ void initTabs().then(() => {
   const load = EXAMPLES[exampleParam]
   if (!load) return
   const s = useStore.getState()
-  s.newDoc() // fresh tab/project — never clobber restored work
+  // Each loader creates its own project only after the example is ready.
   load()
   s.setWelcomeOpen(false)
 })
@@ -50,4 +50,3 @@ createRoot(document.getElementById('root')!).render(
     {import.meta.env.PROD && <Analytics />}
   </StrictMode>,
 )
-

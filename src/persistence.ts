@@ -40,7 +40,19 @@ function wrap<T>(req: IDBRequest<T>): Promise<T> {
 }
 
 export async function saveProject(rec: ProjectRecord): Promise<void> {
-  await wrap((await store('readwrite')).put(rec))
+  const db = await openDB()
+  try {
+    // A successful put request is not a committed transaction (quota/abort can follow).
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite')
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error ?? new Error('Project save failed'))
+      tx.onabort = () => reject(tx.error ?? new Error('Project save was aborted'))
+      tx.objectStore(STORE).put(rec)
+    })
+  } finally {
+    db.close()
+  }
   try {
     localStorage.setItem(LAST_KEY, rec.id)
   } catch {
