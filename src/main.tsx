@@ -7,7 +7,12 @@ function openEditor() {
     document.getElementById('static-intro')?.setAttribute('hidden', '')
     document.querySelector<HTMLLinkElement>('#discovery-theme')?.remove()
     try { localStorage.setItem('kf:hasOpenedEditor', '1') } catch { /* storage disabled */ }
-    await import('./editorMain')
+    const loading = document.createElement('div')
+    loading.setAttribute('role','status')
+    loading.textContent = 'Opening Keyframe.it…'
+    Object.assign(loading.style,{position:'fixed',inset:'0',display:'grid',placeItems:'center',background:'#141a23',color:'#c9d4e0',font:'16px system-ui',zIndex:'100'})
+    document.body.append(loading)
+    try {await import('./editorMain')} finally {loading.remove()}
   })()
 }
 const facade = Object.fromEntries(['ready', 'describe', 'help'].map(method => [method, async (...args: unknown[]) => {

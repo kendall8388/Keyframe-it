@@ -8,7 +8,7 @@
   --panel2: #222d3d;
   --line: #2c3a4d;
   --text: #c9d4e0;
-  --muted: #7e8da0;
+  --muted: #a0aec0;
   --accent: #5aa9e6;
   --accent2: #ffcc33;
   --danger: #e06c6c;
@@ -4214,6 +4214,37 @@ button.ai-btn:hover:not(:disabled) {
 .ie-flyout-key { opacity: 0.5; font-size: 10px; }
 .share-preview{margin-top:16px;border-top:1px solid var(--line);padding-top:12px;font-size:13px}.share-preview summary{cursor:pointer;font-weight:600}.share-preview p{line-height:1.5}
 
-.checkpoint-list{max-height:340px;overflow:auto}.checkpoint-list article{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--border)}.checkpoint-list article>div{flex:1;min-width:0;overflow-wrap:anywhere}.first-bounce{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.first-bounce input{width:180px}.export-review{border:1px solid var(--border);padding:12px;border-radius:8px;margin:16px 0}.export-review summary{cursor:pointer;font-weight:600}.export-review p,.export-review li{font-size:12px;line-height:1.6}
+.checkpoint-list{max-height:340px;overflow:auto}.checkpoint-list article{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.checkpoint-list article>div{flex:1;min-width:0;overflow-wrap:anywhere}.first-bounce{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.first-bounce input{width:180px}.export-review{border:1px solid var(--line);padding:12px;border-radius:8px;margin:16px 0}.export-review summary{cursor:pointer;font-weight:600}.export-review p,.export-review li{font-size:12px;line-height:1.6}
 
 .export-modal{width:min(680px,calc(100vw - 32px))}.export-modal .export-body{overflow-y:auto}.checkpoint-list input{max-width:100%}
+
+/* Keyboard and compact workspace polish. The saved desktop layout stays intact. */
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+.app{height:100dvh;min-height:0}.main{min-width:0;min-height:120px}
+.proj-tab-select,.dock-tab-select{display:flex;align-items:center;gap:5px;background:transparent;border:0;min-width:0;padding:2px;color:inherit;font:inherit;text-align:left}
+.proj-tab-select{overflow:hidden}.dock-tab-select{flex:1}.dock-tab .dock-x{padding:1px 4px;min-width:20px;background:transparent;color:var(--muted)}
+.compact-panels{display:none}.tool-loading{padding:22px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.modal-head{flex-shrink:0}.modal .export-body{min-height:0;overflow:auto}.checkpoint-list article{flex-wrap:wrap}.checkpoint-list article>div{flex-basis:180px}.share-preview select{max-width:100%}.export-review img{display:block}
+@media(max-width:850px){
+ .toolbar{overflow-x:auto;gap:6px;min-height:60px}.toolbar>*{flex-shrink:0}.toolbar .group{flex-shrink:0}
+ .layout-presets{flex-wrap:wrap;gap:6px}.layout-presets .proj-tabs{order:2;flex-basis:100%;min-height:34px}
+ .compact-panels{display:flex;gap:6px;padding:6px 10px;flex:none;background:var(--panel);border-bottom:1px solid var(--line)}.compact-panels button{flex:1;min-height:36px}.compact-panels button[aria-pressed=true]{background:var(--accent);color:#102033}
+ .app>.panel-resizer,.main>.panel-resizer{display:none}
+ .app:not([data-compact-panel=left]) .main>.dock-zone.left,.app:not([data-compact-panel=right]) .main>.dock-zone.right{display:none}
+ .app[data-compact-panel=left] .main>.viewport-wrap,.app[data-compact-panel=right] .main>.viewport-wrap{display:none}
+ .main>.dock-zone.left,.main>.dock-zone.right{width:100%!important;flex:1}
+ .app:not([data-compact-panel=bottom])>.dock-zone.bottom{display:none}
+ .app[data-compact-panel=bottom]>.main{display:none}.app[data-compact-panel=bottom]>.dock-zone.bottom{height:auto!important;min-height:160px;flex:1}
+ .quick-start{max-height:36dvh;overflow:auto;flex-shrink:0}.quick-start-head{gap:8px}.quick-start-actions{min-width:0}
+ .modal{max-height:calc(100dvh - 20px)}.export-body input,.export-body select{min-height:36px}.modal-head button{min-width:36px;min-height:36px}
+ .proj-tab-x{min-width:28px;min-height:28px}.checkpoint-list button{min-height:36px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.dock-tab{display:flex;align-items:center;gap:3px}.im-name.im-edit{width:100%;text-align:left;background:transparent;color:var(--text)}
+@media(max-width:850px){.toolbar .support-pop,.toolbar .problems-pop{position:fixed;top:64px;left:8px;right:8px;max-width:calc(100vw - 16px);min-width:0;max-height:calc(100dvh - 80px);overflow:auto}}
+
+.dock-body,.dock-body>.panel{min-width:0}.dock-x:focus-visible{opacity:1}
+@media(max-width:850px){.timeline-head{flex-wrap:wrap;max-height:42dvh;overflow:auto}.timeline-head>*{flex-shrink:0}.dock-zone.bottom .dock-body{overflow:hidden}.dock-tabs{flex-shrink:0}.tool-loading{max-width:calc(100vw - 24px)}}
+
+@media(max-width:850px){.app:not([data-compact-panel=canvas])>.quick-start{display:none}.help-modal{width:calc(100vw - 20px)}.help-body{min-width:0}.help-nav{max-width:34vw}.help-main{min-width:0}}

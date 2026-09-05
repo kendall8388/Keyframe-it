@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { useDialogFocus } from './useDialogFocus'
 import { useStore } from '../store'
 
 // ---- documentation content (grounded in the actual features) ----------------
@@ -423,6 +424,8 @@ const sectionText = (s: DocSection) => (s.title + ' ' + s.blocks.map(blockText).
 
 export function HelpModal() {
   const open = useStore((s) => s.helpOpen)
+  const dialog = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialog,open)
   const close = () => useStore.getState().setHelpOpen(false)
   const [query, setQuery] = useState('')
   const [activeId, setActiveId] = useState(SECTIONS[0].id)
@@ -436,10 +439,10 @@ export function HelpModal() {
 
   return (
     <div className="modal-overlay" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="modal help-modal">
+      <div ref={dialog} tabIndex={-1} className="modal help-modal" role="dialog" aria-label="Help and documentation" aria-modal="true" onKeyDown={e=>{e.stopPropagation();if(e.key === 'Escape') close()}}>
         <div className="modal-head">
           <span>❓ Help &amp; Documentation</span>
-          <button className="ob-x" onClick={close}>✕</button>
+          <button className="ob-x" aria-label="Close help" onClick={close}>✕</button>
         </div>
         <div className="help-search">
           <input

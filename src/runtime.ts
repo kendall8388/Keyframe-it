@@ -66,9 +66,12 @@ function resolveImageId(doc: SkeletonDoc, skinId: string | null, slot: Slot): st
   return resolveSkinLayer(doc, skinId, slot).imageId
 }
 
+const decodedImages = new WeakMap<SkeletonDoc, Promise<Map<string, HTMLImageElement>>>()
 function loadImages(doc: SkeletonDoc): Promise<Map<string, HTMLImageElement>> {
+  const cached = decodedImages.get(doc)
+  if (cached) return cached
   const map = new Map<string, HTMLImageElement>()
-  return Promise.all(
+  const pending = Promise.all(
     doc.images.map(
       (a) =>
         new Promise<void>((res) => {
@@ -81,7 +84,9 @@ function loadImages(doc: SkeletonDoc): Promise<Map<string, HTMLImageElement>> {
           img.src = a.src
         }),
     ),
-  ).then(() => map)
+  ).then(() => {if(map.size !== doc.images.length) decodedImages.delete(doc);return map})
+  decodedImages.set(doc,pending)
+  return pending
 }
 
 interface Bounds {

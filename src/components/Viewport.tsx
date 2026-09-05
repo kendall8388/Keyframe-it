@@ -326,6 +326,7 @@ export function Viewport() {
     const down = (e: KeyboardEvent) => {
       const s = useStore.getState()
       const tag = (e.target as HTMLElement)?.tagName
+      if (e.defaultPrevented || (e.target as HTMLElement)?.closest?.('button,a,summary,[role=button],[role=separator]') || (e.target as HTMLElement)?.isContentEditable) return
       if (e.code === 'Space' && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && !(e.target as HTMLElement)?.isContentEditable) {
         space.current = true
         if (!e.repeat) spacePanned.current = false
@@ -420,7 +421,7 @@ export function Viewport() {
       if (wasPan) return // space+drag = pan, not a play/pause tap
       const t = e.target as HTMLElement
       const tag = t?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || t?.isContentEditable) return
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t?.closest?.('button,a,summary,[role=button],[role=separator]') || t?.isContentEditable) return
       if (document.querySelector('.modal-overlay')) return // don't drive playback behind a modal
       if (document.querySelector('.ie-fullscreen:not(.ie-hidden)')) return // image editor owns the screen
       const s = useStore.getState()

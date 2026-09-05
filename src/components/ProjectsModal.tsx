@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useDialogFocus } from './useDialogFocus'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import {
   listProjects,
@@ -17,6 +18,8 @@ function timeAgo(ts: number): string {
 
 export function ProjectsModal() {
   const open = useStore((s) => s.projectsOpen)
+  const dialog = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialog,open)
   const close = () => useStore.getState().setProjectsOpen(false)
   const projectId = useStore((s) => s.projectId)
   const projectName = useStore((s) => s.projectName)
@@ -51,10 +54,10 @@ export function ProjectsModal() {
 
   return (
     <div className="modal-overlay" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="modal projects-modal">
+      <div ref={dialog} tabIndex={-1} className="modal projects-modal" role="dialog" aria-label="Projects" aria-modal="true" onKeyDown={e => {e.stopPropagation();if(e.key === 'Escape') close()}}>
         <div className="modal-head">
           <span>📁 Projects</span>
-          <button className="ob-x" onClick={close}>✕</button>
+          <button className="ob-x" aria-label="Close projects" onClick={close}>✕</button>
         </div>
         <div className="projects-body">
           <div className="hint">

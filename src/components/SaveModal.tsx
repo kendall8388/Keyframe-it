@@ -1,3 +1,4 @@
+import { useDialogFocus } from './useDialogFocus'
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { saveDocument, toJsonFilename } from '../io'
@@ -6,6 +7,8 @@ const NATIVE = typeof (window as unknown as { showSaveFilePicker?: unknown }).sh
 
 export function SaveModal() {
   const open = useStore((s) => s.saveOpen)
+  const dialog = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialog,open)
   const close = () => useStore.getState().setSaveOpen(false)
   const projectName = useStore((s) => s.projectName)
   const setProjectName = useStore((s) => s.setProjectName)
@@ -48,10 +51,10 @@ export function SaveModal() {
 
   return (
     <div className="modal-overlay" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="modal save-modal">
+      <div ref={dialog} tabIndex={-1} className="modal save-modal" role="dialog" aria-label="Save document" aria-modal="true" onKeyDown={e => {e.stopPropagation();if(e.key === 'Escape') close()}}>
         <div className="modal-head">
           <span>💾 Save document</span>
-          <button className="ob-x" onClick={close}>✕</button>
+          <button className="ob-x" aria-label="Close save document" onClick={close}>✕</button>
         </div>
         <div className="ai-body">
           <label className="field">

@@ -12,7 +12,6 @@ import { Inspector } from './components/Inspector'
 import { Viewport } from './components/Viewport'
 import { Timeline } from './components/Timeline'
 import { GraphEditor } from './components/GraphEditor'
-import { ImageSlicer } from './components/ImageSlicer'
 import { ExportModal } from './components/ExportModal'
 import { FxPanel } from './components/FxModal'
 import { WelcomeModal } from './components/WelcomeModal'
@@ -20,18 +19,17 @@ import { ProjectsModal } from './components/ProjectsModal'
 import { AiModal } from './components/AiModal'
 import { UseWithAiModal } from './components/UseWithAiModal'
 import { AiRigModal } from './components/AiRigModal'
-import { HelpModal } from './components/HelpModal'
 import { SaveModal } from './components/SaveModal'
 import { PoserPanel } from './components/PoserModal'
 import { TransitionsPanel } from './components/TransitionsPanel'
 import { ProjectTabs } from './components/ProjectTabs'
-import { ImageEditor } from './components/ImageEditor'
 import { ImagesModal } from './components/ImagesModal'
 import { SlidersPanel } from './components/SlidersModal'
 import { TransformPanel } from './components/TransformConstraintsModal'
 import { MetricsPanel } from './components/MetricsPanel'
 import { Toasts } from './components/Toasts'
 import { QuickStartGuide } from './components/QuickStartGuide'
+import { DeferredTools } from './components/DeferredTools'
 
 const clampW = (w: number) => Math.max(160, Math.min(760, w))
 const clampH = (h: number) => Math.max(120, Math.min(window.innerHeight - 180, h))
@@ -91,7 +89,7 @@ function Resizer({ onDrag, vertical }: { onDrag: (d: number) => void; vertical?:
   const start = useRef(0)
   const down = (e: React.PointerEvent) => { start.current = vertical ? e.clientY : e.clientX; (e.target as HTMLElement).setPointerCapture(e.pointerId); e.preventDefault() }
   const move = (e: React.PointerEvent) => { if (!(e.buttons & 1)) return; const p = vertical ? e.clientY : e.clientX; onDrag(p - start.current); start.current = p }
-  return <div className={vertical ? 'panel-resizer vert' : 'panel-resizer'} onPointerDown={down} onPointerMove={move} title="Drag to resize" />
+  return <div className={vertical ? 'panel-resizer vert' : 'panel-resizer'} onPointerDown={down} onPointerMove={move} title="Drag or use arrow keys to resize" role="separator" aria-label={vertical ? 'Resize timeline' : 'Resize side panel'} aria-orientation={vertical ? 'horizontal' : 'vertical'} tabIndex={0} onKeyDown={e => { const delta = e.key === (vertical ? 'ArrowDown' : 'ArrowRight') ? 16 : e.key === (vertical ? 'ArrowUp' : 'ArrowLeft') ? -16 : 0; if(delta){e.preventDefault();e.stopPropagation();onDrag(delta)} }} />
 }
 
 /** Live count badge on a tab — currently just the Problems panel's problem tally. */
@@ -131,13 +129,14 @@ function DockZone({ zone, dock, style, maximized, onMoveZone, onActivate, onClos
                   onDragLeave={() => setDropOn((d) => (d?.id === id ? null : d))}
                   onDragEnd={() => setDropOn(null)}
                   onDrop={(e) => { e.preventDefault(); e.stopPropagation(); const dragged = e.dataTransfer.getData('text/panel'); if (dragged && dragged !== id) onReorder(zone, g.gid, dragged, id, leadingHalf(e)); setDropOn(null) }}
-                  onClick={() => onActivate(zone, g.gid, id)}
-                  onDoubleClick={() => onToggleMax(zone)}
+
                   onContextMenu={(e) => { e.preventDefault(); onActivate(zone, g.gid, id); onCtx(zone, g.gid, id, e.clientX, e.clientY) }}
                   title={`${PANELS[id].title} — drag onto a tab to join · onto the top/bottom of a panel to split · double-click to maximize · right-click for options`}>
+                  <button className="dock-tab-select" aria-pressed={id === active} aria-label={PANELS[id].title} onClick={() => onActivate(zone,g.gid,id)} onDoubleClick={() => onToggleMax(zone)} onKeyDown={e => {if(e.key === 'ArrowLeft' || e.key === 'ArrowRight'){e.preventDefault();e.stopPropagation();const next = ids[(ids.indexOf(id)+(e.key === 'ArrowRight'?1:ids.length-1))%ids.length];onActivate(zone,g.gid,next);const buttons = e.currentTarget.closest('.dock-tabs')?.querySelectorAll<HTMLButtonElement>('.dock-tab-select'); buttons?.[ids.indexOf(next)]?.focus()} if(e.key === 'F10' && e.shiftKey){e.preventDefault(); const r=e.currentTarget.getBoundingClientRect();onCtx(zone,g.gid,id,r.left,r.bottom)}}}>
                   <span className="dock-tab-icon">{PANELS[id].title.slice(0, PANELS[id].title.indexOf(' '))}</span>
                   {id === active && <span className="dock-tab-label">{PANELS[id].title.slice(PANELS[id].title.indexOf(' ') + 1)}</span>}
-                  <span className="dock-x" title="Close panel" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onClose(id) }}>×</span>
+                  </button>
+                  <button className="dock-x" aria-label={`Close ${PANELS[id].title} panel`} title="Close panel" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onClose(id) }}>×</button>
                 </div>
               ))}
             </div>
@@ -183,6 +182,7 @@ export default function App() {
   const setInsp = persistW(setInspW, 'spine-studio:inspW', clampW)
   const setBottomH = persistW(setBottomHRaw, 'spine-studio:bottomH', clampH)
 
+  const [compactPanel, setCompactPanel] = useState<'canvas' | Zone>('canvas')
   const [dock, setDock] = useState<Dock>(loadDock)
   const mode = useStore((s) => s.mode)
   const quickStartOpen = useStore((s) => s.quickStartOpen)
@@ -191,6 +191,7 @@ export default function App() {
   // so the timeline is never the only way in. A custom panel docked to the bottom keeps it visible.
   const bottomIds = dock.bottom.flatMap((g) => g.ids)
   const showBottom = dock.bottom.length > 0 && !(mode === 'setup' && bottomIds.every((id) => id === 'timeline' || id === 'graph'))
+  useEffect(() => {if(compactPanel !== 'canvas' && (compactPanel === 'bottom' ? !showBottom : !dock[compactPanel].length)) setCompactPanel('canvas')},[compactPanel,dock,showBottom])
   const saveDock = (d: Dock) => { localStorage.setItem('spine-studio:dock', JSON.stringify(d)); return d }
   const moveToZone = (id: string, to: Zone) => { if (PANELS[id]) setDock((d) => saveDock(moveToZoneEnd(d, to, id))) }
   const activate = (zone: Zone, gid: string, id: string) => setDock((d) => saveDock(activateInGroup(d, zone, gid, id)))
@@ -254,7 +255,7 @@ export default function App() {
   }
 
   return (
-    <div className="app">
+    <div className="app" data-compact-panel={compactPanel}>
       <Toolbar />
       <div className="layout-presets">
         <details className="panels-menu">
@@ -278,6 +279,9 @@ export default function App() {
         <button className="mini" onClick={saveCurrentPreset} title="Save the current PANEL LAYOUT as a workspace preset. This does NOT save your project — projects autosave, and files export from the 💾 menu.">＋ save layout</button>
         {presetSel && presets[presetSel] && <button className="mini danger" onClick={deletePreset} title="Delete this layout preset">✕</button>}
       </div>
+      <nav className="compact-panels" aria-label="Editor panels">
+        {(['canvas','left','right','bottom'] as const).filter(zone => zone === 'canvas' || (zone === 'bottom' ? showBottom : dock[zone].length > 0)).map(zone => <button key={zone} aria-pressed={compactPanel === zone} onClick={() => setCompactPanel(zone)}>{({canvas:'Canvas',left:'Hierarchy',right:'Inspector',bottom:'Timeline'})[zone]}</button>)}
+      </nav>
       <QuickStartGuide />
       <div className="main">
         <DockZone zone="left" dock={dock} style={{ width: hierW }} maximized={maxZone === 'left'} onMoveZone={moveToZone} onActivate={activate} onClose={closePanel} onToggleMax={toggleMax} onCtx={openCtx} onReorder={reorderPanel} onSplit={splitPanel} onJoinBody={joinBody} />
@@ -313,17 +317,15 @@ export default function App() {
         </div>,
         document.body,
       )}
-      <ImageSlicer />
       <ExportModal />
       <WelcomeModal />
       <ProjectsModal />
       <AiModal />
       <AiRigModal />
       <UseWithAiModal />
-      <HelpModal />
       <SaveModal />
       <ImagesModal />
-      <ImageEditor />
+      <DeferredTools />
       <Toasts />
     </div>
   )

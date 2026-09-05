@@ -18,16 +18,18 @@ export function ProjectTabs() {
           key={t.id}
           className={'proj-tab' + (t.id === activeId ? ' on' : '')}
           title={t.name + (t.id === activeId ? ' — double-click to rename' : ' — click to switch')}
-          onClick={() => t.id !== activeId && void switchTab(t.id)}
+        >
+          <button className="proj-tab-select" aria-pressed={t.id === activeId} onClick={() => t.id !== activeId && void switchTab(t.id)}
+          onKeyDown={e => {if(e.key === 'F2' && t.id === activeId){e.preventDefault();const n=window.prompt('Rename project',t.name);if(n?.trim()) rename(n.trim())}}}
           onDoubleClick={() => {
             if (t.id !== activeId) return
             const n = window.prompt('Rename project', t.name)
             if (n != null) rename(n.trim() || t.name)
           }}
         >
-          <span className="proj-tab-name">{t.name}</span>
+          <span className="proj-tab-name">{t.name}</span></button>
           {tabs.length > 1 && (
-            <button className="proj-tab-x" title="Close tab" onClick={(e) => { e.stopPropagation(); void closeTab(t.id) }}>×</button>
+            <button className="proj-tab-x" title="Close tab" aria-label={`Close project ${t.name}`} onClick={(e) => { e.stopPropagation(); void closeTab(t.id) }}>×</button>
           )}
         </div>
       ))}

@@ -1,3 +1,4 @@
+import { useDialogFocus } from './useDialogFocus'
 import { useRef, useState } from 'react'
 import { useStore } from '../store'
 import { fileToAsset } from '../engine/imageCache'
@@ -6,6 +7,8 @@ import { fileToAsset } from '../engine/imageCache'
  * part editor, import new ones, or start from a blank canvas. */
 export function ImagesModal() {
   const open = useStore((s) => s.imagesOpen)
+  const dialog = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialog,open)
   const setOpen = useStore((s) => s.setImagesOpen)
   const images = useStore((s) => s.doc.images)
   const slots = useStore((s) => s.doc.slots)
@@ -58,7 +61,7 @@ export function ImagesModal() {
 
   return (
     <div className="modal-overlay" onPointerDown={(e) => e.target === e.currentTarget && setOpen(false)}>
-      <div className="modal images-modal">
+      <div ref={dialog} tabIndex={-1} className="modal images-modal" role="dialog" aria-label="Images" aria-modal="true" onKeyDown={e=>{e.stopPropagation();if(e.key === 'Escape') setOpen(false)}}>
         <div className="modal-head">
           <span>🖼 Images</span>
           <button className="ob-x" onClick={() => setOpen(false)}>✕</button>
@@ -82,7 +85,7 @@ export function ImagesModal() {
                 <div className="im-thumb">
                   <img src={img.src} alt={img.name} />
                 </div>
-                <div className="im-name">{img.name}</div>
+                <button className="im-name im-edit" aria-label={`Edit image ${img.name}`} onClick={e=>{e.stopPropagation();openImageEditor(img.id)}}>{img.name}</button>
                 <div className="im-meta">
                   {img.width}×{img.height}
                   {!usedIds.has(img.id) && <span className="im-unused"> · unused</span>}
