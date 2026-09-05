@@ -474,3 +474,290 @@ scripting API — useful for batch-animating symbol sets.
 Animate your first symbol now
 More: free Spine alternative ·
 author animations for pixi-spine
+
+
+---
+
+# Animation examples you can make your own · Keyframe.it
+Source: https://www.keyframe.it.com/examples
+
+Animation examples you can make your own · Keyframe.it
+-
+-
+- Skip to contentKeyframe.itExamplesLearnOpen editor ↗Start with something moving
+## Animation examples
+Look inside a finished rig. Change one thing. Make it yours.
+AllCharactersGame symbolsAdvanced
+Breathing monkeyLive animation
+CharactersPlay
+Interactive preview loads when visible.
+CharactersBreathing monkeyA hand-rigged character with a gentle breathing idle and blink. A friendly first project for learning bones and keyframes.
+Explore this example →
+Gem win animationLive animation
+Game symbolsPlay
+Interactive preview loads when visible.
+Game symbolsGem win animationA sparkling gem with ready-made idle, land, anticipation and win clips. Explore squash, stretch, glow and a moving shine.
+Explore this example →
+Coin animation packLive animation
+Game symbolsPlay
+Interactive preview loads when visible.
+Game symbolsCoin animation packA gold coin with four animation clips, additive glow and sparkle effects. Start with the pack, then make the timing your own.
+Explore this example →
+Cat characterLive animation
+CharactersPlay
+Interactive preview loads when visible.
+CharactersCat characterAn editable character example for exploring the relationship between artwork, bones and animated poses.
+Explore this example →
+Noir characterLive animation
+AdvancedPlay
+Interactive preview loads when visible.
+AdvancedNoir characterA more detailed character with weighted meshes, spring motion and smoke clips. Open it when you are ready to explore a larger rig.
+Explore this example →
+Cherry animation packLive animation
+Game symbolsPlay
+Interactive preview loads when visible.
+Game symbolsCherry animation packA cherry symbol with an editable rig and four clips. A compact example for learning timing, bounce and game feedback.
+Explore this example →
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub
+
+
+---
+
+# Breathing monkey — editable animation example · Keyframe.it
+Source: https://www.keyframe.it.com/examples/monkey
+
+Breathing monkey — editable animation example · Keyframe.it
+-
+-
+- Skip to contentKeyframe.itExamplesLearnOpen editor ↗← All examplesCharacters
+## A character with a little life
+A hand-rigged character with a gentle breathing idle and blink. A friendly first project for learning bones and keyframes.
+Edit this animation ↗
+Opens a new project. Your existing work stays in its own tab.
+Breathing monkeyLive animation
+Clip Play
+Interactive preview loads when visible.
+### What you can try
+- See how a complete character is split into parts and connected with bones.
+- Scrub the idle animation, select a bone and adjust one keyed pose.
+- Export a GIF to share, or a Spine bundle to bring the character into your game.
+Follow the step-by-step guide →
+Made with Keyframe.it. Explore the rig, change the timing and export your own version.
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub
+
+
+---
+
+# Gem win animation — editable animation example · Keyframe.it
+Source: https://www.keyframe.it.com/examples/gem
+
+Gem win animation — editable animation example · Keyframe.it
+-
+-
+- Skip to contentKeyframe.itExamplesLearnOpen editor ↗← All examplesGame symbols
+## Make a game reward sparkle
+A sparkling gem with ready-made idle, land, anticipation and win clips. Explore squash, stretch, glow and a moving shine.
+Edit this animation ↗
+Opens a new project. Your existing work stays in its own tab.
+Gem win animationLive animation
+Clip Play
+Interactive preview loads when visible.
+### What you can try
+- Switch between the four clips to see how one rig tells different moments.
+- Adjust the symbol bone's scale keys to change the squash and stretch.
+- Export a Spine 4.2 bundle with an atlas and a ready-to-open preview.
+Follow the step-by-step guide →
+Made with Keyframe.it. Explore the rig, change the timing and export your own version.
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub
+
+
+---
+
+# Coin animation pack — editable animation example · Keyframe.it
+Source: https://www.keyframe.it.com/examples/coin
+
+Coin animation pack — editable animation example · Keyframe.it
+-
+-
+- Skip to contentKeyframe.itExamplesLearnOpen editor ↗← All examplesGame symbols
+## Give a coin a winning moment
+A gold coin with four animation clips, additive glow and sparkle effects. Start with the pack, then make the timing your own.
+Edit this animation ↗
+Opens a new project. Your existing work stays in its own tab.
+Coin animation packLive animation
+Clip Play
+Interactive preview loads when visible.
+### What you can try
+- Play idle, land, anticipation and win from the timeline selector.
+- Move a keyframe to change the timing of the celebration.
+- Keep the editable project JSON alongside your game-ready export.
+Follow the step-by-step guide →
+Made with Keyframe.it. Explore the rig, change the timing and export your own version.
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub
+
+
+---
+
+# Cat character — editable animation example · Keyframe.it
+Source: https://www.keyframe.it.com/examples/cat
+
+Cat character — editable animation example · Keyframe.it
+-
+-
+- Skip to contentKeyframe.itExamplesLearnOpen editor ↗← All examplesCharacters
+## Explore a complete character rig
+An editable character example for exploring the relationship between artwork, bones and animated poses.
+Edit this animation ↗
+Opens a new project. Your existing work stays in its own tab.
+Cat characterLive animation
+Clip Play
+Interactive preview loads when visible.
+### What you can try
+- Select a part in the hierarchy to find its bone and artwork.
+- Explore the supplied clips and compare their keyed poses.
+- Save a project copy before experimenting with the rig.
+Follow the step-by-step guide →
+Made with Keyframe.it. Explore the rig, change the timing and export your own version.
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub
+
+
+---
+
+# Noir character — editable animation example · Keyframe.it
+Source: https://www.keyframe.it.com/examples/noir
+
+Noir character — editable animation example · Keyframe.it
+-
+-
+- Skip to contentKeyframe.itExamplesLearnOpen editor ↗← All examplesAdvanced
+## Look inside a production rig
+A more detailed character with weighted meshes, spring motion and smoke clips. Open it when you are ready to explore a larger rig.
+Edit this animation ↗
+Opens a new project. Your existing work stays in its own tab.
+Noir characterLive animation
+Clip Play
+Interactive preview loads when visible.
+### What you can try
+- Inspect the meshes and see how their vertices follow the bones.
+- Play the clips to observe the spring-driven secondary motion.
+- Compare the editor result with the preview included in a Spine export.
+Follow the step-by-step guide →
+Made with Keyframe.it. Explore the rig, change the timing and export your own version.
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub
+
+
+---
+
+# Cherry animation pack — editable animation example · Keyframe.it
+Source: https://www.keyframe.it.com/examples/cherry
+
+Cherry animation pack — editable animation example · Keyframe.it
+-
+-
+- Skip to contentKeyframe.itExamplesLearnOpen editor ↗← All examplesGame symbols
+## Build a playful symbol animation
+A cherry symbol with an editable rig and four clips. A compact example for learning timing, bounce and game feedback.
+Edit this animation ↗
+Opens a new project. Your existing work stays in its own tab.
+Cherry animation packLive animation
+Clip Play
+Interactive preview loads when visible.
+### What you can try
+- Compare a quiet idle with a more expressive win animation.
+- Adjust transform keys and use Undo to explore variations.
+- Export a GIF preview and keep the editable project for your next iteration.
+Follow the step-by-step guide →
+Made with Keyframe.it. Explore the rig, change the timing and export your own version.
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub
+
+
+---
+
+# Learn 2D animation with Keyframe · Keyframe.it
+Source: https://www.keyframe.it.com/learn
+
+Learn 2D animation with Keyframe · Keyframe.it
+-
+-
+- Skip to contentKeyframe.itExamplesLearnOpen editor ↗From first keyframe to game-ready
+## Make something move.
+Three small projects to help you learn the workflow.
+Learn by doingGive a character a breathing idleStart with a rigged monkey, change a pose and export your first loop.
+Learn by doingTake a game symbol from Keyframe to PixiJSPreview a gem, export a Spine bundle and verify it before adding it to your game.
+Learn by doingBuild and review an animation with an AI agentConnect an MCP client, give it a clear brief and inspect the result before export.
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub
+
+
+---
+
+# Give a character a breathing idle · Keyframe.it
+Source: https://www.keyframe.it.com/learn/animate-a-character
+
+Give a character a breathing idle · Keyframe.it
+-
+-
+- Skip to contentKeyframe.itExamplesLearnOpen editor ↗← All guidesA practical walkthrough
+## Give a character a breathing idle
+Start with a rigged monkey, change a pose and export your first loop.
+Open the monkey example ↗
+### 1. Open the example and watch a loop
+Open the monkey example below. Play its idle clip, then pause and scrub the timeline. Notice which parts move together. The hierarchy connects each piece of artwork to the bone that moves it.
+### 2. Make a small change
+Select a body bone in the hierarchy and switch to Animate mode. Select an existing keyframe near the middle of the idle clip. Make a small change to vertical position or scale in the inspector. Start with a subtle change; large breathing movements tend to look like jumping.
+### 3. Check the seam
+Scrub from the last frame back to the first. Their poses should match for a seamless loop. If your edit makes the character snap, undo it and change a middle pose instead. Play several loops and check that feet and other planted parts stay steady.
+### 4. Export and keep an editable copy
+Open Export, choose GIF and render the active animation. Use project JSON to keep an editable backup; a GIF contains rendered frames, not the bones and keyframes. Your project also autosaves in this browser.
+Next experiment: delay a head movement slightly after the body movement. That small offset can make the motion feel less mechanical.
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub
+
+
+---
+
+# Take a game symbol from Keyframe to PixiJS · Keyframe.it
+Source: https://www.keyframe.it.com/learn/export-to-pixijs
+
+Take a game symbol from Keyframe to PixiJS · Keyframe.it
+-
+-
+- Skip to contentKeyframe.itExamplesLearnOpen editor ↗← All guidesA practical walkthrough
+## Take a game symbol from Keyframe to PixiJS
+Preview a gem, export a Spine bundle and verify it before adding it to your game.
+Open the gem example ↗
+### 1. Choose the motion
+Open the gem example and switch clips in the timeline. Adjust the scale or timing of a win keyframe, then play the clip again. Save the editable project JSON alongside your game assets.
+### 2. Match the runtime version
+Open Export and select Spine. Choose Spine 4.2 for a compatible Spine 4.2 runtime, such as spine-pixi-v8 with PixiJS 8. Choose 3.8 for a compatible legacy runtime. The skeleton version and runtime version must agree; follow the runtime documentation for installation and licensing.
+### 3. Inspect the bundle
+The ZIP contains a skeleton, an atlas, texture pages and a test.html preview. Extract the files together. Serve the folder with a local web server and open the preview to check the clips, transparency and framing before integrating them into your game.
+### 4. Bring it into the game
+Put the skeleton, atlas and textures in your game's public assets folder. Load them with your chosen Spine runtime, then play a clip using the name shown in the editor. Keep relative texture paths intact.
+Export limits: clips bake constraints and secondary motion into keys. Meshed parts currently export as static regions, so compare the exported result with the editor if your artwork depends on mesh deformation.
+PixiJS integration guide →
+Official spine-pixi documentation →
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub
+
+
+---
+
+# Build and review an animation with an AI agent · Keyframe.it
+Source: https://www.keyframe.it.com/learn/animate-with-an-agent
+
+Build and review an animation with an AI agent · Keyframe.it
+-
+-
+- Skip to contentKeyframe.itExamplesLearnOpen editor ↗← All guidesA practical walkthrough
+## Build and review an animation with an AI agent
+Connect an MCP client, give it a clear brief and inspect the result before export.
+Open the coin example ↗The Keyframe MCP connector uses a dedicated Chrome profile so projects can persist between sessions. Install Node.js 18 or newer and Google Chrome, then add this server in your MCP client's settings and reconnect it:
+{"mcpServers":{"keyframe":{"command":"npx","args":["-y","keyframe-mcp"]}}}
+### 1. Give it a specific brief
+Try this: Open Keyframe and load the coin example into a new project. Inspect the available bones and clips. Make a two-second looping celebration with a gentle squash, rise and settle. Keep the symbol inside the frame. Preserve the existing clips.
+### 2. Ask for evidence
+Ask the agent to run keyframe_check_animation and keyframe_contact_sheet, then render a motion preview. Check the loop seam, framing and timing. A successful tool call does not guarantee a good animation; refine the brief and inspect the result.
+### 3. Keep the editable result
+Ask for a project JSON export and a GIF preview. Use keyframe_open_result to save and open visible Chrome for manual edits. The connector's profile is separate from your usual browser; import the project JSON there to transfer the project.
+The connector is free. Model usage follows the pricing of your chosen AI client. The editor's optional built-in AI is a separate feature that uses your own provider key.
+Connector setup and tool reference →
+Browser scripting reference →
+Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsGitHub

@@ -53,7 +53,7 @@
         "Inverse kinematics (IK) for planted feet and hands",
         "Spring physics for secondary motion (tails, hair, cloth)",
         "Keyframe timeline and curve graph editor",
-        "Scripting API (150+ methods) for AI agents to rig, animate and export",
+        "Scripting API and MCP tools for AI agents to rig, animate and export",
         "AI-assisted rigging from an image",
         "AI-assisted animation from a text description",
         "One-click slot-symbol animation pack (idle, win, drop, destroy)",
@@ -72,63 +72,7 @@
          pages (/spine-alternative etc.) keep their own markup, where the copy stays visible.
          Google also stopped showing FAQ rich results for non-government/health sites in 2023, so
          there is nothing to lose here. -->
-  </head>
-  <body>
-    <div id="root"></div>
-
-    <!-- The homepage's crawlable content. It serves three audiences: AI crawlers that run zero JS
-         (GPTBot/ClaudeBot/PerplexityBot), Bing (unreliable renderer), and Googlebot — which DOES
-         render, so this block must survive rendering. It paints until the app mounts, then App.tsx
-         hides it with display:none + inert rather than removing it, so the copy and, critically,
-         the internal links to the guide pages stay in the DOM Google indexes. Do not go back to
-         .remove(): that is what left the homepage with 0 internal links in Search Console and the
-         guide pages uncrawled. -->
-    <main id="static-intro" style="max-width:760px;margin:0 auto;padding:32px;font-family:system-ui,sans-serif;color:#c9d4e0;background:#141a23;line-height:1.6">
-      <h1>Keyframe.it — free browser-based 2D skeletal animation for game sprites</h1>
-      <p><strong>Keyframe.it</strong> is a free, browser-based 2D skeletal animation editor. You rig your
-      artwork with bones, deform it with weighted meshes, animate it on a keyframe timeline, and export
-      straight to <strong>pixi-spine</strong> — all in the browser, with no install and no signup. It's
-      especially suited to animating slot-machine and game symbols (including stake-engine games).</p>
-
-      <h2>What you can do</h2>
-      <ul>
-        <li><strong>Rig</strong> characters and symbols with bones (forward kinematics) and inverse kinematics (IK).</li>
-        <li><strong>Mesh-deform</strong> art with bone weighting/skinning for natural bending and squash &amp; stretch.</li>
-        <li><strong>Animate</strong> on a keyframe timeline and curve graph editor, with spring physics for secondary motion (tails, hair, cloth).</li>
-        <li><strong>Drive it with your AI</strong> — a scripting API with 150+ methods (and an MCP server) lets Claude Code, Cursor and other agents slice, rig, animate and export for you.</li>
-        <li><strong>AI-assisted rigging</strong> from an image and <strong>AI-assisted animation</strong> from a text description, built in — plus a one-click slot-symbol pack (idle, win, drop, destroy).</li>
-        <li><strong>Slot-symbol starters</strong> — pick a symbol size and get idle, land, anticipation and win clips already keyed, plus a one-click win-FX library.</li>
-        <li><strong>Import &amp; export Spine</strong> bundles (.json or binary .skel + .atlas + .png) for pixi-spine and other Spine runtimes; also export GIF, sprite sheet and video; import PSD layers as parts.</li>
-      </ul>
-
-      <h2>Who it's for</h2>
-      <p>Game developers, slot/casino-game artists, and 2D animators who want a fast, <strong>free,
-      browser-based alternative to Spine</strong> for rigging and animating sprites and exporting to game
-      engines via pixi-spine. Try a live demo:
-      <a href="https://www.keyframe.it.com/?example=noir">noir character (production rig)</a> ·
-      <a href="https://www.keyframe.it.com/?example=monkey">rigged monkey character</a> ·
-      <a href="https://www.keyframe.it.com/?example=cat">cat character</a> ·
-      <a href="https://www.keyframe.it.com/?example=gem">slot symbol</a>.</p>
-
-      <h2>Frequently asked questions</h2>
-      <p><strong>Is Keyframe.it free?</strong> Yes — Keyframe.it is free to use in your browser, with no
-      install and no signup, and your work autosaves locally. The optional built-in AI rigging and
-      animation use your own Anthropic API key.</p>
-      <p><strong>Is Keyframe.it a free alternative to Spine?</strong> For browser-based workflows, yes. It
-      covers bone rigging, weighted mesh deformation, IK, constraints, a dope sheet and curve editor, and
-      exports Spine-compatible bundles that load in pixi-spine and other Spine runtimes.</p>
-      <p><strong>Does it export to Spine / pixi-spine?</strong> Yes — it exports Spine 3.8 and 4.2 bundles
-      (.json or binary .skel + .atlas + .png) that load directly in pixi-spine, and it can import existing
-      Spine exports.</p>
-      <p><strong>Do I need to install anything?</strong> No — Keyframe.it runs entirely in a modern web
-      browser, and your work autosaves locally in the browser.</p>
-
-      <p>Learn more:
-      <a href="https://www.keyframe.it.com/spine-alternative">free Spine alternative</a> ·
-      <a href="https://www.keyframe.it.com/pixi-spine">author animations for pixi-spine</a> ·
-      <a href="https://www.keyframe.it.com/slot-symbol-animation">slot symbol animation</a>.</p>
-    </main>
-
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+  <link id="discovery-theme" rel="stylesheet" href="/discovery.css">
+</head>
+  <body data-page="landing"><div id="static-intro"><a class="skip-link" href="#main">Skip to content</a><header class="site-nav"><a class="brand-link" href="/?tour=1"><img src="/icon-192.png" alt="" width="34" height="34">Keyframe<span>.it</span></a><nav aria-label="Main navigation"><a class="nav-link" href="/examples">Examples</a><a class="nav-link" href="/learn">Learn</a><a class="button" href="/?editor=1" data-event="editor_open" data-placement="navigation">Open editor ↗</a></nav></header><main id="main"><section class="hero"><div><p class="eyebrow">Free · In your browser · No account</p><h1>Your art.<br>A little <em>more alive.</em></h1><p class="lead">Turn characters and game symbols into 2D animations. Rig bones, shape motion and export for your game—all in Keyframe.it.</p><div class="actions"><a class="button primary" href="/?example=gem" data-event="example_open" data-id="gem" data-placement="hero">Try the animated demo ↗</a><a class="button" href="/?editor=1" data-event="editor_open" data-placement="hero">Open editor</a></div><p class="fine">No download. Projects autosave in this browser.</p></div><div class="preview" data-example="gem" data-name="Gem win animation"  data-animation="win"><div class="preview-top"><b>Gem win animation</b><span>Live animation</span></div><canvas width="600" height="600" role="img" aria-label="Animated preview of Gem win animation"></canvas><div class="preview-bottom"><span><label>Clip <select aria-label="Preview animation"></select></label></span><button data-play disabled aria-label="Play Gem win animation preview">Play</button></div><div class="preview-status" data-status role="status">Interactive preview loads when visible.</div></div></section><div class="feature-band"><section class="section"><div class="grid steps"><div class="step"><h3>Start with your art</h3><p>Import images or PSD layers. Build a bone rig, or explore a ready-made example.</p></div><div class="step"><h3>Find the right motion</h3><p>Keyframe a pose, bend a mesh and add secondary motion. Work by hand or with an AI agent.</p></div><div class="step"><h3>Take it into your game</h3><p>Export a Spine bundle, sprite sheet, GIF, video or standalone HTML player.</p></div></div></section></div><section class="section"><div class="section-heading"><div><p class="eyebrow">Made to be played with</p><h2>Skip the blank canvas.</h2><p>Live examples. Editable bones, artwork and keyframes.</p></div><a href="/examples">Browse all examples →</a></div><div class="grid"><article class="card" data-category="Characters"><div class="preview" data-example="monkey" data-name="Breathing monkey" data-source="/MonkeyBones.json" ><div class="preview-top"><b>Breathing monkey</b><span>Live animation</span></div><canvas width="600" height="600" role="img" aria-label="Animated preview of Breathing monkey"></canvas><div class="preview-bottom"><span>Characters</span><button data-play disabled aria-label="Play Breathing monkey preview">Play</button></div><div class="preview-status" data-status role="status">Interactive preview loads when visible.</div></div><div class="card-copy"><span class="eyebrow">Characters</span><h3>Breathing monkey</h3><p>A hand-rigged character with a gentle breathing idle and blink. A friendly first project for learning bones and keyframes.</p><a href="/examples/monkey">Explore this example →</a></div></article><article class="card" data-category="Game symbols"><div class="preview" data-example="gem" data-name="Gem win animation"  data-animation="win"><div class="preview-top"><b>Gem win animation</b><span>Live animation</span></div><canvas width="600" height="600" role="img" aria-label="Animated preview of Gem win animation"></canvas><div class="preview-bottom"><span>Game symbols</span><button data-play disabled aria-label="Play Gem win animation preview">Play</button></div><div class="preview-status" data-status role="status">Interactive preview loads when visible.</div></div><div class="card-copy"><span class="eyebrow">Game symbols</span><h3>Gem win animation</h3><p>A sparkling gem with ready-made idle, land, anticipation and win clips. Explore squash, stretch, glow and a moving shine.</p><a href="/examples/gem">Explore this example →</a></div></article><article class="card" data-category="Game symbols"><div class="preview" data-example="coin" data-name="Coin animation pack"  data-animation="win"><div class="preview-top"><b>Coin animation pack</b><span>Live animation</span></div><canvas width="600" height="600" role="img" aria-label="Animated preview of Coin animation pack"></canvas><div class="preview-bottom"><span>Game symbols</span><button data-play disabled aria-label="Play Coin animation pack preview">Play</button></div><div class="preview-status" data-status role="status">Interactive preview loads when visible.</div></div><div class="card-copy"><span class="eyebrow">Game symbols</span><h3>Coin animation pack</h3><p>A gold coin with four animation clips, additive glow and sparkle effects. Start with the pack, then make the timing your own.</p><a href="/examples/coin">Explore this example →</a></div></article></div></section><section class="section"><div class="section-heading"><div><p class="eyebrow">A small first step</p><h2>Make your first loop.</h2></div><a href="/learn">All guides →</a></div><div class="grid"><article class="card"><div class="card-copy"><span class="eyebrow">Learn by doing</span><h3><a href="/learn/animate-a-character">Give a character a breathing idle</a></h3><p>Start with a rigged monkey, change a pose and export your first loop.</p></div></article><article class="card"><div class="card-copy"><span class="eyebrow">Learn by doing</span><h3><a href="/learn/export-to-pixijs">Take a game symbol from Keyframe to PixiJS</a></h3><p>Preview a gem, export a Spine bundle and verify it before adding it to your game.</p></div></article><article class="card"><div class="card-copy"><span class="eyebrow">Learn by doing</span><h3><a href="/learn/animate-with-an-agent">Build and review an animation with an AI agent</a></h3><p>Connect an MCP client, give it a clear brief and inspect the result before export.</p></div></article></div></section><section class="article"><h2>Free to create. Yours to keep.</h2><p>The core editor works without an account. Your projects autosave locally, and project JSON gives you a portable backup. The optional built-in AI uses your own API key; provider usage may cost money.</p><h2>Already have an AI workflow?</h2><p>The Keyframe MCP server lets compatible agents inspect a project, build animation clips, check their work and hand the editable result back to you.</p><p><a href="/learn/animate-with-an-agent">Connect an AI agent →</a></p><h2>Does it work with Spine and PixiJS?</h2><p>Export Spine 3.8 or 4.2 bundles for matching runtimes. Check the included export preview, especially for projects using mesh deformation. See the <a href="/pixi-spine">PixiJS guide</a> and <a href="/spine-alternative">Spine comparison</a> for workflow details.</p></section></main><footer class="site-footer"><span>Made for the little things that move. · Keyframe.it</span><nav aria-label="More resources"><a href="/spine-alternative">Spine alternative</a><a href="/pixi-spine">PixiJS workflow</a><a href="/learn/animate-with-an-agent">For AI agents</a><a href="https://github.com/kendall8388/Keyframe-it">GitHub</a></nav></footer></div><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
 </html>

@@ -4212,3 +4212,4 @@ button.ai-btn:hover:not(:disabled) {
 }
 .ie-flyout-lbl { flex: 1; text-align: left; font-size: 12px; }
 .ie-flyout-key { opacity: 0.5; font-size: 10px; }
+.share-preview{margin-top:16px;border-top:1px solid var(--line);padding-top:12px;font-size:13px}.share-preview summary{cursor:pointer;font-weight:600}.share-preview p{line-height:1.5}

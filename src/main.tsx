@@ -1,56 +1,31 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import { Analytics } from '@vercel/analytics/react'
-import App from './App'
-import './styles.css'
-import { initHistory } from './history'
-import { initAutosave } from './autosave'
-import { initTabs } from './tabs'
-import { useStore } from './store'
-import { ErrorBoundary } from './components/ErrorBoundary'
-import { installAgentApi } from './agentApi'
-
-initHistory()
-
-// Shareable demo deep links: ?example=noir|monkey|cat|mesh-swap|gem|coin|seven|bell|cherry|blank
-// opens that example animating immediately — so a shared link lands in a live demo, not an
-// empty editor. Runs AFTER the tab restore and into a FRESH project, so a returning user's
-// autosaved work is never overwritten by the example.
-const EXAMPLES: Record<string, () => void> = {
-  noir: () => useStore.getState().loadNoirExample(),
-  monkey: () => useStore.getState().loadMonkeyExample(),
-  cat: () => useStore.getState().loadExample(),
-  'mesh-swap': () => useStore.getState().loadMeshSwapExample(),
-  gem: () => useStore.getState().loadSlotSymbol('gem'),
-  coin: () => useStore.getState().loadSlotSymbol('coin'),
-  seven: () => useStore.getState().loadSlotSymbol('seven'),
-  bell: () => useStore.getState().loadSlotSymbol('bell'),
-  cherry: () => useStore.getState().loadSlotSymbol('cherry'),
-  blank: () => useStore.getState().loadBlankSymbol(),
+// Keep the public page light; existing MCP clients can still call ready() at the root URL.
+const params = new URLSearchParams(location.search)
+let editor: Promise<unknown> | undefined
+function openEditor() {
+  return editor ??= (async () => {
+    document.dispatchEvent(new Event('keyframe:editor-open'))
+    document.getElementById('static-intro')?.setAttribute('hidden', '')
+    document.querySelector<HTMLLinkElement>('#discovery-theme')?.remove()
+    try { localStorage.setItem('kf:hasOpenedEditor', '1') } catch { /* storage disabled */ }
+    await import('./editorMain')
+  })()
 }
-const exampleParam = new URLSearchParams(window.location.search).get('example')?.toLowerCase() ?? ''
-
-const boot = initTabs().then(async () => {
-  const load = EXAMPLES[exampleParam]
-  if (!load) return
-  const s = useStore.getState()
-  // Each loader creates its own project only after the example is ready.
-  await load()
-  s.setWelcomeOpen(false)
-  // Reloads and connector handoffs should restore edits instead of opening another copy.
-  const url = new URL(window.location.href)
-  url.searchParams.delete('example')
-  window.history.replaceState(null, '', url)
-})
-installAgentApi(boot) // ready() resolves only after saved projects and any deep-linked example are loaded
-initAutosave()
-
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
-    {/* Vercel Web Analytics — only on the deployed site (it no-ops/logs in dev anyway) */}
-    {import.meta.env.PROD && <Analytics />}
-  </StrictMode>,
-)
+const facade = Object.fromEntries(['ready', 'describe', 'help'].map(method => [method, async (...args: unknown[]) => {
+  await openEditor()
+  const api = (window as any).keyframe
+  if (api === facade) throw new Error('The editor could not start. Reload to try again.')
+  if (method !== 'ready') await api.ready()
+  return api[method](...args)
+}]))
+;(window as any).keyframe = facade
+let returning = false
+try { returning = !!(localStorage.getItem('kf:hasOpenedEditor') || localStorage.getItem('spine-studio:lastProject')) } catch { /* private mode */ }
+if (params.has('editor') || params.has('example') || params.has('remix') || (returning && !params.has('tour'))) {
+  void openEditor().catch(error => {
+    const message = document.createElement('p')
+    message.textContent = 'The editor could not load. Please reload. ' + (error instanceof Error ? error.message : '')
+    document.getElementById('root')!.append(message)
+  })
+} else {
+  void import('./discovery').catch(() => { /* static content and links still work */ })
+}

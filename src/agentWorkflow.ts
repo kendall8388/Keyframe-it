@@ -4,6 +4,7 @@ import { exportJSON } from './io'
 import { boundedNumber, inspectAnimation, prepareAnimation, type ClipSpec } from './agentAnimation'
 import { editImageLayers, getImageLayers, getImageLayerPng } from './agentLayers'
 import { flushHistory } from './history'
+import { trackEvent } from './metrics'
 
 type Expected = { projectId?: string; revision?: number }
 const blobUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
@@ -109,7 +110,9 @@ export function createAgentWorkflow(boot: Promise<unknown>) {
       if (opts.download) {
         const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
       }
-      return { ok: true, projectId: s.projectId, artifact: { name: filename, mimeType: blob.type, bytes: blob.size, dataUrl: await blobUrl(blob) } }
+      const dataUrl = await blobUrl(blob)
+      trackEvent('export_success', { format: opts.format, source: 'agent' })
+      return { ok: true, projectId: s.projectId, artifact: { name: filename, mimeType: blob.type, bytes: blob.size, dataUrl } }
     },
     getImageLayers,
     getImageLayerPng,

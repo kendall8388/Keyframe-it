@@ -1,0 +1,8 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.kendall8388/keyframe",
+  "description": "Build, inspect and export editable 2D skeletal animations in the free Keyframe.it browser editor.",
+  "repository": { "url": "https://github.com/kendall8388/Keyframe-it", "source": "github" },
+  "version": "0.2.1",
+  "packages": [{ "registryType": "npm", "identifier": "keyframe-mcp", "version": "0.2.1", "transport": { "type": "stdio" } }]
+}

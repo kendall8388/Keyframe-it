@@ -18,6 +18,8 @@ Other clients:
 
 Version 0.2.0 adds persistent projects, named tools with validated schemas, complete clip creation, animation checks, editable image layers and file exports. Restart the MCP client after updating. For a local checkout, run `npm ci` in `mcp/`, then configure `node` with the absolute path to `mcp/server.mjs`.
 
+Version 0.2.1 adds ownership metadata for the official MCP Registry, where the server is listed as `io.github.kendall8388/keyframe`.
+
 ## Workflow
 
 1. `keyframe_open` resumes a dedicated Chrome profile and waits for saved projects to restore.

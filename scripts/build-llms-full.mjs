@@ -13,6 +13,12 @@ const PAGES = [
   ['pixi-spine.html', 'https://www.keyframe.it.com/pixi-spine'],
   ['slot-symbol-animation.html', 'https://www.keyframe.it.com/slot-symbol-animation'],
 ]
+for (const group of ['examples', 'guides']) {
+  const entries = JSON.parse(readFileSync(`content/${group}.json`, 'utf8'))
+  const directory = group === 'guides' ? 'learn' : 'examples'
+  PAGES.push([`${directory}.html`, `https://www.keyframe.it.com/${directory}`])
+  for (const entry of entries) PAGES.push([`${directory}/${entry.id}.html`, `https://www.keyframe.it.com/${directory}/${entry.id}`])
+}
 
 /** Crude but sufficient HTML -> text: keep headings/list structure, drop markup. */
 function pageText(html) {

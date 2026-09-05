@@ -37,7 +37,17 @@ function spineRuntimeBundle(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), spineRuntimeBundle()],
+  plugins: [react(), spineRuntimeBundle(), {
+    name: 'public-clean-urls',
+    configureServer(server) { server.middlewares.use((req, _res, next) => {
+      if (req.url) { const url = new URL(req.url, 'http://localhost'); if (/^\/(examples(?:\/[a-z-]+)?|learn(?:\/[a-z-]+)?|share|spine-alternative|pixi-spine|slot-symbol-animation)$/.test(url.pathname)) req.url = url.pathname + '.html' + url.search }
+      next()
+    }) },
+    configurePreviewServer(server) { server.middlewares.use((req, _res, next) => {
+      if (req.url) { const url = new URL(req.url, 'http://localhost'); if (/^\/(examples(?:\/[a-z-]+)?|learn(?:\/[a-z-]+)?|share|spine-alternative|pixi-spine|slot-symbol-animation)$/.test(url.pathname)) req.url = url.pathname + '.html' + url.search }
+      next()
+    }) },
+  }],
   // relative base so the build works at any path (GitHub Pages subdir, Netlify root, file://)
   base: './',
   server: { port: 5173 },

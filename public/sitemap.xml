@@ -1,29 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The app homepage plus the static content pages. ?example= deep links are NOT listed:
-     they serve the homepage with a canonical pointing at /, so they can never index. -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://www.keyframe.it.com/</loc>
-    <lastmod>2026-08-07</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>1.0</priority>
-  </url>
-  <url>
-    <loc>https://www.keyframe.it.com/spine-alternative</loc>
-    <lastmod>2026-08-07</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://www.keyframe.it.com/pixi-spine</loc>
-    <lastmod>2026-08-07</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://www.keyframe.it.com/slot-symbol-animation</loc>
-    <lastmod>2026-08-07</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
-  </url>
+  <url><loc>https://www.keyframe.it.com/</loc></url>
+  <url><loc>https://www.keyframe.it.com/spine-alternative</loc></url>
+  <url><loc>https://www.keyframe.it.com/pixi-spine</loc></url>
+  <url><loc>https://www.keyframe.it.com/slot-symbol-animation</loc></url>
+  <url><loc>https://www.keyframe.it.com/examples</loc></url>
+  <url><loc>https://www.keyframe.it.com/learn</loc></url>
+  <url><loc>https://www.keyframe.it.com/examples/monkey</loc></url>
+  <url><loc>https://www.keyframe.it.com/examples/gem</loc></url>
+  <url><loc>https://www.keyframe.it.com/examples/coin</loc></url>
+  <url><loc>https://www.keyframe.it.com/examples/cat</loc></url>
+  <url><loc>https://www.keyframe.it.com/examples/noir</loc></url>
+  <url><loc>https://www.keyframe.it.com/examples/cherry</loc></url>
+  <url><loc>https://www.keyframe.it.com/learn/animate-a-character</loc></url>
+  <url><loc>https://www.keyframe.it.com/learn/export-to-pixijs</loc></url>
+  <url><loc>https://www.keyframe.it.com/learn/animate-with-an-agent</loc></url>
 </urlset>

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../store'
 import type { ExportOpts } from '../export'
+import { trackEvent } from '../metrics'
+import { SharePreview } from './SharePreview'
 
 type Format = 'gif' | 'sheet' | 'webm' | 'atlas' | 'html' | 'psd' | 'spine'
 
@@ -89,6 +91,7 @@ export function ExportModal() {
         )
       } else if (!anim) {
         setStatus('Create an animation first.')
+        return
       } else if (format === 'sheet') {
         const r = await exportSpriteSheet(doc, anim, opts)
         setStatus(`Saved sprite sheet — ${r.frames} frames (${r.cols}×${r.rows}).`)
@@ -99,6 +102,7 @@ export function ExportModal() {
         const r = await exportWebM(doc, anim, opts)
         setStatus(`Saved WebM — ${(r.bytes / 1024).toFixed(0)} KB.`)
       }
+      trackEvent('export_success', { format, source: 'editor' })
     } catch (e) {
       setStatus('Export failed: ' + (e as Error).message)
     } finally {
@@ -304,6 +308,7 @@ export function ExportModal() {
             </button>
           </div>
           {status && <div className="export-status" role="status">{status}</div>}
+          <SharePreview doc={doc} />
         </div>
       </div>
     </div>
