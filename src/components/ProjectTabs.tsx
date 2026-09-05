@@ -1,4 +1,5 @@
 import { useStore } from '../store'
+import { Checkpoints } from './Checkpoints'
 
 /** Open-projects strip (in the Panels/Layout row): switch between open projects, close them, or
  *  open a new one. Double-click the active tab to rename it. */
@@ -31,6 +32,7 @@ export function ProjectTabs() {
         </div>
       ))}
       <button className="proj-tab-new" title="New project tab" onClick={() => newTab()}>＋</button>
+      <Checkpoints />
     </div>
   )
 }

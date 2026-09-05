@@ -44,3 +44,11 @@ document.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach(button => 
 }))
 document.addEventListener('click', e => { const link = (e.target as Element).closest<HTMLAnchorElement>('a[data-event]'); if (link) event(link.dataset.event!, { example: link.dataset.id ?? '', placement: link.dataset.placement ?? location.pathname }) })
 event(document.body.dataset.page === 'gallery' ? 'gallery_view' : document.body.dataset.page === 'example' ? 'example_page_view' : document.body.dataset.page === 'learn' ? 'tutorial_view' : 'landing_view')
+
+const original = document.querySelector<HTMLCanvasElement>('#source-gem')
+if (original) {
+  const asset = buildSlotSymbolDoc('gem').images.find(a => a.id === 'sym-body-gem')!
+  const image = new Image()
+  image.onload = () => {const ctx = original.getContext('2d')!; const scale = Math.min(300/asset.width,300/asset.height); ctx.drawImage(image,200-asset.width*scale/2,200-asset.height*scale/2,asset.width*scale,asset.height*scale)}
+  image.src = asset.src
+}

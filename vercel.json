@@ -4,6 +4,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "cleanUrls": true,
+  "rewrites": [{"source":"/s/:id", "destination":"/api/share?id=:id"}],
   "redirects": [
     {
       "source": "/(.*)",

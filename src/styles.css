@@ -4213,3 +4213,7 @@ button.ai-btn:hover:not(:disabled) {
 .ie-flyout-lbl { flex: 1; text-align: left; font-size: 12px; }
 .ie-flyout-key { opacity: 0.5; font-size: 10px; }
 .share-preview{margin-top:16px;border-top:1px solid var(--line);padding-top:12px;font-size:13px}.share-preview summary{cursor:pointer;font-weight:600}.share-preview p{line-height:1.5}
+
+.checkpoint-list{max-height:340px;overflow:auto}.checkpoint-list article{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--border)}.checkpoint-list article>div{flex:1;min-width:0;overflow-wrap:anywhere}.first-bounce{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.first-bounce input{width:180px}.export-review{border:1px solid var(--border);padding:12px;border-radius:8px;margin:16px 0}.export-review summary{cursor:pointer;font-weight:600}.export-review p,.export-review li{font-size:12px;line-height:1.6}
+
+.export-modal{width:min(680px,calc(100vw - 32px))}.export-modal .export-body{overflow-y:auto}.checkpoint-list input{max-width:100%}

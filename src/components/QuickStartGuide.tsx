@@ -2,13 +2,16 @@ import { useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { fileToAsset } from '../engine/imageCache'
 import { quickStartProgress } from '../quickStart'
+import { startFirstEdit, useFirstEdit } from '../firstEdit'
+import { FirstEditGuide } from './FirstEditGuide'
 
 const STEPS = ['Artwork', 'Rig', 'Animate', 'Export']
 
 export function QuickStartGuide() {
   const open = useStore((s) => s.quickStartOpen)
   const projectId = useStore((s) => s.projectId)
-  return open ? <ProjectGuide key={projectId} /> : null
+  const lessonId = useFirstEdit(s => s.projectId)
+  return open ? lessonId === projectId ? <FirstEditGuide /> : <ProjectGuide key={projectId} /> : null
 }
 
 function ProjectGuide() {
@@ -92,6 +95,7 @@ function ProjectGuide() {
     <section className="quick-start" id="quick-start-guide" aria-label="Quick start guide">
       <div className="quick-start-head">
         <strong>Your first animation</strong>
+        <button onClick={() => startFirstEdit()}>Try a guided gem edit</button>
         <nav aria-label="Animation workflow">
           {STEPS.map((label, index) => <button key={label} className={step === index ? 'active' : ''}
             aria-current={step === index ? 'step' : undefined} onClick={() => choose(index)}>

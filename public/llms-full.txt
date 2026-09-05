@@ -732,7 +732,7 @@ Open Export and select Spine. Choose Spine 4.2 for a compatible Spine 4.2 runtim
 The ZIP contains a skeleton, an atlas, texture pages and a test.html preview. Extract the files together. Serve the folder with a local web server and open the preview to check the clips, transparency and framing before integrating them into your game.
 ### 4. Bring it into the game
 Put the skeleton, atlas and textures in your game's public assets folder. Load them with your chosen Spine runtime, then play a clip using the name shown in the editor. Keep relative texture paths intact.
-Export limits: clips bake constraints and secondary motion into keys. Meshed parts currently export as static regions, so compare the exported result with the editor if your artwork depends on mesh deformation.
+Export limits: clips bake constraints and secondary motion into keys. Weighted meshes and deformation keys are included. Inverse clipping and attachment crossfades need particular care; compare the exported result with the editor.
 PixiJS integration guide →
 Official spine-pixi documentation →
 Made for the little things that move. · Keyframe.itSpine alternativePixiJS workflowFor AI agentsMCP connector

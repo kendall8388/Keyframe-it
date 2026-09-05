@@ -2,7 +2,14 @@ import { decodeShare } from './share'
 import { createPlayer } from './runtime'
 const status = document.getElementById('share-status')!
 async function start() {
-  const token = location.hash.startsWith('#v1=') ? location.hash.slice(4) : ''
+  let token = location.hash.startsWith('#v1=') ? location.hash.slice(4) : ''
+  if (location.pathname.startsWith('/s/')) {
+    const id = location.pathname.split('/')[2]
+    if (!/^[a-f0-9]{32}$/.test(id)) throw new Error('Invalid share ID.')
+    const response = await fetch(`/api/share?id=${id}&data=1`)
+    if (!response.ok) throw new Error('This hosted snapshot is unavailable.')
+    token = (await response.json()).token
+  }
   const doc = await decodeShare(token)
   document.getElementById('share-title')!.textContent = doc.name || 'Shared animation'
   const player = await createPlayer(document.querySelector('canvas')!, doc, {autoplay:false,padding:.12})

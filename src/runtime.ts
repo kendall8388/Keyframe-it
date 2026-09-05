@@ -1,3 +1,4 @@
+import { animationBounds } from './engine/bounds'
 // Standalone runtime player. Loads a saved SkeletonDoc (the editor's JSON) and
 // plays its animations on a canvas — no editor, no React, no store. Reuses the
 // same pose/skin/mesh engine the editor renders with, so playback matches.
@@ -91,40 +92,7 @@ interface Bounds {
 }
 
 function poseBounds(doc: SkeletonDoc, anim: Animation | null, skinId: string | null): Bounds {
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  const samples = anim ? 12 : 1
-  for (let i = 0; i < samples; i++) {
-    const t = anim ? (i / Math.max(1, samples - 1)) * anim.duration : 0
-    const world = poseWorld(doc, anim, t)
-    for (const slot of doc.slots) {
-      if (slot.hidden) continue
-      const imageId = resolveAttachmentLayers(anim, slot.id, t, resolveImageId(doc, skinId, slot))[0]?.imageId
-      if (!imageId) continue
-      const asset = doc.images.find((im) => im.id === imageId)
-      const bw = asset && world.get(slot.boneId)
-      if (!asset || !bw) continue
-      const offset = multiply(bw, transformToMatrix(slot.offset))
-      const hw = asset.width / 2
-      const hh = asset.height / 2
-      for (const [cx, cy] of [
-        [-hw, -hh],
-        [hw, -hh],
-        [hw, hh],
-        [-hw, hh],
-      ]) {
-        const [x, y] = applyToPoint(offset, cx, cy)
-        if (x < minX) minX = x
-        if (y < minY) minY = y
-        if (x > maxX) maxX = x
-        if (y > maxY) maxY = y
-      }
-    }
-  }
-  if (!isFinite(minX)) return { x: -50, y: -50, w: 100, h: 100 }
-  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
+  return animationBounds(doc, anim, skinId, Math.min(doc.fps ?? 30, 30))
 }
 
 /** Create a player bound to a canvas. Resolves once images are decoded. */

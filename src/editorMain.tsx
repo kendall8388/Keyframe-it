@@ -51,9 +51,14 @@ const boot = initTabs().then(async () => {
   if (await load() === false) return
   trackEvent('example_loaded', { example: exampleParam })
   s.setWelcomeOpen(false)
+  if (exampleParam === 'gem' && new URLSearchParams(location.search).get('lesson') === 'gem') {
+    const { startFirstEdit } = await import('./firstEdit')
+    startFirstEdit(false)
+  }
   // Reloads and connector handoffs should restore edits instead of opening another copy.
   const url = new URL(window.location.href)
   url.searchParams.delete('example')
+  url.searchParams.delete('lesson')
   window.history.replaceState(null, '', url)
 })
 installAgentApi(boot) // ready() resolves only after saved projects and any deep-linked example are loaded

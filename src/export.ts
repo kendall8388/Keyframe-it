@@ -1,3 +1,4 @@
+import { animationBounds } from './engine/bounds'
 import type { Animation, SkeletonDoc } from './types'
 import { meshGeometry, orderedSlots, poseWorld, resolveAttachment, resolveAttachmentLayers, resolveColor, resolveDarkColor, resolveDeformPosed, resolveSkinLayer, WHITE } from './engine/pose'
 import { springSequence, stepSprings, type SpringState } from './engine/physics'
@@ -72,51 +73,6 @@ export async function preloadImages(doc: SkeletonDoc): Promise<void> {
   )
 }
 
-function poseBounds(
-  doc: SkeletonDoc,
-  anim: Animation | null,
-  samples: number,
-  skinId: string | null,
-): Bounds {
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  const times = anim
-    ? Array.from({ length: samples }, (_, i) => (i / Math.max(1, samples - 1)) * anim.duration)
-    : [0]
-  for (const t of times) {
-    const world = poseWorld(doc, anim, t)
-    for (const slot of doc.slots) {
-      if (slot.hidden) continue
-      const skinLayer = resolveSkinLayer(doc, skinId, slot)
-      const imageId = resolveAttachment(anim, slot.id, t, skinLayer.imageId)
-      if (!imageId) continue
-      const asset = doc.images.find((i) => i.id === imageId)
-      if (!asset) continue
-      const bw = world.get(slot.boneId)
-      if (!bw) continue
-      const off = imageId === skinLayer.imageId && skinLayer.offset ? skinLayer.offset : slot.offset
-      const m = multiply(bw, transformToMatrix(off))
-      const hw = asset.width / 2
-      const hh = asset.height / 2
-      for (const [cx, cy] of [
-        [-hw, -hh],
-        [hw, -hh],
-        [hw, hh],
-        [-hw, hh],
-      ]) {
-        const [x, y] = applyToPoint(m, cx, cy)
-        if (x < minX) minX = x
-        if (y < minY) minY = y
-        if (x > maxX) maxX = x
-        if (y > maxY) maxY = y
-      }
-    }
-  }
-  if (!isFinite(minX)) return { x: -50, y: -50, w: 100, h: 100 }
-  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
-}
 
 function drawPose(
   ctx: CanvasRenderingContext2D,
@@ -175,9 +131,9 @@ function drawPose(
 }
 
 /** Frame size + a world->cell matrix that fits the character with padding. */
-function framing(doc: SkeletonDoc, anim: Animation | null, size: number, skinId: string | null) {
+function framing(doc: SkeletonDoc, anim: Animation | null, size: number, skinId: string | null, fps = doc.fps ?? 30) {
   const pad = Math.round(size * 0.06)
-  const b = poseBounds(doc, anim, 10, skinId)
+  const b = animationBounds(doc, anim, skinId, fps)
   const scale = (size - pad * 2) / Math.max(b.w, b.h, 1)
   const cellW = Math.max(1, Math.round(b.w * scale + pad * 2))
   const cellH = Math.max(1, Math.round(b.h * scale + pad * 2))
@@ -277,8 +233,8 @@ export async function renderContactSheet(doc: SkeletonDoc, anim: Animation, opts
 
 /** Export every frame tiled into one PNG sprite sheet. */
 export async function exportSpriteSheet(doc: SkeletonDoc, anim: Animation, opts: ExportOpts) {
-  await preloadImages(doc)
-  const { cellW, cellH, center } = framing(doc, anim, opts.size, opts.skinId ?? null)
+  await prepareAgentImages(doc)
+  const { cellW, cellH, center } = framing(doc, anim, opts.size, opts.skinId ?? null, opts.fps)
   const times = frameTimes(anim, opts.fps)
   const seq = springSequence(doc, anim, times)
   const cols = Math.ceil(Math.sqrt(times.length))
@@ -304,13 +260,14 @@ export async function exportSpriteSheet(doc: SkeletonDoc, anim: Animation, opts:
       res()
     }, 'image/png'),
   )
+  download(new Blob([JSON.stringify({image: `${doc.name || 'animation'}_sheet.png`, fps: opts.fps, frames: times.map((time, i) => ({index:i, time, x:(i%cols)*cellW, y:Math.floor(i/cols)*cellH, width:cellW, height:cellH})), columns:cols, rows, cellWidth:cellW, cellHeight:cellH}, null, 2)], {type:'application/json'}), `${doc.name || 'animation'}_sheet.json`)
   return { cols, rows, frames: times.length, cellW, cellH }
 }
 
 /** Export an animated GIF (one full loop). */
 export async function exportGif(doc: SkeletonDoc, anim: Animation, opts: ExportOpts) {
-  await preloadImages(doc)
-  const { cellW, cellH, center } = framing(doc, anim, opts.size, opts.skinId ?? null)
+  await prepareAgentImages(doc)
+  const { cellW, cellH, center } = framing(doc, anim, opts.size, opts.skinId ?? null, opts.fps)
   const times = frameTimes(anim, opts.fps)
   const canvas = document.createElement('canvas')
   canvas.width = cellW
@@ -340,8 +297,8 @@ export async function exportGif(doc: SkeletonDoc, anim: Animation, opts: ExportO
  * export, so the video matches what the editor plays — a slow machine can at worst show a
  * frame slightly late, never a wrongly-sampled pose, a skipped spring step, or a start flash. */
 export async function exportWebM(doc: SkeletonDoc, anim: Animation, opts: ExportOpts) {
-  await preloadImages(doc)
-  const { cellW, cellH, center } = framing(doc, anim, opts.size, opts.skinId ?? null)
+  await prepareAgentImages(doc)
+  const { cellW, cellH, center } = framing(doc, anim, opts.size, opts.skinId ?? null, opts.fps)
   const canvas = document.createElement('canvas')
   canvas.width = cellW
   canvas.height = cellH
@@ -420,7 +377,7 @@ function alphaBounds(img: CanvasImageSource, w: number, h: number) {
 }
 
 export async function exportAtlas(doc: SkeletonDoc, padding = 2, trim = true, scale = 1) {
-  await preloadImages(doc)
+  await prepareAgentImages(doc)
   // trim transparent margins off each part so the atlas only packs used pixels
   const trims = new Map<string, { x: number; y: number; w: number; h: number }>()
   let savedPx = 0
@@ -710,7 +667,7 @@ function rasterizeSlot(
 export async function buildLayeredPsd(doc: SkeletonDoc, opts: { skinId?: string | null } = {}) {
   await warmImageCache(doc) // rasterizeSlot reads the shared cache via getImage
   const skinId = opts.skinId ?? null
-  const b = poseBounds(doc, null, 1, skinId) // setup pose only
+  const b = animationBounds(doc, null, skinId) // setup pose only
   const pad = 8
   const W = Math.max(1, Math.ceil(b.w) + pad * 2)
   const H = Math.max(1, Math.ceil(b.h) + pad * 2)

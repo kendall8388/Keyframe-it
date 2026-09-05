@@ -1,16 +1,24 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useDialogFocus } from './useDialogFocus'
 import { useStore } from '../store'
 import type { ExportOpts } from '../export'
 import { trackEvent } from '../metrics'
 import { SharePreview } from './SharePreview'
+import { exportChecks } from '../exportChecks'
+import { ExportReview } from './ExportReview'
+import { completeFirstExport } from '../firstEdit'
 
 type Format = 'gif' | 'sheet' | 'webm' | 'atlas' | 'html' | 'psd' | 'spine'
 
 export function ExportModal() {
   const open = useStore((s) => s.exportOpen)
+  const dialog = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialog,open)
   const close = () => useStore.getState().setExportOpen(false)
   const doc = useStore((s) => s.doc)
   const activeAnimationId = useStore((s) => s.activeAnimationId)
+  const projectId = useStore(s => s.projectId)
+  const skinId = useStore(s => s.activeSkinId)
 
   const [format, setFormat] = useState<Format>('gif')
   const [fps, setFps] = useState(doc.fps ?? 30) // default to the project's frame rate
@@ -40,8 +48,10 @@ export function ExportModal() {
   if (!open) return null
 
   const anim = doc.animations.find((a) => a.id === activeAnimationId) ?? doc.animations[0]
+  const issues = exportChecks(doc, format, fps, size, activeAnimationId)
 
   const run = async () => {
+    if (issues.some(i => i.severity === 'error')) return
     setBusy(true)
     setStatus('Rendering…')
     try {
@@ -61,7 +71,7 @@ export function ExportModal() {
         const sc = atlasScale !== 1 ? ` @${atlasScale}×` : ''
         setStatus(`Saved atlas${sc} — ${r.count} images, ${r.width}×${r.height}px, ${(r.bytes / 1024).toFixed(0)} KB${saved} (+ JSON).`)
       } else if (format === 'spine') {
-        const r = await exportSpineBundle(doc, atlasScale, spineVersion, { physics: physicsExport && spineVersion === '4.2', binary: binaryExport && spineVersion === '4.2' })
+        const r = await exportSpineBundle({...doc, fps}, atlasScale, spineVersion, { physics: physicsExport && spineVersion === '4.2', binary: binaryExport && spineVersion === '4.2' })
         const sc = atlasScale !== 1 ? ` @${atlasScale}×` : ''
         const runtime = spineVersion === '4.2' ? 'spine-pixi-v8 (Pixi v8)' : 'pixi-spine 3.x'
         const pageNote = r.pages > 1 ? ` across ${r.pages} texture pages` : ''
@@ -103,6 +113,7 @@ export function ExportModal() {
         setStatus(`Saved WebM — ${(r.bytes / 1024).toFixed(0)} KB.`)
       }
       trackEvent('export_success', { format, source: 'editor' })
+      if (['gif','sheet','webm','html','spine'].includes(format)) completeFirstExport(projectId)
     } catch (e) {
       setStatus('Export failed: ' + (e as Error).message)
     } finally {
@@ -112,12 +123,20 @@ export function ExportModal() {
 
   return (
     <div className="modal-overlay" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="modal export-modal">
+      <div ref={dialog} tabIndex={-1} className="modal export-modal" role="dialog" aria-modal="true" aria-labelledby="export-title" onKeyDown={e => {e.stopPropagation();if(e.key === 'Escape') close()}}>
         <div className="modal-head">
-          <span>⬇ Export animation</span>
-          <button className="ob-x" onClick={close}>✕</button>
+          <span id="export-title">⬇ Export animation</span>
+          <button className="ob-x" aria-label="Close export" onClick={close}>✕</button>
         </div>
         <div className="export-body">
+          <label className="field"><span>Preset</span><select defaultValue="" onChange={e => {
+            const preset = e.target.value
+            if (preset === 'pixi8' || preset === 'pixi7') {setFormat('spine'); setSpineVersion(preset === 'pixi8' ? '4.2' : '3.8'); setPhysicsExport(false); setBinaryExport(false); setFps(30); setAtlasScale(1)}
+            if (preset === 'sheet') {setFormat('sheet');setFps(24);setSize(256);setTransparent(true)}
+            if (preset === 'web') {setFormat('html');setHtmlW(480);setHtmlH(480);setHtmlControls(true);setHtmlAutoplay(false)}
+            if (preset === 'gif') {setFormat('gif');setFps(20);setSize(320);setTransparent(true)}
+            e.target.value = ''
+          }}><option value="">Choose a destination…</option><option value="pixi8">PixiJS 8 · Spine 4.2</option><option value="pixi7">PixiJS 6/7 · Spine 3.8</option><option value="sheet">Godot / Unity / Phaser · sprite sheet + frame JSON</option><option value="web">Website / itch.io · HTML player</option><option value="gif">Quick preview · GIF</option></select></label>
           <div className="export-formats">
             {(['gif', 'sheet', 'webm', 'atlas', 'html', 'spine', 'psd'] as Format[]).map((f) => (
               <button key={f} className={format === f ? 'on' : ''} onClick={() => setFormat(f)}>
@@ -140,7 +159,7 @@ export function ExportModal() {
 
           {format === 'spine' && (
             <div className="hint">
-              A zipped <b>Spine-runtime bundle</b> (<code>.json</code> + <code>.atlas</code> + <code>.png</code>) for <b>{spineVersion === '4.2' ? 'spine-pixi-v8 (Pixi v8)' : 'pixi-spine 3.x'}</b>. Clips are baked to keyframes, so IK, springs &amp; constraints transfer. Meshed parts export as static regions (v1). Includes a <code>test.html</code> preview.
+              A zipped <b>Spine-runtime bundle</b> (<code>.json</code> + <code>.atlas</code> + <code>.png</code>) for <b>{spineVersion === '4.2' ? 'spine-pixi-v8 (Pixi v8)' : 'pixi-spine 3.x'}</b>. Bone motion is baked; weighted meshes and deformation keys are included. Match your runtime to the selected Spine version and compare the included <code>test.html</code> preview.
               <div style={{ marginTop: 6, color: 'var(--text)' }}>
                 Exporting: <b>{doc.bones.length}</b> bones · <b>{doc.slots.length}</b> parts · <b>{doc.animations.length}</b> clip{doc.animations.length === 1 ? '' : 's'}
                 {doc.animations.length === 0 && <span style={{ color: 'var(--muted)' }}> (rig only — no animations yet)</span>}
@@ -297,11 +316,12 @@ export function ExportModal() {
             </>
           )}
 
+          <ExportReview key={`${projectId}-${activeAnimationId}-${skinId}-${format}-${open}`} doc={doc} animationId={activeAnimationId} skinId={skinId} issues={issues} />
           <div className="export-actions">
             <button onClick={close}>Close</button>
             <button
               className="accent on"
-              disabled={busy || (format !== 'atlas' && format !== 'html' && format !== 'psd' && format !== 'spine' && !anim)}
+              disabled={busy || issues.some(i => i.severity === 'error')}
               onClick={run}
             >
               {busy ? 'Working…' : 'Export'}

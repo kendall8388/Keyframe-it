@@ -3,12 +3,11 @@
 // to dense per-frame FK bone keyframes — so IK, springs, transform/path/slider constraints all
 // transfer faithfully without translating each into Spine's own constraint format — plus native
 // Spine slot color / attachment timelines. Coordinates are flipped to Spine's space (+y UP,
-// counter-clockwise rotation). Meshed slots export as plain regions (their FFD deform is a known
-// v1 limitation). Bundled as a ZIP via the dependency-free zip writer.
+// counter-clockwise rotation). Weighted and unweighted meshes preserve FFD deformation. Bundled as a ZIP via the dependency-free zip writer.
 import type { Animation, Mesh, SkeletonDoc, SlotColor, Transform } from './types'
 import { packImagesMultiPage, extrudeTile } from './engine/atlas'
-import { applyToPoint, transformToMatrix } from './math'
-import { applyEasing, constrainedLocals, meshForImage, deformTrackKey, orderedSlots, sampleTrack } from './engine/pose'
+import { applyToPoint, transformToMatrix, multiply, invert } from './math'
+import { applyEasing, computeWorldMatrices, resolveLocals, resolveDeformPosed, constrainedLocals, meshForImage, deformTrackKey, orderedSlots, sampleTrack } from './engine/pose'
 import { springSequence } from './engine/physics'
 import { zipSync, dataUrlToBytes } from './zip'
 import { buildSpineBinary } from './spineBinary'
@@ -601,19 +600,32 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
     if (!slot || !track.keys.length) continue
     const targetImg = imgId ?? slot.imageId
     const mesh = meshForImage(slot, targetImg)
-    if (!mesh || mesh.weights) continue // FFD targets unweighted meshes
+    if (!mesh) continue
     const name = slotName.get(slotId)
     const asset = targetImg ? doc.images.find((i) => i.id === targetImg) : null
     if (!name || !asset) continue
     const M = transformToMatrix(slot.offset)
     const setup = mesh.vertices
-    const keys = track.keys.map((k) => {
+    const setupWorld = computeWorldMatrices(doc.bones, resolveLocals(doc.bones, null, 0))
+    const bind = multiply(setupWorld.get(slot.boneId)!, M)
+    // Bake easing through the same deform sampler as the editor. Preserve exact key
+    // times and stepped segments so sharp attachment changes do not drift.
+    const deformTimes = [...new Set([...times, ...track.keys.map(k => k.time)])].sort((a,b) => a-b)
+    const keys = deformTimes.map(time => {
+      const previous = [...track.keys].reverse().find(k => k.time <= time)
+      const k = {time, vertices: resolveDeformPosed(doc, anim, key, time, setup), easing: previous?.easing}
       const verts: number[] = []
       for (let i = 0; i < setup.length; i++) {
         const kv = k.vertices[i] ?? setup[i]
-        const [bx, by] = applyToPoint(M, setup[i].x, setup[i].y)
-        const [kx, ky] = applyToPoint(M, kv.x, kv.y)
-        verts.push(r3(kx - bx), r3(-(ky - by)))
+        const dx = kv.x - setup[i].x, dy = kv.y - setup[i].y
+        if (mesh.weights) {
+          const valid = (mesh.weights[i] ?? []).filter(w => setupWorld.has(w.boneId))
+          if (!valid.length || valid.reduce((n,w) => n+w.weight,0) <= 1e-6) verts.push(0,0)
+          else for (const influence of valid) {
+            const map = multiply(invert(setupWorld.get(influence.boneId)!), bind)
+            verts.push(r3(map[0]*dx + map[2]*dy), r3(-(map[1]*dx + map[3]*dy)))
+          }
+        } else verts.push(r3(M[0]*dx + M[2]*dy), r3(-(M[1]*dx + M[3]*dy)))
       }
       const o: Record<string, unknown> = { time: r3(k.time), vertices: verts }
       if (k.easing === 'step') o.curve = 'stepped'
