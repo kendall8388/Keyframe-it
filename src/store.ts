@@ -22,7 +22,7 @@ import type {
 import { IDENTITY_TRANSFORM } from './types'
 import { loadCatDoc, loadMonkeyDoc, loadNoirDoc, buildMeshSwapDemo } from './example'
 import { buildSlotSymbolDoc, buildBlankSymbol } from './symbol'
-import { applyFx, clearFx as clearFxDoc, removeFx as removeFxDoc, type FxId, type FxOptions } from './fx'
+import { applyFx, applyFxRecipe, type FxRecipeId, clearFx as clearFxDoc, removeFx as removeFxDoc, type FxId, type FxOptions } from './fx'
 import { applyThemeToDoc, clearThemeFromDoc } from './theme'
 import { computeWorldMatrices, constrainedLocals, deformTrackKey, meshForImage, orderedSlots, poseWorld, resolveDeform, resolveLocals } from './engine/pose'
 import { invalidateImage } from './engine/imageCache'
@@ -579,6 +579,7 @@ interface EditorState {
   loadBlankSymbol: (size?: number) => void
   /** Apply an FX pack (glow / rays / sparkle / shockwave / shine / flash / pop / anticipation). */
   addFx: (id: FxId, opts?: FxOptions) => void
+  addFxRecipe: (id: FxRecipeId, tint?: FxOptions['tint']) => void
   /** Remove a single FX pack's elements (per-effect ✕). */
   removeFx: (id: FxId) => void
   /** Apply a one-click recolor theme to the symbol's art + FX tints (async — recolours images). */
@@ -3887,6 +3888,10 @@ export const useStore = create<EditorState>((set, get) => ({
       const { doc, animId } = applyFx(s.doc, id, opts)
       return { doc, activeAnimationId: animId, mode: 'animate' as const, playhead: 0, playing: true, recording: true }
     }),
+  addFxRecipe: (id, tint) => set((s) => {
+    const { doc, animId } = applyFxRecipe(s.doc, id, tint)
+    return { doc, activeAnimationId: animId, mode: 'animate' as const, playhead: 0, playing: true, recording: true }
+  }),
   removeFx: (id) => set((s) => ({ doc: removeFxDoc(s.doc, id) })),
   clearFx: () => set((s) => ({ doc: clearFxDoc(s.doc) })),
 

@@ -201,7 +201,13 @@ function fxStarImage(): ImageAsset {
   return { id: 'fx-star', name: 'fxStar', src: c.toDataURL('image/png'), width: S, height: S }
 }
 
-const clampN = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
+const clampN = (v: number, a: number, b: number) => Math.max(a, Math.min(b, Number.isFinite(v) ? v : a))
+
+// Sample trajectories so gravity and tumbling survive the engine's shortest-angle interpolation.
+function motionKeys(duration: number, start: number, end: number, pose: (u: number) => Transform): Keyframe[] {
+  return [K(0, pose(0), 'step'), ...Array.from({ length: 25 }, (_, i) =>
+    K(duration * (start + (end - start) * i / 24), pose(i / 24), 'linear')), K(duration, pose(1))]
+}
 
 /** Coins rain down past the symbol on win. Each coin is its own bone (no track conflicts). */
 function addCoinShower(doc: SkeletonDoc, o: FxOptions): string {
@@ -224,7 +230,12 @@ function addCoinShower(doc: SkeletonDoc, o: FxOptions): string {
     if (!doc.slots.some((s) => s.id === sId)) doc.slots.push({ id: sId, name: `fxCoin${i + 1}`, boneId: bId, imageId: 'fx-coin', offset: T({ scaleX: sc, scaleY: sc }), order: maxOrder(doc) + 1, blend: 'normal', color: { r: 1, g: 1, b: 1, a: 0 } })
     const t0 = 0.04 + (i / count) * 0.4 // start staggered but never at exactly 0 (avoids a duplicate key at t=0)
     const tEnd = Math.min(0.99, t0 + 0.5)
-    win.tracks![bId] = { boneId: bId, keys: [K(0, T({ x, y: -200 }), 'step'), K(d * t0, T({ x, y: -200 })), K(d * tEnd, T({ x: x + drift, y: 220, rotation: (i % 2 ? 1 : -1) * 200 }), 'easeIn'), K(d, T({ x: x + drift, y: 220 }))] }
+    win.tracks![bId] = { boneId: bId, keys: motionKeys(d, t0, tEnd, (u) => T({
+      x: x + drift * u + Math.sin(u * Math.PI) * (i % 2 ? 18 : -18),
+      y: -200 + 420 * (0.25 * u + 0.75 * u * u),
+      rotation: (i % 2 ? 1 : -1) * (240 + i * 24) * u,
+      scaleX: 0.22 + 0.78 * Math.abs(Math.cos(u * Math.PI * (2 + i % 2))),
+    })) }
     win.colorTracks![sId] = { slotId: sId, keys: [C(0, 0, 'step'), C(d * t0, 0), C(d * (t0 + 0.05), 1), C(d * Math.min(0.95, t0 + 0.42), 1), C(d * tEnd, 0)] }
   }
   return `coin shower ×${count}`
@@ -241,8 +252,8 @@ function addPulseRing(doc: SkeletonDoc): string {
     const bId = `fx-pulse${i + 1}-bone`, sId = `fx-pulse${i + 1}-slot`
     if (!doc.bones.some((b) => b.id === bId)) doc.bones.push({ id: bId, name: `fxPulse${i + 1}`, parentId: root.id, length: 0, setup: T() })
     if (!doc.slots.some((s) => s.id === sId)) doc.slots.push({ id: sId, name: `fxPulse${i + 1}`, boneId: bId, imageId: 'fx-ring', offset: T(), order: minOrder(doc) - 1, blend: 'additive', color: { r: 1, g: 1, b: 1, a: 0 } })
-    const t = 0.1 + i * 0.26
-    win.tracks![bId] = { boneId: bId, keys: [K(0, T({ scaleX: 0.25, scaleY: 0.25 }), 'step'), K(d * t, T({ scaleX: 0.25, scaleY: 0.25 })), K(d * Math.min(0.99, t + 0.5), T({ scaleX: 1.9, scaleY: 1.9 }), 'easeOut'), K(d, T({ scaleX: 1.9, scaleY: 1.9 }))] }
+    const t = 0.08 + i * 0.2
+    win.tracks![bId] = { boneId: bId, keys: [K(0, T({ scaleX: 0.25, scaleY: 0.25 }), 'step'), K(d * t, T({ scaleX: 0.25, scaleY: 0.25 }), 'easeOut'), K(d * (t + 0.5), T({ scaleX: 1.9, scaleY: 1.9 }), 'easeOut'), K(d, T({ scaleX: 1.9, scaleY: 1.9 }))] }
     win.colorTracks![sId] = { slotId: sId, keys: [C(0, 0, 'step'), C(d * t, 0), C(d * (t + 0.03), 0.65), C(d * Math.min(0.97, t + 0.42), 0)] }
   }
   return 'pulse rings ×3'
@@ -263,15 +274,21 @@ function addConfetti(doc: SkeletonDoc, o: FxOptions): string {
   }
   for (let i = 0; i < count; i++) {
     const bId = `fx-conf${i + 1}-bone`, sId = `fx-conf${i + 1}-slot`
-    const ang = (i / count) * Math.PI * 2 + (i % 2 ? 0.3 : 0)
-    const dist = 60 + (i % 3) * 34
-    const ex = Math.cos(ang) * dist, ey = Math.sin(ang) * dist - 20
-    const spin = (i % 2 ? 1 : -1) * (180 + (i % 4) * 90)
+    const vx = (i / (count - 1) - 0.5) * 300
+    const lift = 170 + ((i * 7) % 5) * 22
+    const spin = (i % 2 ? 1 : -1) * (360 + (i % 4) * 90)
     const col = cols[i % cols.length]
     const sc = 0.8 + ((i * 3) % 6) / 10
     if (!doc.bones.some((b) => b.id === bId)) doc.bones.push({ id: bId, name: `fxConf${i + 1}`, parentId: root.id, length: 0, setup: T() })
     if (!doc.slots.some((s) => s.id === sId)) doc.slots.push({ id: sId, name: `fxConf${i + 1}`, boneId: bId, imageId: 'fx-confetti', offset: T({ scaleX: sc, scaleY: sc }), order: maxOrder(doc) + 1, blend: 'normal', color: { ...col, a: 0 } })
-    win.tracks![bId] = { boneId: bId, keys: [K(0, T({ scaleX: 0.4, scaleY: 0.4 }), 'step'), K(d * 0.04, T({ x: 0, y: 0, scaleX: 0.5, scaleY: 0.5 })), K(d * 0.32, T({ x: ex, y: ey, rotation: spin * 0.5 }), 'easeOut'), K(d * 0.9, T({ x: ex * 1.1, y: ey + 170, rotation: spin }), 'easeIn'), K(d, T({ x: ex * 1.1, y: ey + 170, rotation: spin }))] }
+    const t0 = 0.035 + (i % 4) * 0.012
+    win.tracks![bId] = { boneId: bId, keys: motionKeys(d, t0, 0.96, (u) => T({
+      x: vx * u + Math.sin(u * Math.PI * 4 + i) * 12 * u,
+      y: -lift * u + (lift + 150) * u * u,
+      rotation: spin * u,
+      scaleX: (0.6 + Math.min(1, u * 10) * 0.4) * (0.25 + 0.75 * Math.abs(Math.cos(u * Math.PI * 3 + i))),
+      scaleY: 0.6 + Math.min(1, u * 10) * 0.4,
+    })) }
     win.colorTracks![sId] = { slotId: sId, keys: [TC(0, 0, col, 'step'), TC(d * 0.04, 0, col), TC(d * 0.1, 1, col), TC(d * 0.8, 1, col), TC(d * 0.96, 0, col)] }
   }
   return `confetti ×${count}`
@@ -358,7 +375,7 @@ function addStarBurst(doc: SkeletonDoc, o: FxOptions): string {
     const t1 = Math.min(0.95, t0 + 0.55)
     if (!doc.bones.some((b) => b.id === bId)) doc.bones.push({ id: bId, name: `fxStar${i + 1}`, parentId: root.id, length: 0, setup: T() })
     if (!doc.slots.some((s) => s.id === sId)) doc.slots.push({ id: sId, name: `fxStar${i + 1}`, boneId: bId, imageId: 'fx-star', offset: T(), order: maxOrder(doc) + 1, blend: 'additive', color: { ...tint, a: 0 } })
-    win.tracks![bId] = { boneId: bId, keys: [K(0, T({ scaleX: 0.2, scaleY: 0.2 }), 'step'), K(d * t0, T({ scaleX: 0.2, scaleY: 0.2 })), K(d * (t0 + 0.28), T({ x: ex * 0.8, y: ey * 0.8, rotation: spin * 0.6, scaleX: 1.05, scaleY: 1.05 }), 'easeOut'), K(d * t1, T({ x: ex, y: ey, rotation: spin, scaleX: 0.7, scaleY: 0.7 }), 'easeInOut'), K(d, T({ x: ex, y: ey, rotation: spin, scaleX: 0.7, scaleY: 0.7 }))] }
+    win.tracks![bId] = { boneId: bId, keys: [K(0, T({ scaleX: 0.2, scaleY: 0.2 }), 'step'), K(d * t0, T({ scaleX: 0.2, scaleY: 0.2 }), 'easeOut'), K(d * (t0 + 0.28), T({ x: ex * 0.8, y: ey * 0.8, rotation: spin * 0.6, scaleX: 1.05, scaleY: 1.05 }), 'easeOut'), K(d * t1, T({ x: ex, y: ey, rotation: spin, scaleX: 0.7, scaleY: 0.7 }), 'easeInOut'), K(d, T({ x: ex, y: ey, rotation: spin, scaleX: 0.7, scaleY: 0.7 }))] }
     win.colorTracks![sId] = { slotId: sId, keys: [TC(0, 0, tint, 'step'), TC(d * t0, 0, tint), TC(d * (t0 + 0.07), 1, tint), TC(d * (t1 - 0.14), 0.85, tint), TC(d * t1, 0, tint)] }
   }
   return `star burst ×${count}`
@@ -375,7 +392,7 @@ function addOrbit(doc: SkeletonDoc, o: FxOptions): string {
   const rotId = 'fx-orbit-rot'
   if (!doc.bones.some((b) => b.id === rotId)) doc.bones.push({ id: rotId, name: 'fxOrbit', parentId: root.id, length: 0, setup: T() })
   // one full revolution across the clip (linear) — first and last frames match, so it loops
-  win.tracks![rotId] = { boneId: rotId, keys: [K(0, T({ rotation: 0 }), 'linear'), K(d, T({ rotation: 360 }), 'linear')] }
+  win.tracks![rotId] = { boneId: rotId, keys: [0, 90, 180, 270, 360].map((rotation) => K(d * rotation / 360, T({ rotation }), 'linear')) }
   for (let i = count; i < 8; i++) {
     const bId = `fx-orbit${i + 1}-bone`, sId = `fx-orbit${i + 1}-slot`
     doc.bones = doc.bones.filter((b) => b.id !== bId); doc.slots = doc.slots.filter((s) => s.id !== sId)
@@ -388,6 +405,8 @@ function addOrbit(doc: SkeletonDoc, o: FxOptions): string {
     const sc = 0.55 + ((i * 3) % 4) / 10
     if (!doc.bones.some((b) => b.id === bId)) doc.bones.push({ id: bId, name: `fxOrbitSpk${i + 1}`, parentId: rotId, length: 0, setup: T({ x: Math.cos(a) * R, y: Math.sin(a) * R * 0.85 }) })
     if (!doc.slots.some((s) => s.id === sId)) doc.slots.push({ id: sId, name: `fxOrbitSpk${i + 1}`, boneId: bId, imageId: 'fx-sparkle', offset: T({ scaleX: sc, scaleY: sc }), order: maxOrder(doc) + 1, blend: 'additive', color: { ...tint, a: 0 } })
+    // Re-spacing also updates existing particles when the count changes.
+    doc.bones.find((b) => b.id === bId)!.setup = T({ x: Math.cos(a) * R, y: Math.sin(a) * R * 0.85 })
     // twinkle with a phase offset per sparkle; ends where it starts for a clean loop
     const ph = i / count
     win.colorTracks![sId] = { slotId: sId, keys: [TC(0, 0.35 + 0.5 * Math.abs(Math.sin(ph * Math.PI)), tint), TC(d * ((ph + 0.25) % 1 * 0.5 + 0.25), 1, tint), TC(d * 0.75, 0.5, tint), TC(d, 0.35 + 0.5 * Math.abs(Math.sin(ph * Math.PI)), tint)] }
@@ -448,7 +467,7 @@ export function removeFx(doc: SkeletonDoc, id: FxId): SkeletonDoc {
     const ids = new Set<string>()
     d.bones = d.bones.filter((b) => (b.id.startsWith(prefix) ? (ids.add(b.id), false) : true))
     d.slots = d.slots.filter((s) => (s.id.startsWith(prefix) ? (ids.add(s.id), false) : true))
-    for (const k of ids) { dropTrack(win, k); dropTrack(ant, k) }
+    for (const a of d.animations) for (const k of ids) dropTrack(a, k)
   }
   switch (id) {
     case 'winGlow':
@@ -493,7 +512,7 @@ function mainBone(doc: SkeletonDoc, selId: string | null): Bone {
     const b = doc.bones.find((x) => x.id === selId)
     if (b && b.parentId) return b
   }
-  return doc.bones.find((b) => b.parentId) ?? doc.bones[0]
+  return doc.bones.find((b) => b.parentId && !b.id.startsWith('fx-')) ?? doc.bones[0]
 }
 const minOrder = (doc: SkeletonDoc) => doc.slots.reduce((m, s) => Math.min(m, s.order), 1)
 const maxOrder = (doc: SkeletonDoc) => doc.slots.reduce((m, s) => Math.max(m, s.order), 0)
@@ -509,12 +528,12 @@ function addWinGlow(doc: SkeletonDoc, o: FxOptions): string {
   if (!doc.bones.some((b) => b.id === 'fx-glow-bone')) doc.bones.push({ id: 'fx-glow-bone', name: 'fxGlow', parentId: root.id, length: 0, setup: T() })
   let slot = doc.slots.find((s) => s.id === 'fx-glow-slot')
   if (!slot) {
-    slot = { id: 'fx-glow-slot', name: 'fxGlow', boneId: 'fx-glow-bone', imageId: 'fx-glow', offset: T(), order: minOrder(doc) - 1, blend: 'additive', color: { ...tint, a: 0.32 } }
+    slot = { id: 'fx-glow-slot', name: 'fxGlow', boneId: 'fx-glow-bone', imageId: 'fx-glow', offset: T(), order: minOrder(doc) - 1, blend: 'additive', color: { ...tint, a: 0 } }
     doc.slots.push(slot)
-  } else slot.color = { ...tint, a: 0.32 } // re-tint on re-apply
+  } else slot.color = { ...tint, a: 0 } // re-tint on re-apply
   const win = ensureWin(doc)
   const d = win.duration
-  win.colorTracks = { ...(win.colorTracks ?? {}), [slot.id]: { slotId: slot.id, keys: [TC(0, 0.32 * peak, tint), TC(d * 0.2, peak, tint), TC(d * 0.5, 0.55 * peak, tint), TC(d, 0.4 * peak, tint)] } }
+  win.colorTracks = { ...(win.colorTracks ?? {}), [slot.id]: { slotId: slot.id, keys: [TC(0, 0, tint), TC(d * 0.18, peak, tint), TC(d * 0.48, 0.55 * peak, tint), TC(d * 0.86, 0, tint), TC(d, 0, tint)] } }
   return `win glow ×${peak.toFixed(1)}`
 }
 
@@ -522,6 +541,7 @@ function addSparkleBurst(doc: SkeletonDoc, o: FxOptions): string {
   const count = Math.max(1, Math.min(8, Math.round(o.count ?? 3)))
   const peak = Math.max(0.2, Math.min(2, o.intensity ?? 1))
   if (!doc.images.some((i) => i.id === 'fx-sparkle')) doc.images.push(fxSparkleImage())
+  const tint = o.tint ?? GOLD
   const root = doc.bones[0]
   const win = ensureWin(doc)
   const d = win.duration
@@ -544,7 +564,7 @@ function addSparkleBurst(doc: SkeletonDoc, o: FxOptions): string {
     }
     const start = 0.2 + (i / count) * 0.5
     const t1 = d * (start + 0.08), t2 = d * Math.min(0.98, start + 0.3)
-    win.colorTracks![sId] = { slotId: sId, keys: [C(0, 0, 'step'), C(d * start, 0), C(t1, peak), C(t2, 0)] }
+    win.colorTracks![sId] = { slotId: sId, keys: [TC(0, 0, tint, 'step'), TC(d * start, 0, tint), TC(t1, peak, tint), TC(t2, 0, tint)] }
     // a quick scale pop on each sparkle, synced to its twinkle, for extra life
     win.tracks![bId] = { boneId: bId, keys: [K(0, T(p), 'step'), K(d * start, T({ ...p, scaleX: 0.4, scaleY: 0.4 })), K(t1, T({ ...p, scaleX: 1.35, scaleY: 1.35 })), K(t2, T({ ...p, scaleX: 0.8, scaleY: 0.8 }))] }
   })
@@ -590,11 +610,13 @@ function addShineSweep(doc: SkeletonDoc): string {
     doc.slots.push({ id: 'fx-sheen-clip', name: 'fxSheenClip', boneId: b.id, imageId: null, offset: T(), order: top + 0.5, clip: { points: [{ x: -hw, y: -hh }, { x: hw, y: -hh }, { x: hw, y: hh }, { x: -hw, y: hh }], endSlotId: 'fx-sheen-slot' } })
   }
   if (!doc.slots.some((s) => s.id === 'fx-sheen-slot')) {
-    doc.slots.push({ id: 'fx-sheen-slot', name: 'fxSheen', boneId: 'fx-sheen-bone', imageId: 'fx-sheen', offset: T(), order: top + 1, blend: 'additive', color: { r: 1, g: 1, b: 1, a: 0.9 } })
+    doc.slots.push({ id: 'fx-sheen-slot', name: 'fxSheen', boneId: 'fx-sheen-bone', imageId: 'fx-sheen', offset: T(), order: top + 1, blend: 'additive', color: { r: 1, g: 1, b: 1, a: 0 } })
   }
   const win = ensureWin(doc)
   const d = win.duration
   win.tracks = { ...win.tracks, 'fx-sheen-bone': { boneId: 'fx-sheen-bone', keys: [K(0, T({ x: park }), 'step'), K(d * 0.1, T({ x: park })), K(d * 0.5, T({ x: -park }), 'easeOut'), K(d, T({ x: -park }))] } }
+  win.colorTracks = { ...win.colorTracks, 'fx-sheen-slot': { slotId: 'fx-sheen-slot', keys: [C(0, 0, 'step'), C(d * 0.1, 0), C(d * 0.18, 0.9), C(d * 0.42, 0.9), C(d * 0.5, 0)] } }
+  doc.slots.find((s) => s.id === 'fx-sheen-slot')!.color = { r: 1, g: 1, b: 1, a: 0 }
   return 'shine sweep'
 }
 
@@ -611,7 +633,7 @@ function addRays(doc: SkeletonDoc, o: FxOptions): string {
   } else slot.color = { ...tint, a: 0 }
   const win = ensureWin(doc)
   const d = win.duration
-  win.colorTracks = { ...(win.colorTracks ?? {}), 'fx-rays-slot': { slotId: 'fx-rays-slot', keys: [TC(0, 0, tint, 'step'), TC(d * 0.1, 0, tint), TC(d * 0.3, 0.7 * peak, tint), TC(d, 0.25 * peak, tint)] } }
+  win.colorTracks = { ...(win.colorTracks ?? {}), 'fx-rays-slot': { slotId: 'fx-rays-slot', keys: [TC(0, 0, tint, 'step'), TC(d * 0.1, 0, tint), TC(d * 0.3, 0.7 * peak, tint), TC(d * 0.82, 0, tint), TC(d, 0, tint)] } }
   win.tracks = { ...win.tracks, 'fx-rays-bone': { boneId: 'fx-rays-bone', keys: [K(0, T()), K(d, T({ rotation: 34 }))] } }
   return `rays ×${peak.toFixed(1)}`
 }
@@ -625,9 +647,10 @@ function addAnticipation(doc: SkeletonDoc, o: FxOptions): string {
   if (!doc.bones.some((b) => b.id === 'fx-glow-bone')) doc.bones.push({ id: 'fx-glow-bone', name: 'fxGlow', parentId: root.id, length: 0, setup: T() })
   let glow = doc.slots.find((s) => s.id === 'fx-glow-slot')
   if (!glow) {
-    glow = { id: 'fx-glow-slot', name: 'fxGlow', boneId: 'fx-glow-bone', imageId: 'fx-glow', offset: T(), order: minOrder(doc) - 1, blend: 'additive', color: { ...tint, a: 0.32 } }
+    glow = { id: 'fx-glow-slot', name: 'fxGlow', boneId: 'fx-glow-bone', imageId: 'fx-glow', offset: T(), order: minOrder(doc) - 1, blend: 'additive', color: { ...tint, a: 0 } }
     doc.slots.push(glow)
   }
+  glow.color = { ...tint, a: 0 }
   const b = mainBone(doc, null), s = b.setup
   const a = ensureAnim(doc, 'anticipation', 0.9)
   const d = a.duration
@@ -659,7 +682,7 @@ function addShockwave(doc: SkeletonDoc): string {
   const win = ensureWin(doc)
   const d = win.duration
   // a ring that bursts out from the centre and fades
-  win.tracks = { ...win.tracks, 'fx-ring-bone': { boneId: 'fx-ring-bone', keys: [K(0, T({ scaleX: 0.3, scaleY: 0.3 }), 'step'), K(d * 0.18, T({ scaleX: 0.3, scaleY: 0.3 })), K(d * 0.6, T({ scaleX: 2.2, scaleY: 2.2 }), 'easeOut'), K(d, T({ scaleX: 2.2, scaleY: 2.2 }))] } }
+  win.tracks = { ...win.tracks, 'fx-ring-bone': { boneId: 'fx-ring-bone', keys: [K(0, T({ scaleX: 0.3, scaleY: 0.3 }), 'step'), K(d * 0.18, T({ scaleX: 0.3, scaleY: 0.3 }), 'easeOut'), K(d * 0.6, T({ scaleX: 2.2, scaleY: 2.2 }), 'easeOut'), K(d, T({ scaleX: 2.2, scaleY: 2.2 }))] } }
   win.colorTracks = { ...(win.colorTracks ?? {}), 'fx-ring-slot': { slotId: 'fx-ring-slot', keys: [C(0, 0, 'step'), C(d * 0.18, 0), C(d * 0.28, 0.9), C(d * 0.62, 0)] } }
   return 'shockwave'
 }
@@ -669,7 +692,7 @@ function addHitFlash(doc: SkeletonDoc, o: FxOptions): string {
   const b = mainBone(doc, null)
   // the symbol's main image slot — an additive white copy of it flashes on win
   const body = doc.slots.find((s) => s.boneId === b.id && s.imageId && !s.clip && !s.id.startsWith('fx-'))
-  if (!body) return 'hit flash (no body slot found)'
+  if (!body) throw new Error('Hit flash needs an image on the main symbol bone.')
   let flash = doc.slots.find((s) => s.id === 'fx-flash-slot')
   if (!flash) {
     flash = { id: 'fx-flash-slot', name: 'fxFlash', boneId: body.boneId, imageId: body.imageId, offset: { ...body.offset }, order: body.order + 0.1, blend: 'additive', color: { r: 1, g: 1, b: 1, a: 0 } }
@@ -709,6 +732,7 @@ export const FX_PACKS: { id: FxId; label: string; desc: string }[] = [
 /** Apply an FX pack to a copy of `doc`, returning the new doc + a short label + the clip it touched
  *  (win, or anticipation). Idempotent: re-applying re-keys rather than duplicating. */
 export function applyFx(doc: SkeletonDoc, id: FxId, opts: FxOptions = {}): { doc: SkeletonDoc; added: string; animId: string } {
+  if (!doc.bones.length) throw new Error('Add artwork or a bone before applying an effect.')
   const d = structuredClone(doc) as SkeletonDoc
   const added =
     id === 'winGlow' ? addWinGlow(d, opts)
@@ -726,7 +750,37 @@ export function applyFx(doc: SkeletonDoc, id: FxId, opts: FxOptions = {}): { doc
     : id === 'starBurst' ? addStarBurst(d, opts)
     : id === 'orbit' ? addOrbit(d, opts)
     : addPop(d, opts)
+  // Lowering a particle count removes entities globally, including keys in copied clips.
+  const remaining = new Set([...d.bones, ...d.slots].map((item) => item.id))
+  const removed = [...doc.bones, ...doc.slots].filter((item) => item.id.startsWith('fx-') && !remaining.has(item.id))
+  for (const anim of d.animations) for (const item of removed) {
+    delete anim.tracks[item.id]
+    if (anim.colorTracks) delete anim.colorTracks[item.id]
+  }
   const clip = id === 'anticipation' ? 'anticipation' : 'win'
   const anim = d.animations.find((a) => a.name === clip) ?? d.animations.find((a) => a.name === 'win')
   return { doc: d, added, animId: anim!.id }
+}
+
+
+export type FxRecipeId = 'softSparkle' | 'celebration' | 'powerUp'
+export const FX_RECIPES: { id: FxRecipeId; label: string; desc: string; effects: { id: FxId; options?: FxOptions }[] }[] = [
+  { id: 'softSparkle', label: '✨ Soft sparkle', desc: 'A gentle glow and five staggered twinkles. A subtle finish for icons and rewards.', effects: [
+    { id: 'winGlow', options: { intensity: 0.65 } }, { id: 'sparkleBurst', options: { count: 5, intensity: 0.8 } },
+  ] },
+  { id: 'celebration', label: '🎊 Celebration', desc: 'Confetti, shooting stars and an expanding ring for a bigger reward moment.', effects: [
+    { id: 'confetti', options: { count: 14 } }, { id: 'starBurst', options: { count: 5 } }, { id: 'shockwave' },
+  ] },
+  { id: 'powerUp', label: '🔆 Power up', desc: 'Rotating rays, orbiting sparkles and a sweeping beam for a magical charge.', effects: [
+    { id: 'rays', options: { intensity: 0.85 } }, { id: 'orbit', options: { count: 4 } }, { id: 'lightStreak' },
+  ] },
+]
+
+/** Compose the same editable effects as the individual tools; callers commit once for one Undo. */
+export function applyFxRecipe(doc: SkeletonDoc, id: FxRecipeId, tint?: FxOptions['tint']) {
+  const recipe = FX_RECIPES.find((r) => r.id === id)
+  if (!recipe) throw new Error('Unknown effect combination.')
+  let result = { doc, added: '', animId: '' }
+  for (const effect of recipe.effects) result = applyFx(result.doc, effect.id, { ...effect.options, ...(tint ? { tint } : {}) })
+  return { ...result, added: recipe.label }
 }
