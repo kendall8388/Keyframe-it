@@ -45,7 +45,11 @@ const boot = initTabs().then(async () => {
     return
   }
   const load = EXAMPLES[exampleParam]
-  if (!load) return
+  if (!load) {
+    const { resumeFirstEdit } = await import('./firstEdit')
+    resumeFirstEdit()
+    return
+  }
   const s = useStore.getState()
   // Each loader creates its own project only after the example is ready.
   if (await load() === false) return

@@ -7,7 +7,7 @@ export function FirstEditGuide() {
   const height = -(doc.animations.find(a => a.id === 'idle')?.tracks.symbol?.keys.find(k => k.time === 1.2)?.value.y ?? -5)
   const s = useStore.getState()
   return <section className="quick-start" aria-label="Guided first edit">
-    <div className="quick-start-head"><strong>Make your first loop</strong><span>Change → Preview → Export</span><button className="quick-start-close" aria-label="Close guided first edit" onClick={() => s.setQuickStartOpen(false)}>×</button></div>
+    <div className="quick-start-head"><strong>Make your first loop</strong><span>Change → Preview → Export</span><button className="quick-start-close" aria-label="Close guided first edit" onClick={() => {s.setQuickStartOpen(false);useFirstEdit.setState({dismissed:true})}}>×</button></div>
     <div className="quick-start-body"><div className="quick-start-copy"><h2>{lesson.exported ? 'Your first animation is exported.' : !lesson.edited ? 'Give the gem a bigger bounce' : !lesson.previewed ? 'See your new motion' : 'Keep the loop you just made'}</h2>
       <p>The gem has three poses: rest at 0s, raised at 1.2s, and rest at 2.4s. Change the middle pose here, then find the same keys in the timeline.</p>
       <label className="first-bounce">Bounce height <input aria-label="Bounce height" type="range" min={5} max={80} step={5} value={height} onChange={e => changeFirstBounce(Number(e.target.value))}/><output>{height}px</output></label>

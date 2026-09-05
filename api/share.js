@@ -28,7 +28,7 @@ async function readSnapshot(id) {
   return response.json()
 }
 export default async function handler(req,res) {
-  if (!process.env.BLOB_READ_WRITE_TOKEN) return res.status(503).json({error:'Hosted sharing is not configured. Use a snapshot link instead.'})
+  if (!process.env.BLOB_READ_WRITE_TOKEN && !process.env.BLOB_STORE_ID) return res.status(503).json({error:'Hosted sharing is not configured. Use a snapshot link instead.'})
   try {
     if (req.method === 'POST') {
       if (req.headers.origin !== origin && req.headers.origin !== 'https://keyframe.it.com') return res.status(403).json({error:'Create share links from Keyframe.it.'})

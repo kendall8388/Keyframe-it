@@ -4,14 +4,22 @@ import { useStore } from './store'
 import { flushHistory } from './history'
 import { trackEvent } from './metrics'
 
-type FirstEditState = {projectId: string | null; edited: boolean; previewed: boolean; exported: boolean}
-export const useFirstEdit = create<FirstEditState>()(persist<FirstEditState>(() => ({projectId: null, edited: false, previewed: false, exported: false}), {name:'kf:first-edit'}))
+type FirstEditState = {projectId: string | null; edited: boolean; previewed: boolean; exported: boolean; dismissed: boolean}
+export const useFirstEdit = create<FirstEditState>()(persist<FirstEditState>(() => ({projectId: null, edited: false, previewed: false, exported: false, dismissed: false}), {name:'kf:first-edit'}))
 export function startFirstEdit(load = true) {
   if (load) useStore.getState().loadSlotSymbol('gem')
   const s = useStore.getState()
   s.setWelcomeOpen(false); s.setQuickStartOpen(true); s.setActiveAnimation('idle'); s.setMode('animate'); s.setPlaying(false); s.selectBone('symbol'); s.setPlayhead(1.2)
-  useFirstEdit.setState({projectId: s.projectId, edited: false, previewed: false, exported: false})
+  useFirstEdit.setState({projectId: s.projectId, edited: false, previewed: false, exported: false, dismissed: false})
   trackEvent('first_edit_started')
+}
+export function resumeFirstEdit() {
+  const s = useStore.getState(), lesson = useFirstEdit.getState()
+  const key = s.doc.animations.find(a => a.id === 'idle')?.tracks.symbol?.keys.find(k => k.time === 1.2)
+  if (s.projectId !== lesson.projectId || lesson.dismissed || !key) return
+  // Progress follows the saved document, including an edit undone before a reload.
+  if (key.value.y === -5) useFirstEdit.setState({edited: false, previewed: false, exported: false})
+  s.setQuickStartOpen(true); s.setMode('animate'); s.setActiveAnimation('idle'); s.setPlaying(false); s.setPlayhead(1.2); s.selectBone('symbol')
 }
 export function changeFirstBounce(height: number) {
   const s = useStore.getState()
