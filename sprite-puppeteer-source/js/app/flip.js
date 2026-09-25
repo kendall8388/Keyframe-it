@@ -432,8 +432,10 @@ async function flipLoadStyle(style) {
   const need = new Set(); for (const s of Object.values(FLIP.sets)) for (const a of Object.values(s.anims)) if (a.looks[style]) need.add(a.looks[style].image);
   await Promise.all([...need].map(async p => {
     const f = FLIP.files.get(p); if (!f) return;
-    const img = new Image(); img._blob = true; img.src = URL.createObjectURL(f);
-    try { await img.decode(); } catch (e) { await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error(`${baseOf(p)} could not be read`)); }); }
+    // wait for the load, not decode(): Chrome holds decode() until a background tab is shown, which left a sheet
+    // character opened in one on "loading sprite…" (and a decode() that failed after the load could never recover)
+    const img = new Image(); img._blob = true;
+    await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error(`${baseOf(p)} could not be read`)); img.src = URL.createObjectURL(f); });
     FLIP.imgs.set(p, img);
     FLIP.urls.set(p, await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => res(''); r.readAsDataURL(f); }));
   }));
