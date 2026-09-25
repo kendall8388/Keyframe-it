@@ -1,11 +1,15 @@
 'use strict';
 /* App state, settings, controller (pose evaluation, events), scene rendering, backdrops, dummy. */
 /* ================= app state ================= */
-const SET = { speed: 1, I: 1, glow: 1, stepped: true, smear: true, fx: true, bones: false, face: 1, bg: 'crypt', fps: 12, scale: 1, which: 'one', expFx: true, weights: true, soft: 2, rigPreview: false, dummy: true, px: 'auto', bgKey: 'edge', anim: 'idle', mode: 'animate', stiff: 0.35, flutter: 1, detail: '420', colors: 'keep', hitStop: 0.08, overshoot: 0.35, follow: 0.5, rotsprite: 'auto', clean: true, outline: 'off', onion: 0, paths: true, autoFace: true, dirs: 'view', viewSteps: true, boxes: false, format: 'sheet', arena: 'room', rival: false };
+const SET = { speed: 1, I: 1, glow: 1, stepped: true, smear: true, fx: true, bones: false, face: 1, bg: 'checker', fps: 12, scale: 1, which: 'one', expFx: true, weights: true, soft: 2, rigPreview: false, dummy: true, px: 'auto', bgKey: 'edge', anim: 'idle', mode: 'animate', stiff: 0.35, flutter: 1, detail: '420', colors: 'keep', hitStop: 0.08, overshoot: 0.35, follow: 0.5, rotsprite: 'auto', clean: true, outline: 'off', onion: 0, paths: true, autoFace: true, dirs: 'view', viewSteps: true, boxes: false, format: 'sheet', arena: 'room', rival: false };
 const APP = { S: null, rig: null, mesh: null, ver: 0, mode: 'animate', defaultJ: null, dims: null, bgCanvas: null, cache: new Map(), isSample: false, baseName: 'golem' };
 let U = 1;                 // sprite size unit (sample golem = 1)
 const STORE_KEY = 'sprite-puppeteer:v1';
 try { const s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); if (s) for (const k of ['speed', 'I', 'glow', 'stepped', 'smear', 'fx', 'bones', 'bg', 'fps', 'scale', 'which', 'expFx', 'weights', 'soft', 'dummy', 'anim', 'mode', 'stiff', 'flutter', 'detail', 'colors', 'hitStop', 'overshoot', 'follow', 'rotsprite', 'clean', 'outline', 'onion', 'paths', 'autoFace', 'dirs', 'viewSteps', 'boxes', 'format', 'arena', 'rival']) if (k in s) SET[k] = s[k]; if (s && s.styles) Object.assign(VSEL, s.styles); } catch (e) { }
+/* Settings version 2 made the checkerboard the default stage. Settings were always saved whole, so a 'crypt'
+   nobody picked looks the same as one somebody did: everyone moves to the checkerboard once, and can switch back. */
+try { const s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); if (s && !(s.v >= 2)) SET.bg = 'checker'; } catch (e) { }
+SET.v = 2;
 function syncAnimOpts() { ANIM_OPTS.hitStop = SET.hitStop; ANIM_OPTS.overshoot = SET.overshoot; }
 syncAnimOpts();
 function saveSettings() { try { localStorage.setItem(STORE_KEY, JSON.stringify({ ...SET, styles: VSEL })); } catch (e) { } }

@@ -8,7 +8,7 @@ const AI = { sample: null, ctl: null, ready: false };
 function syncAiCard() {
   const on = !!AI.sample;
   $('bAi').disabled = !on || !!AI.ctl;
-  if (!AI.ctl) $('aiNote').textContent = on ? 'Claude drafts the keys; you refine them by dragging joints.' : AI.ready ? 'Drafting with Claude works when this tool runs on claude.ai. Here you can still build moves by hand.' : 'Checking whether Claude is available…';
+  if (!AI.ctl) $('aiNote').textContent = on ? 'Claude drafts the keys; you refine them by dragging joints.' : AI.ready ? 'Drafting with Claude works when this tool runs on claude.ai. Here, build moves by hand, or let an AI agent draft them through the Keyframe MCP connector (npx keyframe-mcp).' : 'Checking whether Claude is available…';
 }
 setTimeout(syncAiCard, 0);
 

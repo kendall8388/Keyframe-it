@@ -107,12 +107,13 @@ function tdMove(c, dx, dy) {
 function topdownLogic(dt) {
   const c = play.ctl, k = play.keys, B = APP.S.body; const dx = (k.right ? 1 : 0) - (k.left ? 1 : 0), dy = (k.down ? 1 : 0) - (k.up ? 1 : 0);
   const moving = dx !== 0 || dy !== 0, st = play.state, A = c.anim;
-  const done = (!A.loop && play.t >= A.dur) || (A.loop && A.flip && !LOCO.has(st) && !isStun(st) && play.stateT >= Math.max(1.5, 2 * A.dur / SET.speed));
+  const done = (!A.loop && play.t >= A.dur) || loopDone(A, st, play.stateT);
   if (LOCO.has(st)) {
     if (play.queue) { const q = play.queue; play.queue = null; playStart(q, 0.1); }
     else if (moving) { const id = tdMove(c, dx, dy); if (st !== id) playStart(id, 0.12); }
     else if (st !== 'idle') playStart('idle', 0.18);
   } else if (isStun(st) && play.stateT > 2.6) playStart('idle', 0.2);
+  else if (loopHold(A, st) && moving) playStart(tdMove(c, dx, dy), 0.12);
   else if (done) {
     if (st === 'death' || st === 'dissolve') playRevive(A);
     else if (play.queue) { const q = play.queue; play.queue = null; playStart(q, 0.1); }
@@ -145,7 +146,7 @@ function rivalStart(id, blend = 0.12) {
 function rivalLogic(dt) {
   const R = ARENA.rival; if (!R) return; const c = R.ctl, p = play.ctl, B = APP.S.body, td = SET.arena === 'topdown';
   useView(c.view);
-  const A = c.anim, done = (!A.loop && R.t >= A.dur) || (A.loop && A.flip && !LOCO.has(R.state) && !isStun(R.state) && R.stateT >= Math.max(1.5, 2 * A.dur / SET.speed)), dx = p.place.x - c.place.x, dy = td ? p.place.y - c.place.y : 0, dist = Math.abs(dx);
+  const A = c.anim, done = (!A.loop && R.t >= A.dur) || loopDone(A, R.state, R.stateT), dx = p.place.x - c.place.x, dy = td ? p.place.y - c.place.y : 0, dist = Math.abs(dx);
   const reach = B.w * 0.85, lined = !td || Math.abs(dy) < B.h * 0.08, playerDown = ['death', 'dissolve', 'assemble', 'knockdown'].includes(play.state);
   const above = !td && p.place.y < c.place.y - 2;
   if (LOCO.has(R.state)) {

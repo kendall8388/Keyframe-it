@@ -1,6 +1,6 @@
 # keyframe-mcp
 
-Create, inspect and export 2D skeletal animations in [Keyframe.it](https://www.keyframe.it.com/) from any MCP client.
+Create, inspect and export 2D skeletal animations in [Keyframe.it](https://www.keyframe.it.com/), and rig, animate, play-test and export pixel-art sprites in [Sprite Puppeteer](https://www.keyframe.it.com/sprite-puppeteer), from any MCP client.
 
 ## Install
 
@@ -19,6 +19,8 @@ Other clients:
 Version 0.2.0 adds persistent projects, named tools with validated schemas, complete clip creation, animation checks, editable image layers and file exports. Restart the MCP client after updating. For a local checkout, run `npm ci` in `mcp/`, then configure `node` with the absolute path to `mcp/server.mjs`.
 
 Version 0.2.1 adds ownership metadata for the official MCP Registry, where the server is listed as `io.github.kendall8388/keyframe`.
+
+Version 0.3.0 adds 18 `puppeteer_*` tools for Sprite Puppeteer: sample and your own characters, camera sets and directions, contact sheets, keyframed moves, and sheet, Godot, Unity, GameMaker, PNG-frame, Spine, GIF and project exports.
 
 ## Workflow
 
@@ -59,6 +61,40 @@ Read `keyframe_session` and pass its `projectId` and `revision` in `expected` to
 | `keyframe_screenshot` | Whole editor UI |
 
 Every named tool advertises its JSON Schema. Errors use MCP `isError:true` and `{ok:false,error}`. The generic call tool remains available for rigging, slicing, meshes, physics and other advanced methods.
+
+## Sprite Puppeteer
+
+[Sprite Puppeteer](https://www.keyframe.it.com/sprite-puppeteer) rigs and animates pixel-art sprites and lets you play-test them in an arena. It opens as a second page in the same connector profile. There are two kinds of character: **rigged** (one image with a skeleton, built-in moves plus moves you create) and **sprite-sheet** (every frame already drawn, in camera sets such as side, isometric and top-down, with up to eight directions).
+
+1. `puppeteer_open` (optionally `{sample:"orc"}` or `{sample:"golem"}`), or `puppeteer_load_image {path:"/abs/path/hero.png"}` for your own art (PNG, GIF, WebP, JPEG, Aseprite or PSD; the skeleton auto-fits).
+2. `puppeteer_state` lists moves, camera sets and directions (or views), and settings.
+3. Judge motion with `puppeteer_contact_sheet {move:"walk"}`; pick angles with `puppeteer_set_view {set:"iso8", dir:"S"}`.
+4. Rigged characters: read `puppeteer_move_guide`, then `puppeteer_create_move` with keys that list only the channels that change. Check it with a contact sheet and refine with `replace`.
+5. `puppeteer_export {format:"godot", moves:"all", dirs:"8"}` (or sheet, unity, gm, frames, spine, gif, project) writes the file and returns a resource link and local path.
+6. `puppeteer_open_result` shows the page in visible Chrome.
+
+Example move for the sample golem (`puppeteer_open {sample:"golem"}` first):
+
+```json
+{"spec":{"name":"Overhead slam","dur":1.1,"loop":false,"keys":[{"t":0,"pose":{}},{"t":0.35,"ease":"out","pose":{"y":18,"torso":-12,"uarmR":150,"uarmL":150}},{"t":0.55,"ease":"snap","pose":{"y":6,"torso":30,"uarmR":-40,"uarmL":-40}},{"t":1.1,"pose":{}}],"events":[{"t":0.55,"type":"slam"}]}}
+```
+
+| Tool | Purpose |
+| --- | --- |
+| `puppeteer_open` | Open Sprite Puppeteer, optionally with a sample |
+| `puppeteer_methods` / `puppeteer_call` | Every scripting method, and a generic call |
+| `puppeteer_state` | Character, moves, camera or views, settings |
+| `puppeteer_play_move` | Show a move on the stage |
+| `puppeteer_set_view` | Camera set and direction (sheets), view (rigged), facing |
+| `puppeteer_settings` | Background, fps, pixel scale, speed, effects, export options |
+| `puppeteer_move_guide` / `puppeteer_create_move` | Pose channels and conventions; add or replace a keyframed move |
+| `puppeteer_contact_sheet` / `puppeteer_render_frame` | Frames as images |
+| `puppeteer_load_image` | Your sprite from disk as a new rigged character |
+| `puppeteer_export` | Sheet, Godot, Unity, GameMaker, PNG frames, Spine, GIF or project file |
+| `puppeteer_list_projects` / `puppeteer_open_project` / `puppeteer_save` | Projects in the connector profile |
+| `puppeteer_screenshot` / `puppeteer_open_result` | The page, and handoff to visible Chrome |
+
+The page's API is `window.spritePuppeteer`; any browser automation can call it directly. See [llms.txt](https://www.keyframe.it.com/llms.txt).
 
 ## Storage and handoff
 

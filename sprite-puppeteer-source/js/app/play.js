@@ -25,6 +25,11 @@ function buildPlayKeys() {
 const INTERRUPT = new Set(['hurt', 'knockdown', 'stun', 'stunned', 'death', 'dissolve']);
 const LOCO = new Set(['idle', 'walk', 'run', 'crouch_walk', 'sneak', 'walk_back', 'shuffle_left', 'shuffle_right', 'strafe_left', 'strafe_right']);   // the rest only exist on sprite-sheet characters
 const isStun = st => st === 'stun' || st === 'stunned';
+/* A looping move that is not movement (Hover, a spin, a cheer, a looping move of your own) has no end of its own.
+   It plays twice and hands back to idle, and any other move or an arrow key takes over straight away.
+   Only sprite-sheet moves used to get this, so a rigged character's Hover never ended and every key queued behind it. */
+const loopHold = (A, st) => !!(A && A.loop) && !LOCO.has(st) && !isStun(st) && st !== 'block';
+const loopDone = (A, st, stateT) => loopHold(A, st) && stateT >= Math.max(1.5, 2 * A.dur / SET.speed);
 /* turn around: the turn move when there is one, otherwise just face the other way (sprite sheets) */
 function playTurn(next, blend) { const c = play.ctl; if (ANIM.turn) return playStart('turn', blend); c.face = -c.face; c.prevPose = null; if (play.state !== next) playStart(next, 0); }
 /* after dying: rise again (assemble), or hold the last frame a moment and stand back up */
@@ -39,7 +44,7 @@ function trigger(id) {
   const st = play.state, c = play.ctl; if (!ANIM[id]) return;
   if (st === 'death' || st === 'assemble' || st === 'dissolve' || st === 'knockdown') return;
   if (INTERRUPT.has(id)) return playStart(id, 0.03);
-  if (LOCO.has(st) || (st === 'block' && id !== 'block') || isStun(st)) return playStart(id, 0.1);
+  if (LOCO.has(st) || (st === 'block' && id !== 'block') || isStun(st) || loopHold(c.anim, st)) return playStart(id, 0.1);
   if (id !== 'block' && (st === 'turn' || play.t > c.anim.dur * 0.45)) play.queue = id;
 }
 function moveSpeed(A) { return A && A.move ? A.move(SET.I) * U * SET.speed : 0; }
@@ -62,7 +67,7 @@ function playLogic(dt) {
   const c = play.ctl, k = play.keys; const want = (k.right ? 1 : 0) - (k.left ? 1 : 0);
   const A = c.anim, st = play.state;
   // one-shots end; a sheet character's looping move that is not movement (a spin, a cheer) plays twice, then stops
-  const done = (!A.loop && play.t >= A.dur) || (A.loop && A.flip && !LOCO.has(st) && !isStun(st) && play.stateT >= Math.max(1.5, 2 * A.dur / SET.speed));
+  const done = (!A.loop && play.t >= A.dur) || loopDone(A, st, play.stateT);
   const crouchHold = k.down && !ANIM.block && ANIM.crouch;
   const d = APP.dims, B = APP.S.body; const minX = B.w * 0.45, maxX = d.W - B.w * 0.45;
   if (LOCO.has(st)) {
@@ -76,6 +81,7 @@ function playLogic(dt) {
     if (!k.block && play.t >= 0.24) playStart('idle', 0.16);
     else if (k.block && play.t > 1.31) { play.t -= 0.87; c.lastT = play.t; }
   } else if (isStun(st) && play.stateT > 2.6) playStart('idle', 0.2);
+  else if (loopHold(A, st) && want !== 0) sideMove(want, 0.12);
   else if (done) {
     if (st === 'turn') { c.face = -c.face; c.prevPose = null; }
     if (A.rootX) { const dx = A.rootX * U; c.place.x = clamp(c.place.x + dx * c.face, minX, maxX); if (c.pose) { c.pose.x -= dx; c.pose.fLx -= dx; c.pose.fRx -= dx; } }

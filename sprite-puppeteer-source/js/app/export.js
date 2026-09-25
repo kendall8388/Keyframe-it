@@ -121,6 +121,7 @@ async function exportGif() {
   await offerFile(`${APP.baseName}-${A.id}${A.variant ? "-" + A.variant : ""}.gif`, new Blob([bytes], { type: 'image/gif' }), `${frames.length} frames · ${w}×${h} px${transparent ? ' · transparent' : ''}`);
 }
 async function offerFile(name, blob, detail) {
+  if (window.__spCapture) return window.__spCapture(name, blob, detail);   // an agent asked for this file (agent.js): hand it back, no download
   const note = $('expNote');
   const dl = await downloadsP;
   if (dl) {

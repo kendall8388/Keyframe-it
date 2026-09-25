@@ -192,7 +192,7 @@ $('fProj').onchange = async e => {
 };
 /* Sample characters that ship with the tool, as project records in js/data/<name>.js. The data is only
    read when you ask for it: from the page itself in the one-file build, otherwise by adding its script. */
-const SAMPLE_INFO = { orc: { name: 'Orc', blurb: 'sprite sheets rendered in Blender: side, isometric and top-down views' } };
+const SAMPLE_INFO = { orc: { name: 'Orc', blurb: 'sprite sheets rendered in Blender: side, isometric and top-down views', view: { set: 'iso8', dir: 'S' } } };
 function sampleData(name) {
   const S = window.SAMPLE_DATA || (window.SAMPLE_DATA = {}); if (S[name]) return Promise.resolve(S[name]);
   const inline = document.getElementById(`sample-${name}`);   // the one-file build keeps it as JSON in the page
@@ -206,6 +206,7 @@ async function loadSampleNamed(name) {
   if (PROJ.dirty) { PROJ.dirty = false; await saveProjectNow(false); }
   toast(`Opening the sample ${info.name.toLowerCase()}…`, 8000);
   let rec; try { rec = await sampleData(name); } catch (e) { toast(`The sample ${info.name.toLowerCase()} is missing: js/data/${name}.js should sit next to the other scripts.`, 6000); return false; }
+  if (info.view && rec.flip && rec.flip.sets && rec.flip.sets[info.view.set]) rec = { ...rec, flip: { ...rec.flip, ...info.view } };   // the camera and direction it opens in
   try { await openProjectRecord(rec); } catch (e) { toast(`Couldn't open the sample ${info.name.toLowerCase()}: ${e.message || e}`, 6000); return false; }
   projectReset(false); toast(`Sample ${info.name.toLowerCase()} loaded${info.blurb ? ': ' + info.blurb : ''}.`, 4200);
   return true;

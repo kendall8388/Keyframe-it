@@ -8,12 +8,15 @@ initFaceUI();
 buildPlayKeys();
 setMode(['play', 'rig', 'edit'].includes(SET.mode) ? SET.mode : 'animate');
 (async () => {
-  // reopen the character you were working on; the sample golem the first time
-  // a link ending in #orc opens that sample; otherwise the last character you worked on
-  const ask = /^#(orc)$/.test(location.hash) ? location.hash.slice(1) : null;
-  const opened = ask ? await loadSampleNamed(ask) : false;
+  // a link ending in #orc or #golem opens that sample; otherwise the last character you worked on,
+  // and the first time (or with nothing saved) the sample orc, isometric facing down, playing Idle
+  const ask = /^#(orc|golem)$/.test(location.hash) ? location.hash.slice(1) : null;
+  const opened = ask === 'golem' ? (await loadSample(), true) : ask ? await loadSampleNamed(ask) : false;
   const restored = opened || await restoreLastProject();
-  if (!restored) await loadSample();
+  if (!restored) {
+    if (!(await loadSampleNamed('orc'))) await loadSample();
+    if (ANIM.idle) { studio.next = null; selectAnim(ANIM.idle); seek(0); studio.playing = true; updatePlayIcon(); }
+  }
   syncViewsUI(); syncOutfitUI(); syncProjectChip();
   if (restored && !opened) toast(`Welcome back: ${PROJ.name} is open. Projects has your other characters.`, 4200);
   if (!reduceMotion && APP.mode === 'animate' && ANIM.assemble) { studio.next = ANIM[SET.anim] || ANIM.idle; selectAnim(ANIM.assemble); }

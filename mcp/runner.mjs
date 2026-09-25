@@ -1,7 +1,7 @@
 import Ajv from 'ajv'
-import { mkdir, writeFile, readFile } from 'node:fs/promises'
+import { mkdir, writeFile, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, resolve, basename, extname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { definitions } from './tools.mjs'
@@ -14,6 +14,17 @@ export function toContent(result) {
     return { content: [{ type: 'image', mimeType: image[1], data: image[2] }, { type: 'text', text: JSON.stringify(metadata) }], structuredContent: metadata, ...(result.ok === false ? { isError: true } : {}) }
   }
   return { content: [{ type: 'text', text: JSON.stringify(result) ?? 'null' }], ...(result && typeof result === 'object' && !Array.isArray(result) ? { structuredContent: result } : {}), ...(result?.ok === false ? { isError: true } : {}) }
+}
+/* Sprite Puppeteer loads art from the user's disk: images, Aseprite and PSD only, as a data URL the page can read */
+const ART_TYPES = { '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.aseprite': 'application/octet-stream', '.ase': 'application/octet-stream', '.psd': 'image/vnd.adobe.photoshop' }
+const ART_MAX = 40 * 1024 * 1024
+export async function artDataUrl(path) {
+  const type = ART_TYPES[extname(path).toLowerCase()]
+  if (!type) throw new Error(`Sprite Puppeteer loads ${Object.keys(ART_TYPES).join(', ')} files`)
+  const info = await stat(path)
+  if (!info.isFile()) throw new Error(`${path} is not a file`)
+  if (info.size > ART_MAX) throw new Error('That file is over 40 MB')
+  return `data:${type};base64,${(await readFile(path)).toString('base64')}`
 }
 export class ToolRunner {
   constructor(session, outputDir = process.env.KEYFRAME_EXPORT_DIR || join(homedir(), '.keyframe-mcp', 'exports')) {
@@ -32,6 +43,7 @@ export class ToolRunner {
     const definition = registered.get(name)
     if (!definition) throw new Error(`Unknown tool: ${name}`)
     if (!definition.validate(args)) throw new Error(`Invalid arguments: ${ajv.errorsText(definition.validate.errors)}`)
+    if (definition.target === 'puppeteer') return this.dispatchPuppeteer(name, definition, args)
     const page = await this.session.open(name === 'keyframe_open' ? args.url : undefined)
     if (name === 'keyframe_open_result') return toContent(await this.session.handoff())
     if (name === 'keyframe_screenshot') return { content: [{ type: 'image', mimeType: 'image/png', data: (await page.screenshot({ type: 'png' })).toString('base64') }] }
@@ -46,6 +58,24 @@ export class ToolRunner {
     if (result?.artifact && result.ok !== false) return this.writeArtifact(result)
     return toContent(result)
   }
+  /* Sprite Puppeteer: a second page in the same profile, driven through window.spritePuppeteer */
+  async dispatchPuppeteer(name, definition, args) {
+    const page = await this.session.openPuppeteer()
+    if (name === 'puppeteer_open_result') return toContent(await this.session.puppeteerHandoff())
+    if (name === 'puppeteer_screenshot') return { content: [{ type: 'image', mimeType: 'image/png', data: (await page.screenshot({ type: 'png' })).toString('base64') }] }
+    let method = definition.method, callArgs
+    if (name === 'puppeteer_call') { method = args.method; callArgs = args.args ?? [] }
+    else if (name === 'puppeteer_open') { method = args.sample ? 'loadSample' : 'getState'; callArgs = args.sample ? [args.sample] : [] }
+    else if (name === 'puppeteer_load_image') callArgs = [await artDataUrl(resolve(args.path)), { name: args.name || basename(args.path) }]
+    else callArgs = definition.args(args)
+    const result = await this.session.invokePuppeteer(method, callArgs)
+    if (result?.ok !== false) {
+      try { await this.session.savePuppeteer() }
+      catch (e) { return toContent({ ok: false, error: `The command changed the character, but saving failed: ${e.message}. Retry puppeteer_save, or export a project file.`, applied: true }) }
+    }
+    if (result?.artifact && result.ok !== false) return this.writeArtifact(result)
+    return toContent(name === 'puppeteer_open' ? { ...result, profile: this.session.profile, visible: !this.session.headless, handoffTool: 'puppeteer_open_result' } : result)
+  }
   async writeArtifact(result) {
     const artifact = result.artifact
     const match = artifact.dataUrl?.match(/^data:([^;,]*)(?:;[^,]*)?;base64,(.*)$/s)
@@ -57,7 +87,7 @@ export class ToolRunner {
     await writeFile(path, bytes, { flag: 'wx' })
     const resource = { uri: pathToFileURL(path).href, name: safeName, mimeType: artifact.mimeType || match[1], size: bytes.length }
     this.artifacts.set(resource.uri, { resource, path })
-    const metadata = { ok: true, projectId: result.projectId, path, ...resource }
+    const metadata = { ok: true, projectId: result.projectId, path, ...resource, ...(result.detail ? { detail: result.detail } : {}) }
     return { content: [{ type: 'text', text: JSON.stringify(metadata) }, { type: 'resource_link', ...resource }], structuredContent: metadata }
   }
   resources() { return [...this.artifacts.values()].map(a => a.resource) }

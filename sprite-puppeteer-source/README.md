@@ -53,6 +53,7 @@ js/app/             the interface
   spine.js          Spine skeleton export
   itabs.js          the tabs along the top of the right-hand panel
   zoom.js           stage zoom and pan
+  agent.js          window.spritePuppeteer: the scripting API for AI agents (see below)
   boot.js           start-up and main loop
 tools/build.py      rebuilds the files in dist/ after you edit the source
 assets/golem.png    the sample golem as a normal image
@@ -75,6 +76,14 @@ The **Edit** tab poses any frame by dragging the coloured joints.
 - **Describe a move** asks Claude to draft keyframes from a sentence. It needs the tool running on claude.ai; opened from this folder the button stays off.
 
 Your moves and touch-ups are kept in this browser and saved inside rig files.
+
+## First launch
+
+The tool opens the sample orc, in the isometric view facing down, playing Idle on the checkerboard. After that it reopens the last character you worked on. A link ending in `#orc` or `#golem` opens that sample.
+
+## Scripting API for AI agents
+
+`window.spritePuppeteer` lets an agent do everything without clicking: load a sample or its own art, pick the camera set and direction, play moves, see them as contact sheets, draft keyframed moves (rigged characters), change settings and export any format. Every method is async and returns JSON; `spritePuppeteer.help()` lists them with arguments and recipes. The Keyframe.it MCP server (`npx keyframe-mcp`) exposes it as `puppeteer_*` tools. Exports an agent asks for come back as data instead of downloads.
 
 ## Zoom and the panel tabs
 
@@ -113,7 +122,7 @@ Already have every move drawn or rendered (from Blender, Aseprite or any sheet e
 - **What gets added:** events from the sheet notes and from the frames themselves (the impact frame or frames, take-off and landing from the jump arc, the thud of a fall), hurtboxes from the solid body in each frame and hitboxes from what reaches past the idle pose (all round it for a spin). They go into every export like a rigged character's.
 - **Thrown things:** a sheet named like `axe_projectile` is a projectile, not a move. A throw whose notes name it ("leaves the hand on frame 6 … caught on frame 13") launches it on that frame from the hand, and brings it back when it is caught. It flies, hits the dummy or the sparring partner in Play, and shows in the preview and the GIF. Sheet exports leave it out of the thrower's frames (in a game it is its own sprite) and add a `throw` event naming it; the projectile exports as its own animation.
 - **Moves your movement plays:** crouch-walks, backing away and sidesteps (`crouch_walk`, `walk_back`, `shuffle_left`, `shuffle_right`) have no key in Play. Hold ↓ to crouch and add ← → to sneak. With the sparring partner in the arena you keep facing it: moving away backs off, and in top-down moving sideways sidesteps.
-- **Looping moves** that are not movement (a spin attack, a cheer) play twice in Play, then stop. Knocking the sparring partner out plays the cheer.
+- **Looping moves** that are not movement (a spin attack, a cheer, Hover, a looping move of your own) play twice in Play, then stop, and any other move or an arrow key takes over straight away. Knocking the sparring partner out plays the cheer.
 - **Arena:** the platform and training stages use the side view; the top-down stage switches to a top-down or isometric set and walks in its eight drawn directions.
 - **Exports:** sheet + JSON, Godot, Unity, GameMaker and PNG frames, with 4 or 8 directions taken from the current camera set. Spine needs a rig, so it is off for these characters.
 - **Projects:** the character saves like any other, with the current look's sheets inside the project.

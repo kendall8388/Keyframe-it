@@ -26,6 +26,10 @@ Keyframe.it runs entirely in a modern web browser. It is aimed at game developer
   Photoshop-style warps, vertical text, distortion), gradients, clone, effects
 - Sheet slicer that cuts parts with boxes, ovals, freehand lasso, or a one-click
   magic wand (Shift adds regions to a part, Alt carves them out)
+- Sprite Puppeteer (https://www.keyframe.it.com/sprite-puppeteer), a companion tool for
+  pixel-art sprites: rig one image or play drawn sprite sheets (side, isometric, top-down,
+  up to 8 directions), play-test in an arena, export sheet+JSON, Godot, Unity, GameMaker,
+  PNG frames, Spine and GIF. Agents drive it through the same MCP server (puppeteer_* tools)
 
 ## Pricing
 
@@ -54,6 +58,15 @@ KEYFRAME_PROFILE_DIR selects storage (default ~/.keyframe-mcp/profile); use a se
 profile for concurrent connector instances. KEYFRAME_HEADLESS=0 shows work as it happens.
 KEYFRAME_EXPORT_DIR selects the export folder (default ~/.keyframe-mcp/exports).
 Package: https://www.npmjs.com/package/keyframe-mcp
+
+Connector 0.3.0 adds 18 puppeteer_* tools for Sprite Puppeteer, which opens as a second
+page in the same profile: puppeteer_open {sample?: "orc"|"golem"} (call first),
+puppeteer_methods, puppeteer_call {method, args}, puppeteer_state, puppeteer_play_move,
+puppeteer_set_view, puppeteer_settings, puppeteer_move_guide, puppeteer_create_move,
+puppeteer_contact_sheet, puppeteer_render_frame, puppeteer_load_image {path} (a sprite from
+the user's disk), puppeteer_export, puppeteer_list_projects, puppeteer_open_project,
+puppeteer_save, puppeteer_screenshot and puppeteer_open_result. See "Sprite Puppeteer for
+AI agents" below.
 
 Everything below works either way — through the MCP server, or by driving
 `window.keyframe` directly in a browser you control.
@@ -328,6 +341,77 @@ are for HUMAN users (they call a hosted model with the user's own Anthropic API 
 As an agent, do NOT click them: do the rigging and animating yourself through this
 API — you'll do a better job with direct control, and it costs the user nothing extra.
 
+## Sprite Puppeteer for AI agents
+
+Sprite Puppeteer (https://www.keyframe.it.com/sprite-puppeteer) rigs, animates and
+play-tests pixel-art sprites. Its scripting API is `window.spritePuppeteer`; every method is
+async, returns JSON and throws with an actionable message. Images come back as
+{dataUrl}; exports as {artifact: {name, mimeType, dataUrl}} (the MCP server writes those
+to disk and returns a resource link). Call `help()` for the full list with arguments.
+
+Two kinds of character:
+- sprite-sheet: every frame is already drawn. Pick a camera set (side, iso8, topdown8,
+  topdown4…) and a direction (N, NE, E, SE, S, SW, W, NW; S faces down). No rig, no custom
+  moves, no Spine export. The sample orc (loadSample("orc")) opens isometric, facing S.
+- rigged: one image (PNG, GIF, WebP, JPEG, Aseprite or PSD layers) with an auto-fitted
+  skeleton. Built-in moves (idle, walk, run, jump, attacks, hover, death…) with styles, plus
+  keyframed moves you create. The sample golem is loadSample("golem").
+
+Methods:
+- getState() / listMoves(): character, kind, moves (id, key, loop, dur, frames, styles),
+  camera sets and directions or views, settings, project.
+- loadSample(name), loadImage(dataUrl, {name}), setBodyType(type), autoFitRig().
+- playMove(move, {time, play}), pause(), resume(), seek(t), setStyle(move, style),
+  setMode(animate|rig|edit|play), trigger(move) (Play mode, like a key press).
+- setView({set, dir, view, facing}): sheets use set/dir, rigged use view (side, front,
+  back, fq, bq); facing is 1 or -1 for both.
+- setSettings({bg: crypt|checker|plain|green, fps, scale, speed, intensity, glow, fx,
+  smear, stepped, bones, exportFx, format, which: one|all, dirs: view|4|8, outline,
+  rotsprite, facing}). Settings go through the panel controls. bg checker = transparent
+  exports.
+- moveGuide(): rigged only. Pose channels (unit, range, rest), conventions, eases (io, out,
+  in, lin, snap, back, hold), event types and the createMove shape.
+- createMove(spec, {replace}): rigged only. spec = {name, dur, loop, keys: [{t, ease,
+  pose}], events: [{t, type, at}]}. Each key lists only channels that differ from rest.
+  A loop flows back to its first key (do not repeat it at t = dur). replace keeps the old
+  move's id and hotkey. deleteMove(id) removes a custom move.
+- renderContactSheet({move, samples, scale, columns}): labelled frame grid, cells about
+  220 px. The way to judge motion. renderFrame({move, frame|time, scale, background}) and
+  renderStage() give single images.
+- exportFile({format, move, moves: current|all, dirs: view|4|8}): format is sheet (PNG +
+  Aseprite-style JSON with hurtboxes, hitboxes and events), godot, unity, gm, frames, spine
+  (rigged only), gif (one move) or project (.puppet.json).
+- listProjects(), openProject(id), saveProject({name}): this browser's library.
+
+Recipe for a new rigged move:
+
+    await spritePuppeteer.loadSample('golem');
+    const guide = await spritePuppeteer.moveGuide();   // channels + conventions
+    const m = await spritePuppeteer.createMove({
+      name: 'Overhead slam', dur: 1.1, loop: false,
+      keys: [
+        {t: 0, pose: {}},
+        {t: 0.35, ease: 'out', pose: {y: 18, torso: -12, uarmR: 150, uarmL: 150}},
+        {t: 0.55, ease: 'snap', pose: {y: 6, torso: 30, uarmR: -40, uarmL: -40}},
+        {t: 1.1, pose: {}}
+      ],
+      events: [{t: 0.55, type: 'slam'}]
+    });
+    await spritePuppeteer.renderContactSheet({move: m.id, samples: 8});
+    await spritePuppeteer.exportFile({format: 'sheet', move: m.id});
+
+Recipe for sprite sheets:
+
+    await spritePuppeteer.loadSample('orc');
+    await spritePuppeteer.setView({set: 'iso8', dir: 'SW'});
+    await spritePuppeteer.renderContactSheet({move: 'attack'});
+    await spritePuppeteer.exportFile({format: 'godot', moves: 'all', dirs: '8'});
+
+In Play mode, a looping move that is not movement (Hover, a spin, a looping custom move)
+plays twice and returns to idle; any other move or an arrow key takes over immediately.
+The in-page "Describe a move" button needs claude.ai; on keyframe.it.com an agent drafts
+moves with createMove instead.
+
 ## Links
 
 - Everything in one fetch (this file + every content page): https://www.keyframe.it.com/llms-full.txt
@@ -335,4 +419,5 @@ API — you'll do a better job with direct control, and it costs the user nothin
 - Author animations for pixi-spine (with PixiJS v8 loading code): https://www.keyframe.it.com/pixi-spine
 - Slot symbol animation (idle/win/drop/destroy, win FX): https://www.keyframe.it.com/slot-symbol-animation
 - Web app: https://www.keyframe.it.com/
+- Sprite Puppeteer (pixel-art sprites, rigged or sprite-sheet): https://www.keyframe.it.com/sprite-puppeteer
 - Live demo deep links: https://www.keyframe.it.com/?example=noir (also: monkey, cat, gem, coin, seven, bell, cherry)
