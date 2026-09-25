@@ -212,6 +212,12 @@ export function Toolbar() {
           📦 Package Project (.zip)
         </MenuItem>
         <MenuDivider />
+        <MenuItem
+          onClick={() => { trackEvent('sprite_puppeteer_open', { placement: 'menu' }); window.open('/sprite-puppeteer', '_blank', 'noopener') }}
+          title="Sprite Puppeteer — rig and animate pixel-art sprites, then play-test them in an arena. Opens in a new tab."
+        >
+          🕹 Sprite Puppeteer <span className="new-badge">New</span>
+        </MenuItem>
         <MenuItem onClick={() => useStore.getState().setHelpOpen(true)} title="Help & documentation — how features work, usage tips, and answers to common questions">
           ❓ Help &amp; Docs…
         </MenuItem>
@@ -369,6 +375,22 @@ export function Toolbar() {
       </div>
 
       <div className="spacer" />
+
+      {/* Sprite Puppeteer: a separate static tool, published from sprite-puppeteer-source/ by
+          scripts/sync-sprite-puppeteer.mjs. A real <a href> (not a button) so it's also a crawlable
+          internal link; a new tab so the project open here stays open. */}
+      <a
+        className="tb-new-tool"
+        href="/sprite-puppeteer"
+        target="_blank"
+        rel="noopener"
+        onClick={() => trackEvent('sprite_puppeteer_open', { placement: 'toolbar' })}
+        title="Sprite Puppeteer — rig and animate pixel-art sprites, then play-test them in an arena. Sample golem and orc included. Opens in a new tab."
+      >
+        <span aria-hidden="true">🕹</span>
+        <span className="tb-new-tool-label">Sprite Puppeteer</span>
+        <span className="new-badge">New</span>
+      </a>
 
       <button
         className="icon-btn help-btn"

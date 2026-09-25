@@ -1,0 +1,73 @@
+// Publishes Sprite Puppeteer (sprite-puppeteer-source/) as a static page at /sprite-puppeteer.
+//
+// sprite-puppeteer-source/ is the tool's own source tree: plain browser scripts that open straight
+// from index.html. This copies the parts a browser needs (index.html, css/, js/) into
+// public/sprite-puppeteer/, which Vite ships verbatim, and adapts index.html for the site:
+//   - <base href> so its relative css/ and js/ paths resolve whether the URL is
+//     /sprite-puppeteer or /sprite-puppeteer/ (Vercel serves both)
+//   - title, description, canonical and social tags, so the page is indexable and shareable
+//   - a "← Keyframe.it" link in its header, back to the main site
+//   - Vercel Web Analytics, so the page shows up next to the editor's traffic
+// Not copied: dist/ (single-file build), tools/, README.md and assets/golem.png (the sample golem is
+// inlined in js/data/golem.js).
+//
+// Runs from predev and prebuild; public/sprite-puppeteer/ is generated, so it's gitignored.
+// Edit the tool in sprite-puppeteer-source/, never in public/sprite-puppeteer/.
+// Its fonts come from Google Fonts, which vercel.json's CSP allows on /sprite-puppeteer only.
+import { rmSync, mkdirSync, cpSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
+
+const SRC = 'sprite-puppeteer-source'
+const OUT = 'public/sprite-puppeteer'
+const PATH = '/sprite-puppeteer'
+const origin = 'https://www.keyframe.it.com'
+
+if (!existsSync(`${SRC}/index.html`)) {
+  console.warn(`Sprite Puppeteer: ${SRC}/index.html not found, skipping (the toolbar link will 404).`)
+  process.exit(0)
+}
+
+const title = 'Sprite Puppeteer — rig, animate and play-test pixel-art sprites'
+const description =
+  'Free browser tool from Keyframe.it: load a pixel-art sprite, drop a skeleton on it, and play or export walks, attacks and deaths. ' +
+  'Aseprite and PSD import, sprite-sheet characters, an arena to play-test in, and exports for Godot, Unity, GameMaker and Spine. Sample golem and orc included.'
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+
+let html = readFileSync(`${SRC}/index.html`, 'utf8')
+// Each edit anchors on markup in the tool's index.html. If the tool's markup changes, fail loudly
+// rather than ship a page that silently lost its <base> (which would break every script).
+const edit = (re, fn, what) => {
+  if (!re.test(html)) throw new Error(`sync-sprite-puppeteer: couldn't find ${what} in ${SRC}/index.html`)
+  html = html.replace(re, fn)
+}
+
+const head = [
+  `<base href="${PATH}/">`,
+  `<meta name="description" content="${esc(description)}">`,
+  `<link rel="canonical" href="${origin}${PATH}">`,
+  `<meta property="og:type" content="website">`,
+  `<meta property="og:site_name" content="Keyframe.it">`,
+  `<meta property="og:title" content="${esc(title)}">`,
+  `<meta property="og:description" content="${esc(description)}">`,
+  `<meta property="og:url" content="${origin}${PATH}">`,
+  `<meta property="og:image" content="${origin}/og-image.png">`,
+  `<meta name="twitter:card" content="summary_large_image">`,
+  `<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">`,
+  `<style>.kf-home{font:500 12px/1 var(--f-mono);color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:7px 11px;white-space:nowrap}.kf-home:hover{color:var(--ink);border-color:var(--faint)}.kf-home:focus-visible{outline:2px solid var(--accent);outline-offset:2px}</style>`,
+].join('\n')
+
+// <base> must come before the first relative URL, so it goes right after the viewport meta
+edit(/(<meta name="viewport"[^>]*>)/i, (m) => `${m}\n${head}`, 'the viewport <meta>')
+edit(/<title>[^<]*<\/title>/i, () => `<title>${esc(title)}</title>`, '<title>')
+edit(
+  /(<div class="brand">[\s\S]*?<\/div>)/,
+  (m) => `${m}\n    <a class="kf-home" href="/" title="Keyframe.it — the 2D skeletal animation editor">← Keyframe.it</a>`,
+  'the header brand',
+)
+edit(/<\/body>/i, () => `<script defer src="/_vercel/insights/script.js"></script>\n</body>`, '</body>')
+
+rmSync(OUT, { recursive: true, force: true })
+mkdirSync(OUT, { recursive: true })
+cpSync(`${SRC}/css`, `${OUT}/css`, { recursive: true })
+cpSync(`${SRC}/js`, `${OUT}/js`, { recursive: true })
+writeFileSync(`${OUT}/index.html`, html)
+console.log(`Sprite Puppeteer: published ${SRC}/ -> ${OUT}/ (served at ${PATH}).`)

@@ -15,3 +15,8 @@ playwright-report/
 blackIce_char_test_character.json
 # raw noir source (the shipped example is the recompressed public/noir.json)
 noir_character_example.json
+
+# Sprite Puppeteer: public/ copy is generated from sprite-puppeteer-source/ by
+# scripts/sync-sprite-puppeteer.mjs; the source folder's own dist/ is its single-file build
+public/sprite-puppeteer/
+sprite-puppeteer-source/dist/

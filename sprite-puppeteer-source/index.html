@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sprite Puppeteer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="shell">
+  <header class="bar">
+    <div class="brand"><canvas id="logo" width="12" height="12" aria-hidden="true"></canvas>Sprite Puppeteer</div>
+    <div class="modes" role="tablist" aria-label="Mode">
+      <button role="tab" id="tab-animate" data-mode="animate" aria-selected="true">Animate</button>
+      <button role="tab" id="tab-rig" class="rig-only" data-mode="rig" aria-selected="false">Rig</button>
+      <button role="tab" id="tab-edit" class="rig-only" data-mode="edit" aria-selected="false">Edit</button>
+      <button role="tab" id="tab-play" data-mode="play" aria-selected="false">Play</button>
+    </div>
+    <button class="pbtn" id="bProjects" title="Projects"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h5l1.5 1.5h6.5v8.5h-13z"/></svg><span id="projName">Projects</span></button>
+    <div class="hist">
+      <button class="tbtn" id="bUndo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><svg viewBox="0 0 16 16"><path d="M6 3L1 7.5 6 12V9c4 0 6.5 1 8 4-0.5-4.5-3-7.5-8-7.5z"/></svg></button>
+      <button class="tbtn" id="bRedo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled><svg viewBox="0 0 16 16"><path d="M10 3l5 4.5-5 4.5V9c-4 0-6.5 1-8 4 .5-4.5 3-7.5 8-7.5z"/></svg></button>
+    </div>
+    <div class="meta" id="meta">loading sprite…</div>
+  </header>
+
+  <main class="app">
+    <section class="stage-col">
+      <div class="stage" id="stage" tabindex="0" aria-label="Animation stage">
+        <canvas id="view"></canvas>
+        <div class="zoombar" id="zoombar" role="group" aria-label="Zoom">
+          <button type="button" id="bZoomOut" title="Zoom out (−)" aria-label="Zoom out"><svg viewBox="0 0 16 16"><path d="M3 7h10v2H3z"/></svg></button>
+          <button type="button" id="bZoomFit" class="zl" title="Fit the stage (0)"><span id="zoomLbl">Fit</span></button>
+          <button type="button" id="bZoomIn" title="Zoom in (+)" aria-label="Zoom in"><svg viewBox="0 0 16 16"><path d="M7 3h2v4h4v2H9v4H7V9H3V7h4z"/></svg></button>
+        </div>
+        <div class="hud" id="hud"></div>
+        <div class="drop" id="drop" hidden>Drop a PNG to load it</div>
+        <div class="toast" id="toast" hidden></div>
+      </div>
+      <div class="transport" id="transport">
+        <button class="tbtn" id="bPrev" title="Previous frame (,)" aria-label="Previous frame"><svg viewBox="0 0 16 16"><path d="M3 2h2v12H3zM14 2v12L6 8z"/></svg></button>
+        <button class="tbtn" id="bPlay" title="Play / pause (P)" aria-label="Play or pause"><svg viewBox="0 0 16 16" id="playIcon"><path d="M3 2h3v12H3zM10 2h3v12h-3z"/></svg></button>
+        <button class="tbtn" id="bNext" title="Next frame (.)" aria-label="Next frame"><svg viewBox="0 0 16 16"><path d="M11 2h2v12h-2zM2 2v12l8-6z"/></svg></button>
+        <div class="timeline" id="timeline" aria-label="Timeline"><canvas id="tl"></canvas></div>
+        <div class="fcount" id="fcount">F 00/00</div>
+      </div>
+      <div class="stylebar rig-only" id="stylebar">
+        <div class="sthead"><span class="sl">Style · <b id="styleFor"></b></span><span class="sdesc" id="styleDesc"></span></div>
+        <label class="feel" for="selFeel"><span>Feel preset</span><select id="selFeel" title="Pick a matching style for every move at once"></select></label>
+        <div class="styles" id="styles" role="radiogroup" aria-label="Animation style"></div>
+      </div>
+      <div class="pad" id="pad" aria-label="Touch controls"></div>
+    </section>
+
+    <aside class="inspector" id="inspector">
+      <div class="itabs" id="itabs" role="tablist" aria-label="Panel sections"></div>
+      <!-- ANIMATE -->
+      <div class="panel" id="panel-animate">
+        <div data-tab="moves" class="card">
+          <h2>Animations <small id="animCount"></small></h2>
+          <div class="anims" id="anims"></div>
+        </div>
+        <div data-tab="moves" class="card">
+          <h2>Motion</h2>
+          <div class="slider"><label for="sSpeed">Speed</label><input type="range" id="sSpeed" min="0.25" max="2" step="0.05" value="1"><output id="oSpeed">1.00×</output></div>
+          <div class="slider rig-only"><label for="sInt">Exaggeration</label><input type="range" id="sInt" min="0.4" max="1.6" step="0.05" value="1"><output id="oInt">100%</output></div>
+          <div class="slider rig-only"><label for="sGlow">Rune glow</label><input type="range" id="sGlow" min="0" max="1.5" step="0.05" value="1"><output id="oGlow">100%</output></div>
+          <div class="toggles">
+            <label class="check"><input type="checkbox" id="cStep" checked>Stepped frames</label>
+            <label class="check rig-only"><input type="checkbox" id="cSmear" checked>Motion smears</label>
+            <label class="check"><input type="checkbox" id="cFx" checked>Dust &amp; debris</label>
+            <label class="check rig-only"><input type="checkbox" id="cBones">Show skeleton</label>
+          </div>
+          <div class="grid2">
+            <label class="field rig-only"><span>Facing</span>
+              <div class="seg" id="segFace"><button data-v="1" aria-pressed="true">Right</button><button data-v="-1" aria-pressed="false">Left</button></div>
+            </label>
+            <label class="field" for="selBg"><span>Backdrop</span>
+              <select id="selBg"><option value="crypt">Crypt</option><option value="checker">Checker</option><option value="plain">Plain</option><option value="green">Green screen</option></select>
+            </label>
+          </div>
+        </div>
+        <div data-tab="polish" class="card rig-only">
+          <h2>Impact &amp; polish</h2>
+          <div class="slider"><label for="sHit">Hit-stop</label><input type="range" id="sHit" min="0" max="0.16" step="0.01" value="0.08"><output id="oHit">80 ms</output></div>
+          <div class="slider"><label for="sOver">Overshoot</label><input type="range" id="sOver" min="0" max="1" step="0.05" value="0.35"><output id="oOver">35%</output></div>
+          <div class="slider"><label for="sFollow">Weapon drag</label><input type="range" id="sFollow" min="0" max="1" step="0.05" value="0.5"><output id="oFollow">50%</output></div>
+          <p class="hint">Hit-stop freezes the pose for a beat when a blow lands. Overshoot lets strikes sail past and settle. Weapon drag makes held props trail fast swings.</p>
+          <div class="grid2">
+            <label class="field" for="selRot"><span>Smooth rotation</span>
+              <select id="selRot"><option value="auto">Auto (pixel art)</option><option value="on">On</option><option value="off">Off</option></select>
+            </label>
+            <label class="field" for="selOutline"><span>Outline</span>
+              <select id="selOutline"><option value="off">Leave as drawn</option><option value="repair">Repair edges</option><option value="add">Add outline</option></select>
+            </label>
+          </div>
+          <label class="check"><input type="checkbox" id="cClean" checked>Remove stray pixels and pinholes</label>
+        </div>
+        <div data-tab="export" class="card">
+          <h2>Export <small id="expInfo"></small></h2>
+          <div class="grid2">
+            <label class="field" for="selFps"><span>Frame rate</span>
+              <select id="selFps"><option>8</option><option>10</option><option selected>12</option><option>15</option><option>24</option><option>30</option></select>
+            </label>
+            <label class="field" for="selScale"><span>Pixel scale</span>
+              <select id="selScale"><option value="1">1× (native)</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option></select>
+            </label>
+          </div>
+          <div class="field"><span>Frames</span>
+            <div class="seg" id="segWhich"><button data-v="one" aria-pressed="true">This animation</button><button data-v="all" aria-pressed="false">All animations</button></div>
+          </div>
+          <label class="field" for="selDirs"><span>Directions</span>
+            <select id="selDirs"><option value="view">This view only</option><option value="4">4 directions (up, down, left, right)</option><option value="8">8 directions (adds diagonals)</option></select>
+          </label>
+          <p class="hint" id="dirNote"></p>
+          <label class="field" for="selFormat"><span>Format</span>
+            <select id="selFormat"><option value="sheet">Sprite sheet + JSON (Aseprite-style)</option><option value="godot">Godot 4 (SpriteFrames + scene)</option><option value="unity">Unity (sliced sheet + clips)</option><option value="gm">GameMaker (strips + GML)</option><option value="frames">PNG frames</option><option value="spine">Spine skeleton (JSON + atlas)</option></select>
+          </label>
+          <p class="hint" id="fmtNote"></p>
+          <label class="check"><input type="checkbox" id="cExpFx" checked>Include dust, debris &amp; sparks</label>
+          <label class="check"><input type="checkbox" id="cBoxes">Show hit and hurt boxes on the stage</label>
+          <div class="btns">
+            <button class="btn primary" id="bSheet">Sprite sheet + JSON</button>
+            <button class="btn" id="bGif">Animated GIF</button>
+          </div>
+          <p class="note" id="expNote">Every format carries hurtboxes, hitboxes and events per frame. GIF records the current animation with its backdrop.</p>
+        </div>
+        <div data-tab="looks" class="card rig-only">
+          <h2>Outfits &amp; colours</h2>
+          <div class="field"><span>Outfit</span><div class="evrow"><select id="selOutfit" aria-label="Outfit"></select><button class="btn" id="bOutfitDel">Delete</button></div></div>
+          <div class="evrow"><input type="text" id="inOutfit" placeholder="Name, e.g. No cape" maxlength="24" aria-label="Outfit name"><button class="btn" id="bOutfitSave">Save outfit</button></div>
+          <p class="hint" id="outfitNote"></p>
+          <div class="field"><span>Colours</span><div class="evrow"><select id="selRecolor" aria-label="Recolour"></select><button class="btn" id="bRecolorDel">Delete</button></div></div>
+          <div class="evrow"><input type="text" id="inRecolor" placeholder="Name, e.g. Fire" maxlength="24" aria-label="Recolour name"><button class="btn" id="bRecolorNew">New recolour</button></div>
+          <div class="swatches" id="swatches"></div>
+          <p class="hint" id="recolorHint"></p>
+          <button class="btn" id="bCombos">Export every outfit and colour</button>
+        </div>
+      </div>
+
+      <!-- RIG -->
+      <div class="panel" id="panel-rig" hidden>
+        <div data-tab="skeleton" class="card">
+          <h2>Skeleton</h2>
+          <div class="grid2">
+            <label class="field" for="selBody"><span>Body type</span><select id="selBody"><option value="humanoid">Humanoid</option><option value="quadruped">Four-legged</option><option value="serpent">Serpent</option><option value="flyer">Winged</option><option value="blob">Blob</option></select></label>
+            <div class="field" id="fieldHand"><span>Weapon hand (screen side)</span><div class="seg" id="segHand"><button data-v="L" aria-pressed="false">Left</button><button data-v="R" aria-pressed="true">Right</button></div></div>
+          </div>
+          <div class="seg" id="segRigTool"><button data-v="joints" aria-pressed="true">Move joints</button><button data-v="paint" aria-pressed="false">Paint parts</button></div>
+          <p class="hint" id="rigToolHint">Drag the dots onto your character's joints. Skin weights recompute when you let go, so each area follows its nearest bone.</p>
+          <div class="toggles">
+            <label class="check"><input type="checkbox" id="cWeights" checked>Show weights</label>
+            <label class="check"><input type="checkbox" id="cRigPreview">Preview motion</label>
+          </div>
+          <div class="slider"><label for="sSoft">Joint blend</label><input type="range" id="sSoft" min="1" max="10" step="0.5" value="2"><output id="oSoft">2 px</output></div>
+          <div class="btns">
+            <button class="btn" id="bAutoFit">Auto-fit</button>
+            <button class="btn" id="bMirror">Mirror L → R</button>
+            <button class="btn" id="bResetRig">Reset</button>
+          </div>
+          <div class="legend" id="legend"></div>
+        </div>
+        <div data-tab="parts" class="card" id="partsCard">
+          <h2>Parts <small id="partsInfo">none painted</small></h2>
+          <p class="hint">Paint over weapons, shields and flowing cloth so they stop stretching with the body.</p>
+          <div class="seg" id="segPaintMode"><button data-v="2">Prop</button><button data-v="3">Cloth</button><button data-v="4">Jiggle</button><button data-v="1">Bind</button><button data-v="0">Erase</button></div>
+          <p class="hint" id="paintHint"></p>
+          <label class="field" for="selPaintTarget" id="fieldTarget" hidden><span>Paint on</span><select id="selPaintTarget"></select></label>
+          <div class="grid2">
+            <label class="field" for="selPaintBone"><span>Attach to</span><select id="selPaintBone"></select></label>
+            <label class="field" for="selPaintLayer"><span>Draw order</span><select id="selPaintLayer"><option value="0">With its bone</option><option value="1">In front of body</option><option value="2">Behind body</option></select></label>
+          </div>
+          <div class="seg" id="segBrush"><button data-v="brush" aria-pressed="true">Brush</button><button data-v="fill" aria-pressed="false">Fill similar colour</button></div>
+          <div class="slider" id="rowBrush"><label for="sBrush">Brush size</label><input type="range" id="sBrush" min="1" max="40" step="1" value="6"><output id="oBrush">6 px</output></div>
+          <div class="slider" id="rowTol" hidden><label for="sTol">Tolerance</label><input type="range" id="sTol" min="4" max="120" step="2" value="36"><output id="oTol">36</output></div>
+          <div class="btns"><button class="btn" id="bClearParts">Clear all parts</button></div>
+        </div>
+        <div data-tab="parts" class="card">
+          <h2>Cut-out parts</h2>
+          <p class="hint">Stretching at the joints comes from animating one flat picture. Export the character cut into parts, one layer per bone. Paint in what each part hides behind its neighbours (Aseprite, Photoshop, Krita, Procreate…), then load it back: every part moves as a solid piece.</p>
+          <div class="evrow"><select id="selPartsFmt" aria-label="Parts file format"><option value="aseprite">Aseprite (.aseprite)</option><option value="psd">Photoshop (.psd)</option></select><button class="btn" id="bPartsExport">Export parts</button></div>
+          <div class="btns"><button class="btn primary" id="bPartsLoad">Load parts back…</button></div>
+          <input type="file" id="fParts" accept=".aseprite,.ase,.psd" hidden>
+          <p class="note" id="partsNote">Keep the layer names. The hidden guides layer circles each joint: fill both parts out to the circle so nothing opens up when they turn.</p>
+        </div>
+        <div data-tab="extras" class="card">
+          <h2>Face</h2>
+          <p class="hint">Mark the eyes and mouth so the character can blink, wince and shout without extra art. For drawn expressions, add a layer and set its role to <b>Swap art</b>.</p>
+          <div class="seg" id="segFacePaint"><button data-v="10">Eyes</button><button data-v="11">Mouth</button><button data-v="12">Erase marks</button></div>
+          <p class="hint" id="faceHint">Pick Eyes or Mouth, then paint over them on the stage.</p>
+          <label class="check"><input type="checkbox" id="cAutoFace" checked>Automatic expressions (blink in idle, wince when hit, shout on attacks)</label>
+          <div class="btns"><button class="btn" id="bFaceClear">Clear face marks</button></div>
+        </div>
+        <div data-tab="extras" class="card">
+          <h2>Cloth &amp; jiggle motion</h2>
+          <div class="slider"><label for="sStiff">Stiffness</label><input type="range" id="sStiff" min="0" max="1" step="0.05" value="0.35"><output id="oStiff">35%</output></div>
+          <div class="slider"><label for="sFlutter">Flutter</label><input type="range" id="sFlutter" min="0" max="2.5" step="0.05" value="1"><output id="oFlutter">100%</output></div>
+          <p class="hint">Heavy robes: more stiffness, less flutter. Capes in the wind: the reverse. Cloth hangs with gravity; jiggle parts (hair, tails, ears) keep their shape and bounce.</p>
+        </div>
+        <div data-tab="extras" class="card">
+          <h2>Glow pixels <small id="glowInfo"></small></h2>
+          <div class="row"><div class="swatch" id="glowSwatch"></div><p class="hint" id="glowHint">Runes and energy pulse, flare on attacks and throw sparks.</p></div>
+          <div class="btns">
+            <button class="btn" id="bPickGlow">Pick glow colour</button>
+            <button class="btn" id="bAutoGlow">Auto</button>
+            <button class="btn" id="bNoGlow">None</button>
+          </div>
+        </div>
+        <div data-tab="skeleton" class="card">
+          <h2>Rig file</h2>
+          <p class="hint">Save the joint layout so the team can reuse it with the same sprite.</p>
+          <div class="btns">
+            <button class="btn" id="bSaveRig">Save rig .json</button>
+            <button class="btn" id="bLoadRig">Load rig</button>
+          </div>
+          <input type="file" id="fRig" accept=".json,application/json">
+        </div>
+      </div>
+
+      <!-- EDIT -->
+      <div class="panel" id="panel-edit" hidden>
+        <div data-tab="pose" class="card">
+          <h2>Edit a move <small id="edKind"></small></h2>
+          <label class="field" for="selEdit"><span>Move</span><select id="selEdit"></select></label>
+          <p class="hint" id="edHint"></p>
+          <div class="btns"><button class="btn" id="bEdNew">New move</button><button class="btn" id="bEdCopy">Copy as a new move</button></div>
+        </div>
+        <div data-tab="pose" class="card" id="edKeysCard" hidden>
+          <h2>Keyframes <small id="edKeyInfo"></small></h2>
+          <div class="grid2">
+            <label class="field" for="inEdName"><span>Name</span><input id="inEdName" type="text" maxlength="28" autocomplete="off"></label>
+            <label class="field" for="selEdKey"><span>Hotkey</span><select id="selEdKey"></select></label>
+          </div>
+          <div class="slider"><label for="sEdDur">Length</label><input type="range" id="sEdDur" min="0.2" max="4" step="0.05" value="1"><output id="oEdDur">1.00 s</output></div>
+          <label class="check"><input type="checkbox" id="cEdLoop">Loops</label>
+          <div class="field"><span>Keys (click to jump)</span><div class="chips" id="edKeys"></div></div>
+          <div class="btns"><button class="btn" id="bKeyAdd">Add key here</button><button class="btn" id="bKeyDel">Delete key</button></div>
+          <label class="field" for="selKeyEase"><span>Ease into this key</span><select id="selKeyEase"></select></label>
+          <div class="field"><span>Events (impacts, steps, casts)</span>
+            <div class="evrow"><select id="selEvType" aria-label="Event type"></select><button class="btn" id="bEvAdd">Add at this frame</button></div>
+            <div class="chips" id="edEvents"></div>
+          </div>
+          <button class="btn danger" id="bEdDelete">Delete this move</button>
+        </div>
+        <div data-tab="pose" class="card" id="edTouchCard" hidden>
+          <h2>Touch-ups <small id="edTouchInfo"></small></h2>
+          <p class="hint">Pause on a frame and drag a joint on the stage to fix it. Each fix blends into the frames around it and is saved with the rig.</p>
+          <div class="slider"><label for="sBlend">Blend</label><input type="range" id="sBlend" min="0.04" max="0.4" step="0.01" value="0.12"><output id="oBlend">120 ms</output></div>
+          <div class="field"><span>Fixed frames (click to jump, ✕ to remove)</span><div class="chips" id="edTouches"></div></div>
+          <button class="btn" id="bTouchClear">Clear fixes on this move</button>
+        </div>
+        <div data-tab="pose" class="card">
+          <h2>Pose at this frame</h2>
+          <div class="btns">
+            <button class="btn" id="bPoseCopy" title="Copy every pose value at this frame">Copy</button>
+            <button class="btn" id="bPosePaste" title="Apply the copied pose here">Paste</button>
+            <button class="btn" id="bPoseMirror" title="Flip left and right, for front-facing art">Mirror</button>
+            <button class="btn" id="bPoseSwap" title="Exchange left and right limbs, for side-view cycles">Swap sides</button>
+            <button class="btn" id="bPoseRest" title="Back to the drawn pose">Rest pose</button>
+          </div>
+          <details class="chans"><summary>All pose values</summary><div id="edChans"></div></details>
+        </div>
+        <div data-tab="pixels" class="card" id="pixCard">
+          <h2>Pixel fixes <small id="pixInfo"></small></h2>
+          <p class="hint">Paint straight onto one frame: a stray pixel, a sharper tip, a cleaner hand. Fixes belong to this move, style and frame, and go into every pixel export.</p>
+          <div class="btns"><button class="btn" id="bPix" aria-pressed="false">Paint pixels</button><button class="btn" id="bPixClear">Clear this frame</button></div>
+          <div class="field"><span>Tool</span><div class="seg" id="segPixTool"><button data-v="pen" aria-pressed="true">Pencil</button><button data-v="erase" aria-pressed="false">Eraser</button><button data-v="pick" aria-pressed="false">Pick colour</button></div></div>
+          <div class="pixrow"><input type="color" id="pixCol" value="#000000" aria-label="Pencil colour"><div class="pixpal" id="pixPal"></div></div>
+          <div class="field"><span>Fixed frames (click to jump, ✕ to remove)</span><div class="chips" id="pixFrames"></div></div>
+        </div>
+        <div data-tab="pose" class="card">
+          <h2>Guides</h2>
+          <div class="field"><span>Onion skin</span><div class="seg" id="segOnion"><button data-v="0">Off</button><button data-v="1">1 frame</button><button data-v="2">2 frames</button></div></div>
+          <label class="check"><input type="checkbox" id="cPaths" checked>Motion paths for hands, feet and head</label>
+          <p class="hint">Ghost frames show red before and blue after the current frame. Paths show the arcs the hands and feet travel. Both also show in Animate while paused.</p>
+        </div>
+        <div data-tab="describe" class="card" id="aiCard">
+          <h2>Describe a move</h2>
+          <label class="field" for="aiText"><span>What should the character do?</span><textarea id="aiText" rows="3" placeholder="A spinning overhead sword slam that lands in a low crouch"></textarea></label>
+          <div class="btns"><button class="btn primary" id="bAi">Draft keyframes</button><button class="btn" id="bAiStop" hidden>Stop</button></div>
+          <p class="note" id="aiNote">Claude drafts the keys; you refine them by dragging joints.</p>
+        </div>
+      </div>
+
+      <!-- PLAY -->
+      <div class="panel" id="panel-play" hidden>
+        <div data-tab="arena" class="card">
+          <h2>Arena</h2>
+          <div class="field"><span>Stage</span><div class="seg" id="segArena"><button data-v="room" aria-pressed="true">Training room</button><button data-v="platforms" aria-pressed="false">Platforms</button><button data-v="topdown" aria-pressed="false">Top-down</button></div></div>
+          <label class="check"><input type="checkbox" id="cRival">Sparring partner: a copy of your character that fights back</label>
+          <p class="hint" id="arenaHint"></p>
+        </div>
+        <div data-tab="controls" class="card">
+          <h2>Controls</h2>
+          <div class="keys" id="keys"></div>
+          <p class="hint">Click the stage once so the page has keyboard focus. Touch buttons sit under the stage.</p>
+        </div>
+        <div data-tab="arena" class="card">
+          <h2>Training dummy</h2>
+          <label class="check"><input type="checkbox" id="cDummy" checked>Show dummy</label>
+          <div class="stats"><span>Hits <b id="stHits">0</b></span><span>Damage <b id="stDmg">0</b></span><span>Best <b id="stBest">0</b></span></div>
+        </div>
+      </div>
+
+      <!-- SPRITE (shared) -->
+      <div data-tab="sprite" class="card" id="spriteCard">
+        <h2>Sprite</h2>
+        <div id="flipBox" class="flip-only">
+          <div class="field"><span>Camera</span><div class="chips" id="flipSets"></div></div>
+          <div class="field"><span>Direction</span><div class="chips" id="flipDirs"></div></div>
+          <label class="field" for="selFlipStyle"><span>Look</span><select id="selFlipStyle"></select></label>
+          <p class="hint" id="flipNote"></p>
+        </div>
+        <p class="hint rig-only" id="spriteInfo">Load a PNG or drop one on the stage. Upscaled pixel art is detected and brought back to its native grid.</p>
+        <div class="grid2 rig-only">
+          <label class="field" for="selDetail"><span>Detail (longest side)</span>
+            <select id="selDetail"><option value="160">Low · 160 px</option><option value="256">Medium · 256 px</option><option value="420">High · 420 px</option><option value="640">Max · 640 px</option></select>
+          </label>
+          <label class="field" for="selColors"><span>Colours</span>
+            <select id="selColors"><option value="keep">Keep all</option><option value="64">Reduce to 64</option><option value="32">Reduce to 32</option><option value="16">Reduce to 16</option></select>
+          </label>
+        </div>
+        <div class="grid2 rig-only">
+          <label class="field" for="selPx"><span>Pixel size</span>
+            <select id="selPx"><option value="auto">Auto</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>8</option><option>10</option><option>12</option><option>16</option></select>
+          </label>
+          <label class="field" for="selBgKey"><span>Background</span>
+            <select id="selBgKey"><option value="edge">Remove from edges</option><option value="all">Remove everywhere</option><option value="keep">Keep (use alpha)</option></select>
+          </label>
+        </div>
+        <div class="btns">
+          <button class="btn" id="bLoad">Load PNG…</button>
+          <button class="btn" id="bSheets" title="A folder of pre-rendered sprite sheets with their JSON (Blender, Aseprite, TexturePacker)">Load sprite sheets…</button>
+        </div>
+        <div class="btns">
+          <button class="btn rig-only" id="bAddLayer">Add layer…</button>
+          <button class="btn rig-only" id="bFlip">Mirror image</button>
+          <button class="btn" id="bSample">Sample golem</button>
+          <button class="btn" id="bOrc" title="Sprite sheets rendered in Blender: side, isometric and top-down views">Sample orc</button>
+        </div>
+        <input type="file" id="fSheets" webkitdirectory directory multiple hidden>
+        <div class="field rig-only"><span>Views · directions this character is drawn in</span><div class="chips" id="viewChips"></div></div>
+        <label class="field rig-only" for="selViewDir"><span>This view shows</span><select id="selViewDir"></select></label>
+        <div class="evrow rig-only"><select id="selAddView" aria-label="Direction of the new view"></select><button class="btn" id="bAddView">Add view…</button></div>
+        <input type="file" id="fView" accept="image/png,image/gif,image/webp,image/jpeg,.aseprite,.ase,.psd">
+        <div class="layers rig-only" id="layers" hidden></div>
+        <p class="hint rig-only" id="layerHint">Have the character split into layers? Load the body first, then add the cape, weapon or shield as extra PNGs of the same size. Hidden areas behind them stay intact when parts move.</p>
+        <input type="file" id="fImg" accept="image/png,image/gif,image/webp,image/jpeg,.aseprite,.ase,.psd">
+        <input type="file" id="fLayer" accept="image/png,image/webp" multiple>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<!-- scripts load in order; each file adds to one shared scope -->
+<dialog id="dlgProj" class="dlg" aria-labelledby="projTitle">
+  <div class="dlg-head"><h2 id="projTitle">Projects</h2><button class="tbtn" id="bProjClose" aria-label="Close">✕</button></div>
+  <p class="hint" id="projNote"></p>
+  <div class="projlist" id="projList"></div>
+  <div class="btns">
+    <button class="btn primary" id="bProjNew">New from image…</button>
+    <button class="btn" id="bProjSample">Sample golem</button>
+    <button class="btn" id="bProjOrc">Sample orc</button>
+    <button class="btn" id="bProjOpenFile">Open project file…</button>
+    <button class="btn" id="bProjSaveFile">Save project file</button>
+  </div>
+  <input type="file" id="fProj" accept=".json,application/json" hidden>
+</dialog>
+<script src="js/data/golem.js"></script>
+<script src="js/core/util.js"></script>
+<script src="js/core/sprite.js"></script>
+<script src="js/core/mesh.js"></script>
+<script src="js/core/render.js"></script>
+<script src="js/rig/bodies.js"></script>
+<script src="js/anim/core.js"></script>
+<script src="js/anim/humanoid.js"></script>
+<script src="js/anim/fx.js"></script>
+<script src="js/anim/creatures.js"></script>
+<script src="js/anim/custom.js"></script>
+<script src="js/app/scene.js"></script>
+<script src="js/app/ui-base.js"></script>
+<script src="js/app/studio.js"></script>
+<script src="js/app/paint.js"></script>
+<script src="js/app/face.js"></script>
+<script src="js/app/timeline.js"></script>
+<script src="js/app/play.js"></script>
+<script src="js/app/arena.js"></script>
+<script src="js/app/controls.js"></script>
+<script src="js/app/history.js"></script>
+<script src="js/app/editor.js"></script>
+<script src="js/app/pixels.js"></script>
+<script src="js/app/ai.js"></script>
+<script src="js/app/boxes.js"></script>
+<script src="js/app/export.js"></script>
+<script src="js/app/engines.js"></script>
+<script src="js/app/spine.js"></script>
+<script src="js/app/outfits.js"></script>
+<script src="js/app/views.js"></script>
+<script src="js/app/importers.js"></script>
+<script src="js/app/parts.js"></script>
+<script src="js/app/flip.js"></script>
+<script src="js/app/projects.js"></script>
+<script src="js/app/itabs.js"></script>
+<script src="js/app/zoom.js"></script>
+<script src="js/app/boot.js"></script>
+</body>
+</html>

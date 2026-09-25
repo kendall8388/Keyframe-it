@@ -11,8 +11,8 @@
     "test:watch": "vitest",
     "e2e": "playwright test",
     "ping-indexnow": "node scripts/ping-indexnow.mjs",
-    "predev": "node scripts/build-discovery.mjs",
-    "prebuild": "node scripts/build-discovery.mjs && node scripts/build-llms-full.mjs"
+    "predev": "node scripts/build-discovery.mjs && node scripts/sync-sprite-puppeteer.mjs",
+    "prebuild": "node scripts/build-discovery.mjs && node scripts/build-llms-full.mjs && node scripts/sync-sprite-puppeteer.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.105.0",
