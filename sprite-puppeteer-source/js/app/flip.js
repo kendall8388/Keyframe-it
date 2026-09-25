@@ -520,11 +520,18 @@ function flipUseSet(id, quiet) {
   syncFlipUI();
 }
 function flipSetDir(d) { FLIP.dir = d; SET.face = dirVec(d)[0] < -0.1 ? -1 : 1; studio.ctl.face = SET.face; studio.ctl.dir = d; studio.dirty = true; syncFlipUI(); PROJ.dirty = true; }
+const lookName = st => st.length <= 3 ? st.toUpperCase() : niceName(st);
+const lookReady = st => Object.values(FLIP.sets).some(s => Object.values(s.anims).some(a => a.looks[st] && FLIP.files && FLIP.files.has(a.looks[st].image)));
 async function flipUseStyle(style) {
-  if (!FLIP.styles.includes(style) || style === FLIP.style) return;
+  if (!FLIP.styles.includes(style) || style === FLIP.style || FLIP.busy) return;
+  if (!lookReady(style)) {   // a sample's other look: fetch it once, then it switches like any other
+    toast(`Loading the ${lookName(style)} look…`, 60000);
+    try { if (!(typeof loadSampleLook === 'function' && await loadSampleLook(style)) || !lookReady(style)) throw new Error('its sheets are missing'); }
+    catch (e) { toast(`The ${lookName(style)} look could not be loaded${e && e.message && e.message !== 'missing' ? ': ' + e.message : ''}. Its data files (js/data/${FLIP.name}-${style}…) should sit next to the other scripts.`, 6000); syncFlipUI(); return; }
+  }
   const keep = { set: FLIP.set, dir: FLIP.dir, style }, files = FLIP.files;
   toast('Loading that look…', 20000);
-  try { await flipStart({ name: FLIP.name, fps: FLIP.fps, sets: FLIP.sets, styles: FLIP.styles, files }, keep); toast(`${niceName(style)} look.`); PROJ.dirty = true; }
+  try { await flipStart({ name: FLIP.name, fps: FLIP.fps, sets: FLIP.sets, styles: FLIP.styles, files }, keep); toast(`${lookName(style)} look.`); PROJ.dirty = true; }
   catch (e) { toast(e.message); }
 }
 /* arena stages pick the camera that suits them, and put yours back when you leave */
@@ -590,7 +597,7 @@ async function openFlipRecord(p) {
   }
   const files = new Map();
   p.paths.forEach((path, k) => files.set(path, dataBlob(p.images[k])));   // decoded here: the artifact frame blocks fetch() of data: URLs
-  const f = p.flip, styles = [f.style];
+  const f = p.flip, info = typeof SAMPLE_INFO === 'object' && SAMPLE_INFO[f.name], styles = info && info.looks && info.looks.includes(f.style) ? info.looks.slice() : [f.style];   // a sample offers all its looks; the rest load when picked
   await flipStart({ name: f.name, fps: f.fps || 12, sets: f.sets, styles, files }, { set: f.set, style: f.style, dir: f.dir });
 }
 
@@ -599,6 +606,8 @@ function syncFlipUI() {
   const on = FLIP.on; $('selFps').disabled = on; $('selFps').title = on ? 'Set by the sprite sheets' : '';
   const sp = $('selFormat').querySelector('option[value="spine"]'); if (sp) sp.disabled = on;
   if (on && SET.format === 'spine') { SET.format = 'sheet'; if (typeof syncFormatUI === 'function') syncFormatUI(); }
+  const lb = $('lookbar');   // the stage's look switch: only when there is a choice
+  if (lb) { lb.hidden = !on || FLIP.styles.length < 2; if (!lb.hidden) lb.innerHTML = FLIP.styles.map(st => `<button type="button" data-look="${esc(st)}" aria-pressed="${st === FLIP.style}" title="${esc(lookName(st))} look${lookReady(st) ? '' : ' (loads the first time you pick it)'}">${esc(lookName(st))}</button>`).join(''); }
   if (!on) return;
   const set = flipCur();
   $('flipSets').innerHTML = Object.values(FLIP.sets).map(s => `<button type="button" class="chip2 solo" data-set="${esc(s.id)}" aria-current="${s.id === FLIP.set}" title="${s.dirs.length} direction${s.dirs.length > 1 ? 's' : ''}${s.elev != null ? ` · camera ${s.elev}° down` : ''}">${esc(s.label)}</button>`).join('');
@@ -607,7 +616,7 @@ function syncFlipUI() {
   const grid = shown.length > 2; $('flipDirs').classList.toggle('compass', grid);   // eight or four directions sit on a compass
   $('flipDirs').innerHTML = grid ? ['NW', 'N', 'NE', 'W', '', 'E', 'SW', 'S', 'SE'].map(d => d && shown.includes(d) ? chip(d) : '<span></span>').join('') : shown.map(chip).join('');
   const lookInfo = st => { const s0 = Object.values(FLIP.sets)[0], a0 = s0 && Object.values(s0.anims).find(a => a.looks[st]); return a0 ? `${a0.looks[st].cell[0]}×${a0.looks[st].cell[1]} frames` : ''; };
-  $('selFlipStyle').innerHTML = FLIP.styles.map(st => `<option value="${esc(st)}"${st === FLIP.style ? ' selected' : ''}>${esc(st.length <= 3 ? st.toUpperCase() : niceName(st))}${lookInfo(st) ? ' · ' + lookInfo(st) : ''}</option>`).join('');
+  $('selFlipStyle').innerHTML = FLIP.styles.map(st => `<option value="${esc(st)}"${st === FLIP.style ? ' selected' : ''}>${esc(lookName(st))}${lookInfo(st) ? ' · ' + lookInfo(st) : ''}</option>`).join('');
   $('selFlipStyle').disabled = FLIP.styles.length < 2;
   const mirrored = shown.length > set.dirs.length;
   $('flipNote').textContent = `${Object.keys(set.anims).length} moves · ${set.dirs.length} drawn direction${set.dirs.length > 1 ? 's' : ''}${mirrored ? ' (⇋ are mirrored)' : ''} · ${FLIP.fps} fps. Frames play exactly as drawn; hit and hurt boxes come from the pixels.`;
@@ -615,6 +624,11 @@ function syncFlipUI() {
 $('flipSets').addEventListener('click', e => { const b = e.target.closest('[data-set]'); if (!b || FLIP.busy) return; FLIP.home = null; flipUseSet(b.dataset.set); PROJ.dirty = true; });
 $('flipDirs').addEventListener('click', e => { const b = e.target.closest('[data-dir]'); if (b) flipSetDir(b.dataset.dir); });
 $('selFlipStyle').addEventListener('change', e => flipUseStyle(e.target.value));
+$('lookbar').addEventListener('click', async e => {
+  const b = e.target.closest('[data-look]'); if (!b || b.getAttribute('aria-pressed') === 'true') return;
+  const lb = $('lookbar'); lb.querySelectorAll('button').forEach(x => x.disabled = true); b.textContent += '…';
+  try { await flipUseStyle(b.dataset.look); } finally { syncFlipUI(); }
+});
 $('bSheets').onclick = () => $('fSheets').click();
 $('fSheets').onchange = async e => { const list = [...e.target.files]; e.target.value = ''; if (list.length) await loadSheetFiles(list); };
 /* a folder dropped on the stage */

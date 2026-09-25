@@ -168,7 +168,16 @@
         if (opts.view != null) { need(VIEWS.list[opts.view] || opts.view === VIEWS.cur, `Views on this character: ${Object.keys(VIEWS.list).join(', ') || VIEWS.cur}.`); switchView(opts.view); syncViewsUI(); }
         need(opts.set == null && opts.dir == null, 'set and dir are for sprite-sheet characters. Rigged characters use view and facing.');
       }
+      if (opts.look != null) await api.setLook(opts.look);
       if (opts.facing != null) { need(opts.facing === 1 || opts.facing === -1, 'facing is 1 (right) or -1 (left).'); setControl('facing', opts.facing); }
+      return state();
+    },
+    /* sprite sheets: switch look (the sample orc has pixel and hd; hd loads the first time, about 25 MB) */
+    async setLook(look) {
+      await settle(); need(isSheet(), 'Looks belong to sprite-sheet characters. Rigged characters use setStyle for move styles.');
+      need(FLIP.styles.includes(look), `Looks: ${FLIP.styles.join(', ')}.`);
+      if (look !== FLIP.style) { await flipUseStyle(look); await settle(); }
+      need(FLIP.style === look, `The ${look} look could not be loaded.`);
       return state();
     },
     async setSettings(patch = {}) {
@@ -288,7 +297,8 @@
     ['playMove', '(move, {time, play})', 'Show a move on the stage (Animate mode), from a time, playing or paused.'],
     ['pause / resume / seek', '(t)', 'Stage playback.'],
     ['setStyle', '(move, style)', 'Rigged only: pick a style (variant) of a built-in move, e.g. idle → heavy.'],
-    ['setView', '({set, dir, view, facing})', 'Sprite sheets: camera set (side, iso8, topdown8…) and direction (S, SE, E…). Rigged: drawn view. Both: facing 1 or -1.'],
+    ['setView', '({set, dir, look, view, facing})', 'Sprite sheets: camera set (side, iso8, topdown8…), direction (S, SE, E…) and look. Rigged: drawn view. Both: facing 1 or -1.'],
+    ['setLook', '(look)', 'Sprite sheets: switch look, e.g. the sample orc\'s "pixel" (128 px frames, default) or "hd" (256 px painted frames; loads the first time).'],
     ['setSettings', '({bg, fps, scale, speed, intensity, glow, fx, smear, stepped, bones, exportFx, format, which, dirs, outline, rotsprite, facing})', 'Change settings through the panel controls. bg: crypt, checker, plain, green.'],
     ['setMode', '(mode)', 'animate, rig, edit or play (sprite sheets: animate and play).'],
     ['moveGuide', '()', 'Rigged only: pose channels with units, ranges and rest values, conventions, eases, events and the createMove shape.'],

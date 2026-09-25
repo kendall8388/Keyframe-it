@@ -15,6 +15,7 @@ index.html          page markup; loads the scripts below in order
 css/app.css         all styles (light and dark themes)
 js/data/golem.js    the sample stone golem and the joint template used for auto-rigging
 js/data/orc.js      the sample orc (sprite sheets as a project record), read only when you open it
+js/data/orc-hd-*.js the orc's HD look, one file per camera set, read only when you pick HD
 js/core/            engine: maths, image loading, skinning, drawing
   util.js           maths, easing, keyframes, 2D matrices
   sprite.js         pixel-grid detection, background removal, palettes, layers, glow, outline colour
@@ -79,7 +80,7 @@ Your moves and touch-ups are kept in this browser and saved inside rig files.
 
 ## First launch
 
-The tool opens the sample orc, in the isometric view facing down, playing Idle on the checkerboard. After that it reopens the last character you worked on. A link ending in `#orc` or `#golem` opens that sample.
+The tool opens the sample orc, in the isometric view facing down, playing Idle on the checkerboard. The **Pixel / HD** switch on the stage swaps its look: Pixel is 128 px pixel art, HD the same renders as 256 px painted frames. HD loads the first time you pick it (about 25 MB, from `js/data/orc-hd-<set>.js`, one file per camera set). After that it reopens the last character you worked on. A link ending in `#orc` or `#golem` opens that sample.
 
 ## Scripting API for AI agents
 

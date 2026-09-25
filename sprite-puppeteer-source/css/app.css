@@ -227,6 +227,12 @@ body[data-mode="edit"] .stylebar{display:none}
 .zoombar button:disabled{opacity:.35;cursor:default}
 .zoombar svg{width:12px;height:12px;fill:currentColor}
 .zoombar .zl{min-width:50px}
+.lookbar{position:absolute;right:12px;top:52px;z-index:2;display:flex;gap:2px;padding:3px;background:rgba(14,15,19,.74);border:1px solid rgba(255,255,255,.12);border-radius:8px}
+.lookbar[hidden]{display:none}
+.lookbar button{height:26px;min-width:44px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:#E8E6EE;cursor:pointer;font-family:var(--f-mono);font-size:11.5px}
+.lookbar button:hover:not(:disabled):not([aria-pressed="true"]){background:rgba(255,255,255,.14)}
+.lookbar button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.lookbar button:disabled{cursor:progress;opacity:.7}
 .stage.pannable canvas#view{cursor:grab}
 .stage.panning canvas#view{cursor:grabbing}
 .chips.compass{display:grid;grid-template-columns:repeat(3,max-content);gap:5px}

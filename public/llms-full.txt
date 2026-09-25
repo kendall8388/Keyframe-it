@@ -352,7 +352,9 @@ to disk and returns a resource link). Call `help()` for the full list with argum
 Two kinds of character:
 - sprite-sheet: every frame is already drawn. Pick a camera set (side, iso8, topdown8,
   topdown4…) and a direction (N, NE, E, SE, S, SW, W, NW; S faces down). No rig, no custom
-  moves, no Spine export. The sample orc (loadSample("orc")) opens isometric, facing S.
+  moves, no Spine export. The sample orc (loadSample("orc")) opens isometric, facing S, in
+  its "pixel" look (128 px frames); setLook("hd") switches to 256 px painted frames (loads
+  once, about 25 MB).
 - rigged: one image (PNG, GIF, WebP, JPEG, Aseprite or PSD layers) with an auto-fitted
   skeleton. Built-in moves (idle, walk, run, jump, attacks, hover, death…) with styles, plus
   keyframed moves you create. The sample golem is loadSample("golem").
@@ -363,8 +365,10 @@ Methods:
 - loadSample(name), loadImage(dataUrl, {name}), setBodyType(type), autoFitRig().
 - playMove(move, {time, play}), pause(), resume(), seek(t), setStyle(move, style),
   setMode(animate|rig|edit|play), trigger(move) (Play mode, like a key press).
-- setView({set, dir, view, facing}): sheets use set/dir, rigged use view (side, front,
-  back, fq, bq); facing is 1 or -1 for both.
+- setView({set, dir, look, view, facing}): sheets use set/dir/look, rigged use view (side,
+  front, back, fq, bq); facing is 1 or -1 for both. setLook(look) switches a sprite-sheet
+  character's look (orc: pixel or hd); exports follow the current look. Through MCP use
+  puppeteer_call {method: "setLook", args: ["hd"]}.
 - setSettings({bg: crypt|checker|plain|green, fps, scale, speed, intensity, glow, fx,
   smear, stepped, bones, exportFx, format, which: one|all, dirs: view|4|8, outline,
   rotsprite, facing}). Settings go through the panel controls. bg checker = transparent

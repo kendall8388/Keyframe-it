@@ -192,7 +192,8 @@ $('fProj').onchange = async e => {
 };
 /* Sample characters that ship with the tool, as project records in js/data/<name>.js. The data is only
    read when you ask for it: from the page itself in the one-file build, otherwise by adding its script. */
-const SAMPLE_INFO = { orc: { name: 'Orc', blurb: 'sprite sheets rendered in Blender: side, isometric and top-down views', view: { set: 'iso8', dir: 'S' } } };
+const SAMPLE_INFO = { orc: { name: 'Orc', blurb: 'sprite sheets rendered in Blender: side, isometric and top-down views', view: { set: 'iso8', dir: 'S' },
+  looks: ['pixel', 'hd'], lookParts: { hd: ['side', 'iso8', 'topdown8', 'topdown4'] } } };   // looks[0] is in the record itself
 function sampleData(name) {
   const S = window.SAMPLE_DATA || (window.SAMPLE_DATA = {}); if (S[name]) return Promise.resolve(S[name]);
   const inline = document.getElementById(`sample-${name}`);   // the one-file build keeps it as JSON in the page
@@ -209,6 +210,25 @@ async function loadSampleNamed(name) {
   if (info.view && rec.flip && rec.flip.sets && rec.flip.sets[info.view.set]) rec = { ...rec, flip: { ...rec.flip, ...info.view } };   // the camera and direction it opens in
   try { await openProjectRecord(rec); } catch (e) { toast(`Couldn't open the sample ${info.name.toLowerCase()}: ${e.message || e}`, 6000); return false; }
   projectReset(false); toast(`Sample ${info.name.toLowerCase()} loaded${info.blurb ? ': ' + info.blurb : ''}.`, 4200);
+  return true;
+}
+/* A sample's other looks live in their own data files, js/data/<name>-<look>[-<part>].js (the orc's HD look is one
+   file per camera set, about 25 MB in all), and load the first time someone picks them. The sample's own look comes
+   from its record, so a saved copy kept in another look can switch back. Adds the look to every move of FLIP. */
+async function loadSampleLook(style) {
+  const info = SAMPLE_INFO[FLIP.name]; if (!info || !(info.looks || []).includes(style)) return false;
+  let srcs;
+  if (style === info.looks[0]) {
+    const r = await sampleData(FLIP.name);
+    srcs = [{ paths: r.paths, images: r.images, looks: Object.fromEntries(Object.entries(r.flip.sets).map(([sid, s]) => [sid, Object.fromEntries(Object.entries(s.anims).filter(([, a]) => a.looks[style]).map(([aid, a]) => [aid, a.looks[style]]))])) }];
+  } else {
+    const parts = (info.lookParts && info.lookParts[style]) || [''];
+    srcs = await Promise.all(parts.map(pt => sampleData(`${FLIP.name}-${style}${pt ? '-' + pt : ''}`)));
+  }
+  for (const src of srcs) {
+    for (const [sid, anims] of Object.entries(src.looks)) { const s = FLIP.sets[sid]; if (s) for (const [aid, L] of Object.entries(anims)) if (s.anims[aid]) s.anims[aid].looks[style] = L; }
+    src.paths.forEach((p, k) => { if (!FLIP.files.has(p)) FLIP.files.set(p, dataBlob(src.images[k])); });
+  }
   return true;
 }
 $('bProjOrc').onclick = async () => { $('dlgProj').close(); await loadSampleNamed('orc'); };
