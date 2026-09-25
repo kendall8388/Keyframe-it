@@ -1,0 +1,49 @@
+# Publish the MCP server's listing (mcp/server.json) to the official MCP Registry
+# (registry.modelcontextprotocol.io) as io.github.kendall8388/keyframe.
+#
+# Runs when server.json changes on main, or by hand (Actions → Publish to MCP Registry → Run workflow).
+# Auth is GitHub OIDC: the registry trusts this repo's owner for the io.github.kendall8388/* namespace,
+# so no secret or token is stored anywhere. The npm package is still published by hand
+# (cd mcp && npm publish); this job waits for that version to appear on npm, because the
+# registry checks the package before it accepts the listing.
+name: Publish to MCP Registry
+
+on:
+  push:
+    branches: [main]
+    paths: ['mcp/server.json', '.github/workflows/mcp-registry.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: mcp-registry
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # GitHub OIDC login to the registry
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Wait for this version on npm
+        working-directory: mcp
+        run: |
+          v=$(jq -r '.packages[0].version' server.json)
+          for i in $(seq 1 30); do
+            if [ "$(npm view "keyframe-mcp@$v" version 2>/dev/null)" = "$v" ]; then echo "keyframe-mcp@$v is on npm"; exit 0; fi
+            echo "waiting for keyframe-mcp@$v on npm…"; sleep 20
+          done
+          echo "::error::keyframe-mcp@$v is not on npm. Run 'npm publish' in mcp/ first, then re-run this workflow."; exit 1
+
+      - name: Install mcp-publisher
+        run: |
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz mcp-publisher
+
+      - name: Log in to the MCP Registry (GitHub OIDC)
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish server.json
+        working-directory: mcp
+        run: ../mcp-publisher publish
