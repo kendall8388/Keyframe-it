@@ -86,3 +86,47 @@ if (original) {
   image.src = asset.src
   }).catch(() => {})
 }
+
+/* Returning visitors: the homepage stays the homepage (so they see what's new), with a way straight
+   back into their work. The last project's name comes from the editor's own IndexedDB, read-only. */
+function lastProjectName(id: string): Promise<string | null> {
+  return new Promise(resolve => {
+    try {
+      const req = indexedDB.open('spine-studio')
+      req.onupgradeneeded = () => { req.transaction?.abort(); resolve(null) } // no database yet: create nothing
+      req.onerror = () => resolve(null)
+      req.onsuccess = () => {
+        const db = req.result
+        if (!db.objectStoreNames.contains('projects')) { db.close(); return resolve(null) }
+        const get = db.transaction('projects', 'readonly').objectStore('projects').get(id)
+        get.onsuccess = () => { db.close(); resolve(typeof get.result?.name === 'string' ? get.result.name : null) }
+        get.onerror = () => { db.close(); resolve(null) }
+      }
+    } catch { resolve(null) }
+  })
+}
+function welcomeBack() {
+  let last: string | null = null, opened = false
+  try { last = localStorage.getItem('spine-studio:lastProject'); opened = !!localStorage.getItem('kf:hasOpenedEditor') } catch { return }
+  if (!last && !opened) return
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('.site-nav a.button[href="/?editor=1"]')) a.textContent = 'Continue editing ↗'
+  const main = document.body.dataset.page === 'landing' ? document.getElementById('main') : null
+  if (!main || document.querySelector('.welcome-back')) return
+  const bar = document.createElement('section')
+  bar.className = 'welcome-back'
+  bar.setAttribute('aria-label', 'Welcome back')
+  const text = document.createElement('p')
+  const b = document.createElement('b'); b.textContent = 'Welcome back.'
+  const project = document.createElement('span'); project.textContent = ' Your projects are saved in this browser.'
+  text.append(b, project)
+  const go = document.createElement('a')
+  go.className = 'button primary'; go.href = '/?editor=1'; go.textContent = 'Continue editing ↗'
+  go.dataset.event = 'editor_open'; go.dataset.placement = 'welcome-back'
+  const news = document.createElement('p')
+  news.className = 'fine'
+  news.innerHTML = '<b>New:</b> motion presets (walk, run, jump, attack…), Ctrl+S saves straight to a file on your computer, and Send to Sprite Puppeteer play-tests your character in an arena.'
+  bar.append(text, go, news)
+  main.prepend(bar)
+  if (last) void lastProjectName(last).then(name => { if (name) { project.textContent = ' Pick up '; const q = document.createElement('q'); q.textContent = name; project.append(q, ' where you left off.') } })
+}
+welcomeBack()

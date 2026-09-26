@@ -23,6 +23,11 @@ export function Toasts() {
         <div key={t.id} className={'toast ' + t.kind} role="status">
           <span className="toast-icon">{ICON[t.kind]}</span>
           <span className="toast-msg">{t.message}</span>
+          {t.action && (
+            <button className="toast-action" onClick={() => { dismissToast(t.id); t.action!.run() }}>
+              {t.action.label}
+            </button>
+          )}
           <button className="toast-x" title="Dismiss" onClick={() => dismissToast(t.id)}>
             ×
           </button>

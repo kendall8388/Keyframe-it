@@ -5,7 +5,7 @@ import {
   type Zone, type Dock, flatDock, normalizeDock,
   pull, moveToZoneEnd, joinGroup, splitGroup, activateInGroup, closeOthersInGroup,
 } from './dock'
-import { Toolbar } from './components/Toolbar'
+import { Toolbar, FileChip } from './components/Toolbar'
 import { Hierarchy } from './components/Hierarchy'
 import { Outliner } from './components/Outliner'
 import { Inspector } from './components/Inspector'
@@ -20,6 +20,8 @@ import { AiModal } from './components/AiModal'
 import { UseWithAiModal } from './components/UseWithAiModal'
 import { AiRigModal } from './components/AiRigModal'
 import { SaveModal } from './components/SaveModal'
+import { MotionPresetsModal } from './components/MotionPresetsModal'
+import { PuppeteerModal } from './components/PuppeteerModal'
 import { PoserPanel } from './components/PoserModal'
 import { TransitionsPanel } from './components/TransitionsPanel'
 import { ProjectTabs } from './components/ProjectTabs'
@@ -270,6 +272,7 @@ export default function App() {
           </div>
         </details>
         <ProjectTabs />
+        <FileChip />
         <button className="mini" aria-expanded={quickStartOpen} aria-controls="quick-start-guide" onClick={() => useStore.getState().setQuickStartOpen(!quickStartOpen)}>Quick start</button>
         <select value={presetSel} onChange={(e) => onPreset(e.target.value)} title="Switch workspace layout (panel arrangement — not your project)">
           <option value="">Layout…</option>
@@ -324,6 +327,8 @@ export default function App() {
       <AiRigModal />
       <UseWithAiModal />
       <SaveModal />
+      <MotionPresetsModal />
+      <PuppeteerModal />
       <ImagesModal />
       <DeferredTools />
       <Toasts />

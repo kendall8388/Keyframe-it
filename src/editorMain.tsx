@@ -5,6 +5,7 @@ import App from './App'
 import './styles.css'
 import { initHistory } from './history'
 import { initAutosave } from './autosave'
+import { initBackup } from './backup'
 import { initTabs } from './tabs'
 import { useStore } from './store'
 import { ErrorBoundary } from './components/ErrorBoundary'
@@ -32,7 +33,29 @@ const EXAMPLES: Record<string, () => void | boolean | Promise<void | boolean>> =
 }
 const exampleParam = new URLSearchParams(window.location.search).get('example')?.toLowerCase() ?? ''
 
+/** A rigged character sent from Sprite Puppeteer ("Open in Keyframe.it"), as Spine files. */
+async function openFromPuppeteer() {
+  try {
+    const { takeHandoff } = await import('./handoff')
+    const h = await takeHandoff('spine')
+    if (!h) throw new Error('nothing was waiting. Use “Open in Keyframe.it” in Sprite Puppeteer again.')
+    const files = h.files.map((f) => new File([f.data], f.path.slice(f.path.lastIndexOf('/') + 1), { type: f.type }))
+    const { importSpineFiles } = await import('./importSpine')
+    const { doc } = await importSpineFiles(files)
+    const s = useStore.getState()
+    s.loadDoc({ ...doc, name: h.name || doc.name })
+    s.setWelcomeOpen(false)
+    if (doc.animations.length) useStore.setState({ mode: 'animate', activeAnimationId: doc.animations[0].id, playing: true })
+    s.pushToast(`“${h.name}” is here from Sprite Puppeteer: ${doc.bones.length - 1} bones, ${doc.animations.length} moves. It's a new project; your other work is in Projects.`, 'info')
+    trackEvent('sprite_puppeteer_import')
+  } catch (e) {
+    useStore.getState().pushToast('Could not open the Sprite Puppeteer character: ' + (e instanceof Error ? e.message : String(e)), 'error', { sticky: true })
+  }
+  const url = new URL(location.href); url.searchParams.delete('from'); history.replaceState(null, '', url)
+}
+
 const boot = initTabs().then(async () => {
+  if (new URLSearchParams(location.search).get('from') === 'puppeteer') return openFromPuppeteer()
   if (new URLSearchParams(location.search).has('remix')) {
     try {
       const { decodeShare } = await import('./share')
@@ -68,6 +91,7 @@ const boot = initTabs().then(async () => {
 installAgentApi(boot) // ready() resolves only after saved projects and any deep-linked example are loaded
 void boot.then(initProductMetrics, () => {})
 initAutosave()
+initBackup()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

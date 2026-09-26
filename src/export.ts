@@ -264,6 +264,55 @@ export async function exportSpriteSheet(doc: SkeletonDoc, anim: Animation, opts:
   return { cols, rows, frames: times.length, cellW, cellH }
 }
 
+/** Several clips drawn at ONE scale into same-size cells, one sheet per clip, so a character's moves
+ * line up frame to frame (Sprite Puppeteer, game engines). `pivot` is the skeleton origin (the feet
+ * on a Spine-style rig) inside a cell. Loops stop one frame short of the end (it equals frame 0);
+ * one-shots include their last pose. */
+export async function renderClipSheets(
+  doc: SkeletonDoc,
+  clips: { anim: Animation; loop: boolean }[],
+  opts: { size: number; fps: number; skinId?: string | null; maxCols?: number; onProgress?: (done: number, total: number) => void },
+): Promise<{ cellW: number; cellH: number; pivot: [number, number]; sheets: { anim: Animation; loop: boolean; png: Blob; frames: number; cols: number; rows: number; width: number; height: number }[] }> {
+  await prepareAgentImages(doc)
+  const skinId = opts.skinId ?? null
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+  for (const b of [animationBounds(doc, null, skinId, opts.fps), ...clips.map((c) => animationBounds(doc, c.anim, skinId, opts.fps))]) {
+    minX = Math.min(minX, b.x); minY = Math.min(minY, b.y); maxX = Math.max(maxX, b.x + b.w); maxY = Math.max(maxY, b.y + b.h)
+  }
+  const w = Math.max(1, maxX - minX), h = Math.max(1, maxY - minY)
+  const pad = Math.max(2, Math.round(opts.size * 0.04))
+  const scale = (opts.size - pad * 2) / Math.max(w, h)
+  const cellW = Math.max(1, Math.round(w * scale + pad * 2))
+  const cellH = Math.max(1, Math.round(h * scale + pad * 2))
+  const ox = pad - minX * scale, oy = pad - minY * scale
+  const total = clips.reduce((n, c) => n + Math.max(1, Math.round(c.anim.duration * opts.fps)) + (c.loop ? 0 : 1), 0)
+  let done = 0
+  const sheets = []
+  for (const { anim, loop } of clips) {
+    const count = Math.max(1, Math.round(anim.duration * opts.fps))
+    const times = loop ? frameTimes(anim, opts.fps) : Array.from({ length: count + 1 }, (_, i) => (i / count) * anim.duration)
+    const seq = springSequence(doc, anim, times)
+    const cols = Math.min(times.length, opts.maxCols ?? 12)
+    const rows = Math.ceil(times.length / cols)
+    const sheet = document.createElement('canvas')
+    sheet.width = cols * cellW
+    sheet.height = rows * cellH
+    const ctx = sheet.getContext('2d')!
+    for (let i = 0; i < times.length; i++) {
+      const cx = (i % cols) * cellW, cy = Math.floor(i / cols) * cellH
+      ctx.save()
+      ctx.beginPath(); ctx.rect(cx, cy, cellW, cellH); ctx.clip() // a limb flung past the bounds must not bleed into the next cell
+      drawPose(ctx, doc, anim, times[i], [scale, 0, 0, scale, cx + ox, cy + oy], skinId, seq[i])
+      ctx.restore()
+      opts.onProgress?.(++done, total)
+      if (i % 4 === 3) await new Promise((r) => setTimeout(r))
+    }
+    const png = await new Promise<Blob>((res, rej) => sheet.toBlob((b) => (b ? res(b) : rej(new Error('The sheet could not be encoded'))), 'image/png'))
+    sheets.push({ anim, loop, png, frames: times.length, cols, rows, width: sheet.width, height: sheet.height })
+  }
+  return { cellW, cellH, pivot: [Math.round(ox), Math.round(oy)], sheets }
+}
+
 /** Export an animated GIF (one full loop). */
 export async function exportGif(doc: SkeletonDoc, anim: Animation, opts: ExportOpts) {
   await prepareAgentImages(doc)

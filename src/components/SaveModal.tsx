@@ -35,7 +35,7 @@ export function SaveModal() {
     setBusy(true)
     setStatus('Saving…')
     try {
-      const r = await saveDocument(useStore.getState().doc, trimmed)
+      const r = await saveDocument(useStore.getState().doc, trimmed, useStore.getState().projectId)
       if (r.aborted) {
         setStatus('Cancelled.')
       } else {
@@ -70,7 +70,7 @@ export function SaveModal() {
           <div className="hint">
             Saves <b>{toJsonFilename(name)}</b>.{' '}
             {NATIVE
-              ? 'Your browser will ask where to put it.'
+              ? 'Your browser will ask where to put it. After that, Ctrl+S saves straight to that file, even after a reload.'
               : 'It downloads to your default downloads folder.'}{' '}
             This name also becomes the project name.
           </div>

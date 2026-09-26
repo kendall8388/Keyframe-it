@@ -11,7 +11,9 @@ setMode(['play', 'rig', 'edit'].includes(SET.mode) ? SET.mode : 'animate');
   // a link ending in #orc or #golem opens that sample; otherwise the last character you worked on,
   // and the first time (or with nothing saved) the sample orc, isometric facing down, playing Idle
   const ask = /^#(orc|golem)$/.test(location.hash) ? location.hash.slice(1) : null;
-  const opened = ask === 'golem' ? (await loadSample(), true) : ask ? await loadSampleNamed(ask) : false;
+  // #from-keyframe: a character sent from the Keyframe.it editor (bridge.js)
+  const fromKf = location.hash === '#from-keyframe' && typeof importFromKeyframe === 'function';
+  const opened = fromKf ? await importFromKeyframe() : ask === 'golem' ? (await loadSample(), true) : ask ? await loadSampleNamed(ask) : false;
   const restored = opened || await restoreLastProject();
   if (!restored) {
     if (!(await loadSampleNamed('orc'))) await loadSample();

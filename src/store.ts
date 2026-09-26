@@ -66,6 +66,8 @@ export interface Toast {
   message: string
   kind: ToastKind
   sticky?: boolean
+  /** an optional button on the banner (e.g. "Save a copy"); clicking it also dismisses the banner */
+  action?: { label: string; run: () => void }
 }
 /** Bone transform channels the graph (curve) editor can plot. */
 export type GraphChannel = 'rotation' | 'x' | 'y' | 'scaleX' | 'scaleY'
@@ -145,6 +147,18 @@ interface EditorState {
   // save dialog visibility
   saveOpen: boolean
   setSaveOpen: (v: boolean) => void
+  /** the file on disk this project saves to with Ctrl+S (null = none yet); see backup.ts */
+  fileLink: { name: string; savedAt: number } | null
+  /** edits since the project was last written to a file (or since it was opened) */
+  fileDirty: boolean
+  /** whether the browser promised not to clear this site's storage (null = unknown / unsupported) */
+  storagePersisted: boolean | null
+  /** Motion presets dialog */
+  presetsOpen: boolean
+  setPresetsOpen: (v: boolean) => void
+  /** "Send to Sprite Puppeteer" dialog */
+  puppeteerOpen: boolean
+  setPuppeteerOpen: (v: boolean) => void
   // images manager (browse/edit all image assets)
   imagesOpen: boolean
   setImagesOpen: (v: boolean) => void
@@ -184,7 +198,7 @@ interface EditorState {
   setUseWithAiOpen: (v: boolean) => void
   // Transient toast notifications (save failures, etc.) — surfaced bottom-right, auto-dismiss
   toasts: Toast[]
-  pushToast: (message: string, kind?: ToastKind, opts?: { id?: string; sticky?: boolean }) => void
+  pushToast: (message: string, kind?: ToastKind, opts?: { id?: string; sticky?: boolean; action?: Toast['action'] }) => void
   dismissToast: (id: string) => void
   // Help / documentation modal visibility
   helpOpen: boolean
@@ -763,6 +777,11 @@ export const useStore = create<EditorState>((set, get) => ({
   slicerSrc: null,
   exportOpen: false,
   saveOpen: false,
+  fileLink: null,
+  fileDirty: false,
+  storagePersisted: null,
+  presetsOpen: false,
+  puppeteerOpen: false,
   imagesOpen: false,
   slidersOpen: false,
   transformOpen: false,
@@ -3314,6 +3333,8 @@ export const useStore = create<EditorState>((set, get) => ({
 
   setExportOpen: (v) => set({ exportOpen: v }),
   setSaveOpen: (v) => set({ saveOpen: v }),
+  setPresetsOpen: (v) => set({ presetsOpen: v }),
+  setPuppeteerOpen: (v) => set({ puppeteerOpen: v }),
   setImagesOpen: (v) => set({ imagesOpen: v }),
   setEditorView: (v) => set({ editorView: v }),
   openImageEditor: (imageId) =>
@@ -3344,7 +3365,7 @@ export const useStore = create<EditorState>((set, get) => ({
       // de-dupe by explicit id so a repeating failure updates one banner instead of stacking
       const id = opts?.id ?? uid()
       const rest = s.toasts.filter((t) => t.id !== id)
-      return { toasts: [...rest, { id, message, kind, sticky: opts?.sticky }] }
+      return { toasts: [...rest, { id, message, kind, sticky: opts?.sticky, action: opts?.action }] }
     }),
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
   setHelpOpen: (v) => set({ helpOpen: v }),

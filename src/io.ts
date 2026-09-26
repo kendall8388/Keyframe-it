@@ -1,4 +1,5 @@
 import type { SkeletonDoc } from './types'
+import { canWrite, forgetFileLink, getFileLink, peekFileLink, setFileLink } from './fileLinks'
 
 /** The document format version this build reads & writes. Additive (optional) fields do
  * NOT bump this — only a change that older loaders can't safely ignore would. See FORMAT.md. */
@@ -24,20 +25,35 @@ export function downloadDoc(doc: SkeletonDoc, filename?: string) {
   URL.revokeObjectURL(url)
 }
 
-// the last file the user saved to via the native picker, so "Save" can re-write it quietly.
-// (Only set on browsers with the File System Access API; not serializable, kept in memory.)
-let saveHandle: FileSystemFileHandle | null = null
+// Save targets are per project and survive reloads (see fileLinks.ts). A project with no linked
+// file saves through the Save dialog (or a download where there is no native picker).
 
-/** The name of the remembered save target, or null if there isn't one (so quick-Save would
- * fall back to the Save dialog). */
-export function getSaveTargetName(): string | null {
-  return saveHandle?.name ?? null
+type SavePicker = (o: unknown) => Promise<FileSystemFileHandle>
+type OpenPicker = (o: unknown) => Promise<FileSystemFileHandle[]>
+const savePicker = () => (window as unknown as { showSaveFilePicker?: SavePicker }).showSaveFilePicker
+const openPicker = () => (window as unknown as { showOpenFilePicker?: OpenPicker }).showOpenFilePicker
+const PICK_TYPES = [{ description: 'Keyframe.it project', accept: { 'application/json': ['.json'] } }]
+
+/** Listeners for "a project was just written to its file" (the toolbar's save chip). */
+const saved = new Set<(projectId: string, name: string, at: number) => void>()
+export function onFileSaved(fn: (projectId: string, name: string, at: number) => void) {
+  saved.add(fn)
+  return () => { saved.delete(fn) }
+}
+function announce(projectId: string | undefined, name: string) {
+  if (!projectId) return
+  const at = Date.now()
+  for (const fn of saved) fn(projectId, name, at)
 }
 
-/** Forget the save target — call when the document identity changes (New / Open / restore). */
-export function clearSaveTarget() {
-  saveHandle = null
+/** The name of the file this project saves to, or null (quick-Save would open the Save dialog). */
+export function getSaveTargetName(projectId?: string): string | null {
+  return projectId ? peekFileLink(projectId)?.name ?? null : null
 }
+
+/** Kept for callers that start a brand-new document: new projects have new ids, so they
+ * start without a file anyway, and a restored project keeps its own. */
+export function clearSaveTarget() {}
 
 async function writeHandle(handle: FileSystemFileHandle, json: string) {
   const writable = await handle.createWritable()
@@ -47,24 +63,23 @@ async function writeHandle(handle: FileSystemFileHandle, json: string) {
 
 /** Save the document under `filename`. Uses the browser's native Save dialog (so the user
  * picks the folder and confirms the name) where supported; otherwise downloads to the
- * default folder. Remembers the chosen file so {@link quickSave} can re-write it. */
+ * default folder. The chosen file becomes the project's linked file, so {@link quickSave}
+ * re-writes it, even after a reload. */
 export async function saveDocument(
   doc: SkeletonDoc,
   filename: string,
-): Promise<{ ok: boolean; aborted?: boolean; name: string }> {
+  projectId?: string,
+): Promise<{ ok: boolean; aborted?: boolean; name: string; linked?: boolean }> {
   const fname = toJsonFilename(filename)
   const json = exportJSON(doc)
-  const picker = (window as unknown as { showSaveFilePicker?: (o: unknown) => Promise<FileSystemFileHandle> })
-    .showSaveFilePicker
+  const picker = savePicker()
   if (picker) {
     try {
-      const handle = await picker({
-        suggestedName: fname,
-        types: [{ description: 'Keyframe.it document', accept: { 'application/json': ['.json'] } }],
-      })
+      const handle = await picker({ suggestedName: fname, types: PICK_TYPES })
       await writeHandle(handle, json)
-      saveHandle = handle // remember for quick re-saves
-      return { ok: true, name: handle.name }
+      if (projectId) await setFileLink({ projectId, handle, name: handle.name, savedAt: Date.now() })
+      announce(projectId, handle.name)
+      return { ok: true, name: handle.name, linked: !!projectId }
     } catch (e) {
       if ((e as { name?: string })?.name === 'AbortError') return { ok: false, aborted: true, name: fname }
       // any other failure (e.g. permission) → fall back to a plain download
@@ -76,23 +91,48 @@ export async function saveDocument(
   a.href = url
   a.download = fname
   a.click()
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  announce(projectId, fname)
   return { ok: true, name: fname }
 }
 
-/** Re-save to the remembered file with no dialog. Returns `{ needsDialog: true }` if there's
- * no target yet (or the handle went stale), so the caller can open the Save dialog instead. */
+/** Re-save to the project's linked file with no dialog. Returns `{ needsDialog: true }` if there's
+ * no linked file (or the browser refused access), so the caller can open the Save dialog instead. */
 export async function quickSave(
   doc: SkeletonDoc,
+  projectId?: string,
 ): Promise<{ ok?: boolean; name?: string; needsDialog?: boolean }> {
-  if (!saveHandle) return { needsDialog: true }
+  const link = projectId ? await getFileLink(projectId) : null
+  if (!link) return { needsDialog: true }
   try {
-    await writeHandle(saveHandle, exportJSON(doc))
-    return { ok: true, name: saveHandle.name }
+    if (!(await canWrite(link.handle))) return { needsDialog: true }
+    await writeHandle(link.handle, exportJSON(doc))
+    await setFileLink({ ...link, savedAt: Date.now() })
+    announce(projectId, link.name)
+    return { ok: true, name: link.name }
   } catch {
-    saveHandle = null // permission lost / file moved → fall back to the dialog
+    await forgetFileLink(link.projectId) // file moved or deleted → choose a new one
     return { needsDialog: true }
   }
+}
+
+/** Open a project file. With the native picker the file is returned with its handle, so the
+ * caller can link it to the project it creates (then Ctrl+S saves back to the same file).
+ * Returns null when there is no native picker (use a file input) or the user cancelled. */
+export async function pickDocumentFile(): Promise<{ doc: SkeletonDoc; handle: FileSystemFileHandle } | 'cancelled' | null> {
+  const picker = openPicker()
+  if (!picker) return null
+  let handle: FileSystemFileHandle
+  try { [handle] = await picker({ types: PICK_TYPES, multiple: false }) }
+  catch (e) { if ((e as { name?: string })?.name === 'AbortError') return 'cancelled'; return null }
+  const file = await handle.getFile()
+  return { doc: parseDoc(await file.text()), handle }
+}
+
+/** Link an opened file to the project that now holds its document. */
+export async function linkOpenedFile(projectId: string, handle: FileSystemFileHandle) {
+  await setFileLink({ projectId, handle, name: handle.name, savedAt: Date.now() })
+  announce(projectId, handle.name)
 }
 
 // dev-only: the app's actual io instance, for testing the shared save target

@@ -23,9 +23,9 @@ const facade = Object.fromEntries(['ready', 'describe', 'help'].map(method => [m
   return api[method](...args)
 }]))
 ;(window as any).keyframe = facade
-let returning = false
-try { returning = !!(localStorage.getItem('kf:hasOpenedEditor') || localStorage.getItem('spine-studio:lastProject')) } catch { /* private mode */ }
-if (params.has('editor') || params.has('example') || params.has('remix') || (returning && !params.has('tour'))) {
+// The homepage is for everyone, returning visitors included (they get a "welcome back" bar with a
+// Continue button, see discovery.ts). The editor opens only when a link asks for it.
+if (params.has('editor') || params.has('example') || params.has('remix') || params.has('from')) {
   void openEditor().catch(error => {
     const message = document.createElement('p')
     message.textContent = 'The editor could not load. Please reload. ' + (error instanceof Error ? error.message : '')

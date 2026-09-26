@@ -12,6 +12,10 @@ Keyframe.it runs entirely in a modern web browser. It is aimed at game developer
 - Mesh deformation with bone weighting (skinning) for natural bending and squash & stretch
 - Spring physics for automatic secondary motion (tails, hair, cloth, ears)
 - Keyframe timeline with a curve/graph editor and dope sheet
+- Motion presets: idle, walk, run, jump, attack, hit, knock-out, bounce, pulse, float,
+  wobble and spin, fitted to any rig from its bone names and added as ordinary keyframes
+- Projects autosave in the browser; Ctrl+S saves to a real .json file on disk (and keeps
+  saving to it, even after a reload, in Chrome and Edge); "Back up all projects" zips them
 - A scripting API and typed MCP tools that let an AI agent drive the editor
 - Built-in AI-assisted rigging from an image, and AI animation from a text description
 - One-click slot-symbol animation pack: idle, win, drop and destroy clips at once
@@ -29,7 +33,10 @@ Keyframe.it runs entirely in a modern web browser. It is aimed at game developer
 - Sprite Puppeteer (https://www.keyframe.it.com/sprite-puppeteer), a companion tool for
   pixel-art sprites: rig one image or play drawn sprite sheets (side, isometric, top-down,
   up to 8 directions), play-test in an arena, export sheet+JSON, Godot, Unity, GameMaker,
-  PNG frames, Spine and GIF. Agents drive it through the same MCP server (puppeteer_* tools)
+  PNG frames, Spine and GIF. Agents drive it through the same MCP server (puppeteer_* tools).
+  The two tools are connected: the editor's Menu → Send to Sprite Puppeteer renders your
+  clips as sprite sheets and opens them there as a character; Sprite Puppeteer's
+  Export → Open in Keyframe.it brings a rigged sprite into the editor as bones and clips
 
 ## Pricing
 
@@ -161,6 +168,12 @@ every page load, no setup):
 - `window.keyframe.keyBone(name)`, `deleteKey(name, time)`,
   `setPlayhead(seconds)`, `setMode('setup'|'animate')`, `setActiveAnimation(name)`,
   `createAnimation(name)`, `play()`, `pause()`, `undo()`, `redo()`, `selectBone(name)`
+- `await listMotionPresets()` — the ready-made moves, which ones this rig can do, and the
+  bone detected for each body part (A = near side, B = far side).
+- `await applyMotionPreset(id, {facing?: 1|-1, strength?, speed?, name?, roles?})` — adds
+  the preset as a NEW clip of ordinary keyframes (one undo step). A fast first draft: then
+  `renderClip` it and refine. `roles` overrides detection by bone name, e.g.
+  `{thighA: "leg_front", thighB: "leg_back"}`.
 - `getKeys(animName?)` — EVERY keyframe in a clip: per-bone transforms PLUS per-part
   `slotTracks` (colour keys incl. alpha, image swaps, mesh deform), draw-order and
   events. If a part is mysteriously invisible at some time, look here FIRST — a stray

@@ -387,6 +387,9 @@ export function Timeline() {
         <button className="mini" onClick={() => createAnimation()}>
           + New
         </button>
+        <button className="mini" onClick={() => useStore.getState().setPresetsOpen(true)} title="Motion presets: add a ready-made walk, run, jump, attack, idle… to your rig">
+          ✨ Presets
+        </button>
         {doc.animations.length > 1 && (
           <Menu label={`🎚 Layers${previewLayers.length ? ` (${previewLayers.length})` : ''} ▾`} title="Preview-only: layer other clips on top of this one (e.g. aim while running). Each overlay only affects the bones it keyframes. Doesn't change the saved clip — export still writes separate clips your runtime layers.">
             <div className="menu-row" style={{ maxWidth: 250, whiteSpace: 'normal' }}>

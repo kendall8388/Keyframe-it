@@ -80,7 +80,8 @@ function packAtlas(parts, sc) {
   }
   return c;
 }
-async function exportSpine() {
+/* the Spine files for the current rigged character: all moves or just this one (SET.which), or the list given */
+async function spineFiles(listOverride) {
   const sc = SET.scale, J = APP.rig.J, pv = pivot(), base = slugId(APP.baseName).replace(/_/g, '-');
   const parents = spineParents(), parts = spineParts(), page = packAtlas(parts, sc);
   const Y = (x, y) => [(x - pv[0]) * sc, -(y - pv[1]) * sc];   // sprite pixels → Spine units (y up, origin on the feet)
@@ -95,7 +96,7 @@ async function exportSpine() {
   const skin = {}; for (const g of parts) { const hb = head[g.bone]; skin[`${g.name}_slot`] = { [g.name]: { x: num((g.x0 + g.w / 2 - hb[0]) * sc), y: num(-(g.y0 + g.h / 2 - hb[1]) * sc), width: g.w * sc, height: g.h * sc } }; }
 
   // every move, sampled at 60 keys a second, then thinned to the keys a straight blend can't recreate
-  const list = SET.which === 'all' ? ANIMS : [studio.ctl.anim]; const rate = 60, animations = {}, evNames = {};
+  const list = listOverride || (SET.which === 'all' ? ANIMS : [studio.ctl.anim]); const rate = 60, animations = {}, evNames = {};
   const tc = makeCtl(4251); tc.face = 1; tc.place = { x: 0, y: 0 };
   const flip = [1, 0, 0, -1, 0, 0];
   for (const A of list) {
@@ -144,5 +145,9 @@ The origin is the ground point under the feet; y points up. Events carry the mov
 Parts are cut out per bone, so bends show as rigid joints. Particles, glows and pixel fixes are only in the pixel exports.
 `;
   const files = [{ name: `${base}.json`, data: utf8(JSON.stringify(json)) }, { name: `${base}.atlas`, data: utf8(atlas) }, { name: `${base}.png`, data: await canvasBytes(page) }, { name: 'README.txt', data: utf8(readme) }];
-  await offerFile(`${base}-spine.zip`, makeZip(files), `${BONES.length} bones · ${parts.length} parts · ${Object.keys(animations).length} moves`);
+  return { base, files, detail: `${BONES.length} bones · ${parts.length} parts · ${Object.keys(animations).length} moves` };
+}
+async function exportSpine() {
+  const r = await spineFiles();
+  await offerFile(`${r.base}-spine.zip`, makeZip(r.files), r.detail);
 }

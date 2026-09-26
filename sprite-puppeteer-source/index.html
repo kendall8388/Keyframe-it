@@ -127,6 +127,10 @@
             <button class="btn primary" id="bSheet">Sprite sheet + JSON</button>
             <button class="btn" id="bGif">Animated GIF</button>
           </div>
+          <div class="btns kf-bridge rig-only" style="margin-top:8px">
+            <button class="btn" id="bToKeyframe" title="Open this rigged character, with all its moves, in the Keyframe.it editor: bones, parts and keyframes you can edit further">Open in Keyframe.it ↗</button>
+            <a class="note" id="bToKeyframeLink" href="/?from=puppeteer" target="_blank" hidden>Open Keyframe.it ↗</a>
+          </div>
           <p class="note" id="expNote">Every format carries hurtboxes, hitboxes and events per frame. GIF records the current animation with its backdrop.</p>
         </div>
         <div data-tab="looks" class="card rig-only">
@@ -407,6 +411,7 @@
 <script src="js/app/itabs.js"></script>
 <script src="js/app/zoom.js"></script>
 <script src="js/app/agent.js"></script>
+<script src="js/app/bridge.js"></script>
 <script src="js/app/boot.js"></script>
 </body>
 </html>

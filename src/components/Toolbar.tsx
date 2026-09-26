@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { useStore } from '../store'
 import { fileToAsset } from '../engine/imageCache'
-import { parseDoc, quickSave } from '../io'
+import { linkOpenedFile, parseDoc, pickDocumentFile } from '../io'
+import { saveToFile } from '../backup'
 import { packageProjectZip } from '../zip'
 import { undo, redo } from '../history'
 import { Menu, MenuItem, MenuDivider } from './Menu'
@@ -16,6 +17,29 @@ import { trackEvent } from '../metrics'
 // do, re-check the AI claims in index.html, /spine-alternative, llms.txt and HelpModal,
 // which describe these features.
 const SHOW_BUILTIN_AI = true
+
+/** Where this project is saved: only the browser, a file with unsaved changes, or a file that's
+ * up to date. Clicking saves (Ctrl+S). */
+export function FileChip() {
+  const link = useStore((s) => s.fileLink)
+  const dirty = useStore((s) => s.fileDirty)
+  const persisted = useStore((s) => s.storagePersisted)
+  const state = !link ? 'none' : dirty ? 'dirty' : 'saved'
+  const icon = state === 'none' ? '💾' : state === 'dirty' ? '●' : '✓'
+  const label = state === 'none' ? 'Save a copy' : link!.name
+  const title =
+    state === 'none'
+      ? `This project is autosaved in this browser${persisted ? '' : ', which can clear site data when space runs low'}. Save a copy to your computer (Ctrl+S).`
+      : state === 'dirty'
+        ? `Changes since you last saved ${link!.name}. Press Ctrl+S to write them to the file.`
+        : `Saved to ${link!.name}. Ctrl+S saves again; Ctrl+Shift+S saves as a new file.`
+  return (
+    <button className={'file-chip ' + state} onClick={() => void saveToFile()} title={title} aria-label={title}>
+      <span className="file-chip-icon" aria-hidden="true">{icon}</span>
+      <span className="file-chip-label">{label}</span>
+    </button>
+  )
+}
 
 export function Toolbar() {
   const mode = useStore((s) => s.mode)
@@ -36,10 +60,19 @@ export function Toolbar() {
   const hasAnim = useStore((s) => s.doc.animations.length > 0)
   const psdImportMode = useStore((s) => s.psdImportMode)
 
-  // re-save to the remembered file with no dialog; open the Save dialog if there's no target
-  const doQuickSave = async () => {
-    const r = await quickSave(useStore.getState().doc)
-    if (r.needsDialog) useStore.getState().setSaveOpen(true)
+  // re-save to the project's file with no dialog; open the Save dialog if there's no file yet
+  const doQuickSave = () => saveToFile()
+  // Open: the native picker keeps the file's handle, so Ctrl+S later saves back into the same file
+  const openDoc = async () => {
+    try {
+      const r = await pickDocumentFile()
+      if (r === 'cancelled') return
+      if (!r) { docInput.current?.click(); return }
+      loadDoc(r.doc)
+      await linkOpenedFile(useStore.getState().projectId, r.handle)
+    } catch (err) {
+      alert('Could not open file: ' + (err as Error).message)
+    }
   }
 
   // global keyboard shortcuts: Ctrl/Cmd+S (save), Ctrl+Z (undo), Ctrl+Shift+Z / Ctrl+Y (redo)
@@ -52,7 +85,13 @@ export function Toolbar() {
       // Save works anywhere, even while a field is focused
       if (k === 's') {
         e.preventDefault()
-        void doQuickSave()
+        if (e.shiftKey) useStore.getState().setSaveOpen(true)
+        else void doQuickSave()
+        return
+      }
+      if (k === 'o' && !e.shiftKey) {
+        e.preventDefault()
+        void openDoc()
         return
       }
       const tag = (e.target as HTMLElement)?.tagName
@@ -171,10 +210,10 @@ export function Toolbar() {
         <MenuItem onClick={() => void doQuickSave()} title="Save — re-saves to the same file if you've saved before (Ctrl+S)">
           💾 Save
         </MenuItem>
-        <MenuItem onClick={() => useStore.getState().setSaveOpen(true)} title="Save As — choose a new file name / location">
+        <MenuItem onClick={() => useStore.getState().setSaveOpen(true)} title="Save As — choose a new file name / location (Ctrl+Shift+S)">
           💾 Save As…
         </MenuItem>
-        <MenuItem onClick={() => docInput.current?.click()} title="Open a .json file">📂 Open…</MenuItem>
+        <MenuItem onClick={() => void openDoc()} title="Open a .json project file (Ctrl+O)">📂 Open…</MenuItem>
         <MenuItem onClick={() => useStore.getState().setProjectsOpen(true)} title="Projects (autosaved in this browser)">
           📁 Projects…
         </MenuItem>
@@ -205,6 +244,10 @@ export function Toolbar() {
           </select>
         </div>
         <MenuDivider />
+        <MenuItem onClick={() => useStore.getState().setPresetsOpen(true)} title="Motion presets: add a ready-made walk, run, jump, attack, idle, bounce… to your rig as an editable clip">
+          🎬 Motion Presets… <span className="new-badge">New</span>
+        </MenuItem>
+        <MenuDivider />
         <MenuItem onClick={() => useStore.getState().setExportOpen(true)} title="Export — GIF / sheet / video need an animation; Atlas, HTML & PSD work without one">
           ⬇ Export…
         </MenuItem>
@@ -212,6 +255,13 @@ export function Toolbar() {
           📦 Package Project (.zip)
         </MenuItem>
         <MenuDivider />
+        <MenuItem
+          onClick={() => useStore.getState().setPuppeteerOpen(true)}
+          disabled={!hasAnim}
+          title={hasAnim ? 'Render your clips as sprite sheets and open the character in Sprite Puppeteer, to play-test it in the arena and export for Godot, Unity or GameMaker' : 'Make an animation clip first (Motion Presets can add one)'}
+        >
+          🕹 Send to Sprite Puppeteer… <span className="new-badge">New</span>
+        </MenuItem>
         <MenuItem
           onClick={() => { trackEvent('sprite_puppeteer_open', { placement: 'menu' }); window.open('/sprite-puppeteer', '_blank', 'noopener') }}
           title="Sprite Puppeteer — rig and animate pixel-art sprites, then play-test them in an arena. Opens in a new tab."

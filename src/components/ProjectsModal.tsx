@@ -7,6 +7,65 @@ import {
   saveProject,
   type ProjectRecord,
 } from '../persistence'
+import { exportJSON, toJsonFilename } from '../io'
+import { zipSync } from '../zip'
+
+function megabytes(n: number): string {
+  return n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`
+}
+
+/** Every saved project as a .json file, in one zip: the "everything" backup. */
+async function backupAll(items: ProjectRecord[]) {
+  const seen = new Map<string, number>()
+  const enc = new TextEncoder()
+  const entries = items.map((p) => {
+    let name = toJsonFilename(p.name || 'Untitled')
+    const n = (seen.get(name) ?? 0) + 1
+    seen.set(name, n)
+    if (n > 1) name = name.replace(/\.json$/i, ` (${n}).json`)
+    return { name, data: enc.encode(exportJSON(p.doc)) }
+  })
+  const bytes = zipSync(entries)
+  const url = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/zip' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `keyframe-projects-${new Date().toISOString().slice(0, 10)}.zip`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 2000)
+}
+
+function StorageStatus({ items }: { items: ProjectRecord[] }) {
+  const persisted = useStore((s) => s.storagePersisted)
+  const [usage, setUsage] = useState('')
+  useEffect(() => {
+    navigator.storage?.estimate?.().then((e) => { if (e.usage) setUsage(`${megabytes(e.usage)} used`) }).catch(() => {})
+  }, [items.length])
+  const protect = async () => {
+    try {
+      const ok = await navigator.storage.persist()
+      useStore.setState({ storagePersisted: ok })
+      if (!ok) useStore.getState().pushToast("This browser didn't agree to keep the site's storage. It decides by how often you use the site; installing Keyframe.it as an app or bookmarking it can help. Keep file copies meanwhile.", 'warn')
+    } catch { /* unsupported */ }
+  }
+  return (
+    <div className={'storage-status ' + (persisted ? 'safe' : 'risk')} role="status">
+      {persisted ? (
+        <span>🔒 This browser has agreed to keep your projects. A file copy (Ctrl+S) is still the best backup.</span>
+      ) : (
+        <span>
+          ⚠ Browsers can clear saved projects when space runs low. Save important work to a file (Ctrl+S), or back up everything below.
+          {persisted === false && typeof navigator.storage?.persist === 'function' && <> <button className="linkish" onClick={protect}>Ask to keep them</button></>}
+        </span>
+      )}
+      {usage && <span className="storage-usage">{usage}</span>}
+      <button className="mini" disabled={!items.length} onClick={() => void backupAll(items)} title="Download every saved project as .json files in one .zip">
+        ⬇ Back up all projects (.zip)
+      </button>
+    </div>
+  )
+}
 
 function timeAgo(ts: number): string {
   const s = Math.max(0, (Date.now() - ts) / 1000)
@@ -80,6 +139,8 @@ export function ProjectsModal() {
               ＋ New project
             </button>
           </div>
+
+          <StorageStatus items={items} />
 
           <div className="section-title">Saved projects</div>
           <div className="projects-list">

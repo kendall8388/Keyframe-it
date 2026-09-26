@@ -37,6 +37,19 @@ const SECTIONS: DocSection[] = [
     ],
   },
   {
+    id: 'saving', icon: '💾', title: 'Saving & backups',
+    blocks: [
+      { t: 'p', text: 'Every change autosaves to this browser. Browsers can clear a site’s saved data when the disk runs low, so keep a copy of work you care about on your computer too.' },
+      { t: 'list', items: [
+        'Ctrl+S (⌘S) saves the project as a .json file. In Chrome and Edge you pick the file once; after that Ctrl+S writes straight into it, even after a reload (the browser may ask once to allow editing the file again).',
+        'Ctrl+Shift+S saves as a new file. Ctrl+O opens a project file, and Ctrl+S then saves back into that same file.',
+        'The chip beside the project tabs shows where you stand: 💾 Save a copy (browser only), ● name (changes not in the file yet) or ✓ name (the file is up to date). Click it to save.',
+        'Projects (menu → 📁 Projects…) shows whether the browser has agreed to keep your projects, and “Back up all projects” downloads every project as .json files in one .zip.',
+        'After a long stretch of edits with no file copy, a reminder offers to save one.',
+      ] },
+    ],
+  },
+  {
     id: 'images', icon: '🖼', title: 'Images & assets',
     blocks: [
       { t: 'p', text: 'Every visible part is an image asset placed on a slot. Bring art in several ways:' },
@@ -116,6 +129,19 @@ const SECTIONS: DocSection[] = [
         '✨ Win FX (panel or ▦ Panels menu) drops ready-made, keyframed effect packs into the “win” clip — glow pulses, sparkles, coin bursts, payline light streaks, ⚡ electric arcs, star bursts, orbiting sparkles and more. Each is re-applyable and removable; counts are adjustable per pack.',
       ] },
       { t: 'tip', text: 'Uniform easeInOut everywhere is what makes animation look floaty. Vary easing deliberately for snap and weight.' },
+    ],
+  },
+  {
+    id: 'presets', icon: '🎞', title: 'Motion presets',
+    blocks: [
+      { t: 'p', text: 'Ready-made moves for any rig: Idle, Walk, Run, Jump, Attack, Hit, Knock-out, and for symbols and props Bounce, Pulse, Float, Wobble and Spin win. Open them from ✨ Presets in the timeline header or Menu → 🎬 Motion Presets…' },
+      { t: 'list', items: [
+        'Each preset becomes a new clip of ordinary keyframes, so you can retime and tweak any pose afterwards. Undo removes it in one step.',
+        'Presets find body parts from bone names (thigh_L, upperArmR, pelvis, head, tail1…). “Near” limbs are the side drawn in front. If a move bends the wrong bone, open “Bones used” and pick the right one.',
+        'Faces sets which way the character walks. Strength scales every swing and bob; Speed shortens or lengthens the clip.',
+        'Walk and Run need two legs; Attack needs an arm. The symbol presets work on any rig, even a single bone.',
+      ] },
+      { t: 'tip', text: 'Treat a preset as a first draft: add your character’s personality with a few keys of your own (a head tilt, a longer anticipation).' },
     ],
   },
   {
@@ -261,6 +287,7 @@ const SECTIONS: DocSection[] = [
         'Binary skeleton (.skel): tick it in the Spine 4.2 export for a compact binary skeleton instead of .json — noticeably smaller and faster for the runtime to load. It loads the same way in spine-pixi-v8; the bundled test.html still previews it.',
         'GIF, sprite sheet, and video need an animation; Atlas, HTML, and PSD work without one.',
         'Package Project (.zip) bundles the project + all images to share with teammates.',
+        'Menu → 🕹 Send to Sprite Puppeteer renders the clips you pick as sprite sheets (one scale for all, so moves line up) and opens them in Sprite Puppeteer as a character: play-test it in the arena, then export for Godot, Unity or GameMaker. The way back: in Sprite Puppeteer, Export → Open in Keyframe.it brings a rigged sprite here as bones and clips.',
       ] },
       { t: 'tip', text: 'Keep the .json, .atlas, and .png together in the same folder when loading the bundle in your game.' },
     ],

@@ -55,6 +55,7 @@ js/app/             the interface
   itabs.js          the tabs along the top of the right-hand panel
   zoom.js           stage zoom and pan
   agent.js          window.spritePuppeteer: the scripting API for AI agents (see below)
+  bridge.js         hand-over to and from the Keyframe.it editor on keyframe.it.com (see Exporting for a game)
   boot.js           start-up and main loop
 tools/build.py      rebuilds the files in dist/ after you edit the source
 assets/golem.png    the sample golem as a normal image
@@ -152,6 +153,13 @@ Pick a **Format** in the Export card. Every format carries a hurtbox, hitboxes a
 - **Spine skeleton:** Spine 4.1 JSON, an atlas and a PNG, for any Spine runtime. The sprite is cut into one part per bone, so bends show as rigid joints.
 
 Each zip has a README with the steps for that engine.
+
+**Keyframe.it.** On keyframe.it.com the two tools share a character back and forth through the browser's storage (bridge.js; the editor's side is `src/handoff.ts`):
+
+- In the Keyframe.it editor, *Menu → Send to Sprite Puppeteer* renders the chosen clips as sprite sheets and opens `/sprite-puppeteer#from-keyframe`, which loads them as a sprite-sheet character.
+- Here, *Open in Keyframe.it* (Export card, rigged characters) sends every move as a Spine skeleton to `/?from=puppeteer`, which opens it in the editor as bones and clips.
+
+The button only shows on keyframe.it.com, where the editor is next door.
 
 ## Pixel fixes
 

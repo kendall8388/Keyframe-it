@@ -58,6 +58,8 @@ const HELP: Record<string, string> = {
   "setMode('setup'|'animate')": 'switch editor mode',
   'setActiveAnimation(name)': 'switch clip by name',
   'createAnimation(name)': 'new empty clip (returns its name)',
+  'listMotionPresets()': 'ready-made moves (idle, walk, run, jump, attack, hit, knockout, bounce, pulse, float, wobble, spin), which ones this rig can do, and the bones detected per body part',
+  "applyMotionPreset(id, {facing?: 1|-1, strength?, speed?, name?, roles?})": 'add a preset as a NEW clip of ordinary keyframes (one undo step), then inspect it with renderClip and refine. roles overrides the detected bone per part, by bone NAME: {thighA:"leg_front", …}',
   'setPlayhead(seconds)': 'move the playhead',
   'play() / pause()': 'toggle playback',
   'undo() / redo()': 'history',
@@ -591,6 +593,37 @@ export function installAgentApi(boot: Promise<unknown> = Promise.resolve()) {
       s.setActiveAnimation(a.id)
       if (s.mode !== 'animate') s.setMode('animate')
       return OK
+    },
+
+    async listMotionPresets() {
+      const { PRESETS, detectRoles, presetAvailability, PART_LABELS } = await import('./motionPresets')
+      const s = useStore.getState()
+      const roles = detectRoles(s.doc)
+      const boneName = (id?: string) => s.doc.bones.find((b) => b.id === id)?.name
+      return {
+        ok: true,
+        presets: PRESETS.map((p) => ({ id: p.id, name: p.name, description: p.description, duration: p.duration, loop: p.loop, ...presetAvailability(s.doc, p, roles) })),
+        roles: Object.fromEntries(Object.entries(roles).map(([k, v]) => [k, Array.isArray(v) ? v.map(boneName) : boneName(v)])),
+        parts: PART_LABELS,
+      }
+    },
+
+    async applyMotionPreset(id: string, opts: { facing?: 1 | -1; strength?: number; speed?: number; name?: string; roles?: Record<string, string | string[]> } = {}) {
+      const { detectRoles } = await import('./motionPresets')
+      const { addPresetClip } = await import('./presetActions')
+      const s = useStore.getState()
+      let roles = undefined as ReturnType<typeof detectRoles> | undefined
+      if (opts.roles) {
+        roles = detectRoles(s.doc)
+        const byName = (n: string) => {
+          const b = s.doc.bones.filter((x) => x.name === n)
+          if (b.length !== 1) throw new Error(`Bone ${n} is ${b.length ? 'ambiguous' : 'missing'}`)
+          return b[0].id
+        }
+        for (const [part, v] of Object.entries(opts.roles)) (roles as Record<string, unknown>)[part] = Array.isArray(v) ? v.map(byName) : byName(v)
+      }
+      const anim = addPresetClip(id, { facing: opts.facing, strength: opts.strength, speed: opts.speed, name: opts.name, ...(roles ? { roles } : {}) })
+      return { ok: true, animation: anim.name, duration: anim.duration, keyedBones: Object.keys(anim.tracks).length, note: 'Check it with renderClip(name) and adjust poses like any other clip.' }
     },
 
     createAnimation(name?: string): { ok: true; name: string } {

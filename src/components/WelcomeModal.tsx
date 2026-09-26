@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
-import { parseDoc } from '../io'
+import { linkOpenedFile, parseDoc, pickDocumentFile } from '../io'
 import { SYMBOL_KINDS, SYMBOL_SIZES, MIN_SYMBOL_SIZE, MAX_SYMBOL_SIZE } from '../symbol'
 
 const SYMBOL_ICON: Record<string, string> = { gem: '💎', coin: '🪙', seven: '7️⃣', bell: '🔔', cherry: '🍒' }
@@ -53,6 +53,16 @@ export function WelcomeModal() {
     const f = files?.[0]
     if (!f) return
     await pick(async () => { s.loadDoc(parseDoc(await f.text())) })
+  }
+  // native picker where there is one, so Ctrl+S later saves back into the same file
+  const openNative = async () => {
+    if (pending.current) return
+    let r: Awaited<ReturnType<typeof pickDocumentFile>>
+    try { r = await pickDocumentFile() } catch (err) { setError('Could not open project: ' + (err instanceof Error ? err.message : String(err))); return }
+    if (r === 'cancelled') return
+    if (!r) { docInput.current?.click(); return }
+    const { doc, handle } = r
+    await pick(async () => { s.loadDoc(doc); await linkOpenedFile(useStore.getState().projectId, handle) })
   }
   const importSpine = async (files: FileList | null) => {
     if (!files?.length) return
@@ -146,13 +156,13 @@ export function WelcomeModal() {
             <button className="wel-card" onClick={() => { s.setWelcomeOpen(false); s.setProjectsOpen(true) }}>
               <span>📁</span><div><b>My Projects</b><i>Recent &amp; saved projects</i></div>
             </button>
-            <button className="wel-card" onClick={() => docInput.current?.click()}>
+            <button className="wel-card" onClick={() => void openNative()}>
               <span>📂</span><div><b>Open a file…</b><i>Load a <code>.json</code> project</i></div>
             </button>
             <button className="wel-card" onClick={() => spineInput.current?.click()}>
               <span>🦴</span><div><b>Import Spine…</b><i>Select .json or .skel, plus .atlas and textures</i></div>
             </button>
-            <div className="welcome-hint">Your work autosaves to this browser. Use Menu → Save to keep a file backup.</div>
+            <div className="welcome-hint">Your work autosaves to this browser. Press Ctrl+S to keep a copy on your computer too.</div>
           </section>
         </div>
         </fieldset>
@@ -163,6 +173,7 @@ export function WelcomeModal() {
             guide pages (the static intro is hidden once the app mounts), and they double as a way in
             for anyone who landed on the editor looking for docs. */}
         <div className="welcome-guides">
+          <a href="/" className="welcome-home">← Keyframe.it home</a>{' · '}
           Guides:{' '}
           <a href="/spine-alternative">free Spine alternative</a>
           {' · '}
