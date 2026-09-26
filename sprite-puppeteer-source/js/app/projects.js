@@ -193,6 +193,8 @@ $('fProj').onchange = async e => {
 /* Sample characters that ship with the tool, as project records in js/data/<name>.js. The data is only
    read when you ask for it: from the page itself in the one-file build, otherwise by adding its script. */
 const SAMPLE_INFO = { orc: { name: 'Orc', blurb: 'sprite sheets rendered in Blender: side, isometric and top-down views', view: { set: 'iso8', dir: 'S' },
+  looks: ['pixel', 'hd'], lookParts: { hd: ['side', 'iso8', 'topdown8', 'topdown4'] } },
+  knight: { name: 'Knight', blurb: 'sword and shield, rendered in Blender: 14 isometric moves plus side and top-down views', view: { set: 'iso8', dir: 'S' },
   looks: ['pixel', 'hd'], lookParts: { hd: ['side', 'iso8', 'topdown8', 'topdown4'] } } };   // looks[0] is in the record itself
 function sampleData(name) {
   const S = window.SAMPLE_DATA || (window.SAMPLE_DATA = {}); if (S[name]) return Promise.resolve(S[name]);
@@ -232,6 +234,7 @@ async function loadSampleLook(style) {
   return true;
 }
 $('bProjOrc').onclick = async () => { $('dlgProj').close(); await loadSampleNamed('orc'); };
+$('bProjKnight').onclick = async () => { $('dlgProj').close(); await loadSampleNamed('knight'); };
 /* reopen the last character on start-up; false when there is none */
 async function restoreLastProject() {
   const id = lsGet('sp-last-project'); if (!id) return false;

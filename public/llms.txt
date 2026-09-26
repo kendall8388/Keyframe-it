@@ -367,7 +367,9 @@ Two kinds of character:
   topdown4…) and a direction (N, NE, E, SE, S, SW, W, NW; S faces down). No rig, no custom
   moves, no Spine export. The sample orc (loadSample("orc")) opens isometric, facing S, in
   its "pixel" look (128 px frames); setLook("hd") switches to 256 px painted frames (loads
-  once, about 25 MB).
+  once, about 25 MB). The sample knight (loadSample("knight"); through the MCP server use
+  puppeteer_call) has 14 isometric moves (block, dodge, shield_bash, spin_slash, death…) and
+  idle, walk, run and attack in side and top-down sets, in the same two looks.
 - rigged: one image (PNG, GIF, WebP, JPEG, Aseprite or PSD layers) with an auto-fitted
   skeleton. Built-in moves (idle, walk, run, jump, attacks, hover, death…) with styles, plus
   keyframed moves you create. The sample golem is loadSample("golem").

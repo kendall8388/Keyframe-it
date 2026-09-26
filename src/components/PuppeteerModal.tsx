@@ -5,7 +5,7 @@ import { clipLoops } from '../puppeteerBridge'
 import { trackEvent } from '../metrics'
 import { openPendingTab, putHandoff } from '../handoff'
 
-const SIZES = [128, 192, 256, 384]
+const SIZES = [128, 192, 256, 384, 512, 768, 1024]
 const RATES = [8, 10, 12, 15, 24]
 export const PUPPETEER_IMPORT_URL = '/sprite-puppeteer#from-keyframe'
 
@@ -94,8 +94,8 @@ export function PuppeteerModal() {
             ))}
           </div>
           <div className="presets-options">
-            <label className="field inline"><span>Frame size</span>
-              <select value={size} onChange={(e) => setSize(+e.target.value)}>{SIZES.map((v) => <option key={v} value={v}>{v} px</option>)}</select>
+            <label className="field inline" title="The character's longest side, in pixels. The other side follows its shape (a tall character at 256 comes out about 136×256). Bigger frames look sharper but take longer to render and use more memory."><span>Frame size</span>
+              <select value={size} onChange={(e) => setSize(+e.target.value)}>{SIZES.map((v) => <option key={v} value={v}>{v} px{v >= 768 ? ' (large)' : ''}</option>)}</select>
             </label>
             <label className="field inline"><span>Frame rate</span>
               <select value={fps} onChange={(e) => setFps(+e.target.value)}>{RATES.map((v) => <option key={v} value={v}>{v} fps</option>)}</select>
@@ -106,7 +106,7 @@ export function PuppeteerModal() {
               <button className={facing === -1 ? 'on' : ''} aria-pressed={facing === -1} onClick={() => setFacing(-1)}>← Left</button>
             </div>
           </div>
-          <p className="hint">{chosen.length} clip{chosen.length === 1 ? '' : 's'} · {frames} frames. Sprite Puppeteer mirrors the character to face the other way.</p>
+          <p className="hint">{chosen.length} clip{chosen.length === 1 ? '' : 's'} · {frames} frames, {size} px on the longest side. Sprite Puppeteer mirrors the character to face the other way.{size * size * frames * 4 > 400e6 ? ' That is a lot of pixels: fewer clips or a smaller size will be quicker.' : ''}</p>
           {error && <p className="welcome-error" role="alert">{error}</p>}
           {busy && <p className="hint" role="status">{busy}</p>}
           {ready && (

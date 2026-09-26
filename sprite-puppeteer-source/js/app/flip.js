@@ -31,7 +31,7 @@ const FLIP_GROUPS = ['Move', 'Attack', 'Defend & react', 'Emotes', 'Death', 'Pro
 const DRIVEN = /^(crouch_walk|sneak|walk_back|back(_?pedal)?|shuffle_(left|right)|strafe_(left|right)|sidestep_(left|right))$/;
 const isProjectile = id => /(^|_)(projectile|missile|bullet|proj)(_|$)/.test(id);
 const FREE_KEYS = ['K', 'L', 'U', 'O', 'R', 'F', 'V', 'B', 'N', 'M', 'E', 'Z', 'Y', 'G', 'H', 'C', 'Q', 'X', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
-const ATTACKY = /attack|slash|chop|punch|kick|strike|swing|stab|shoot|cast|throw|bite|slam|smash|cleave|whirl|spin/i;
+const ATTACKY = /attack|slash|chop|punch|kick|strike|swing|stab|shoot|cast|throw|bite|slam|smash|bash|thrust|lunge|cleave|whirl|spin/i;
 const SPINNY = /whirl|spin|cyclone|tornado/i;
 const flipGroupOf = id => FLIP_MOVES[id] ? FLIP_MOVES[id][0] : isProjectile(id) ? 'Projectiles' : /celebrat|victory|taunt|cheer|dance|emote|wave/i.test(id) ? 'Emotes' : ATTACKY.test(id) ? 'Attack' : /hurt|hit|stun|block|guard|knock|daze|flinch/i.test(id) ? 'Defend & react'
   : /death|die|dead|^ko$/i.test(id) ? 'Death' : /walk|run|jump|idle|crouch|dodge|roll|dash|climb|fall|land|sprint/i.test(id) ? 'Move' : 'Other';

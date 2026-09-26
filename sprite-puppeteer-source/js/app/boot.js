@@ -8,9 +8,9 @@ initFaceUI();
 buildPlayKeys();
 setMode(['play', 'rig', 'edit'].includes(SET.mode) ? SET.mode : 'animate');
 (async () => {
-  // a link ending in #orc or #golem opens that sample; otherwise the last character you worked on,
+  // a link ending in #orc, #knight or #golem opens that sample; otherwise the last character you worked on,
   // and the first time (or with nothing saved) the sample orc, isometric facing down, playing Idle
-  const ask = /^#(orc|golem)$/.test(location.hash) ? location.hash.slice(1) : null;
+  const ask = /^#(orc|knight|golem)$/.test(location.hash) ? location.hash.slice(1) : null;
   // #from-keyframe: a character sent from the Keyframe.it editor (bridge.js)
   const fromKf = location.hash === '#from-keyframe' && typeof importFromKeyframe === 'function';
   const opened = fromKf ? await importFromKeyframe() : ask === 'golem' ? (await loadSample(), true) : ask ? await loadSampleNamed(ask) : false;

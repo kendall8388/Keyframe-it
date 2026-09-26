@@ -435,7 +435,7 @@ export function Toolbar() {
         target="_blank"
         rel="noopener"
         onClick={() => trackEvent('sprite_puppeteer_open', { placement: 'toolbar' })}
-        title="Sprite Puppeteer — rig and animate pixel-art sprites, then play-test them in an arena. Sample golem and orc included. Opens in a new tab."
+        title="Sprite Puppeteer — rig and animate pixel-art sprites, then play-test them in an arena. Sample golem, orc and knight included. Opens in a new tab."
       >
         <span aria-hidden="true">🕹</span>
         <span className="tb-new-tool-label">Sprite Puppeteer</span>

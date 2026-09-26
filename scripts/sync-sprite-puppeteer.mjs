@@ -29,7 +29,7 @@ if (!existsSync(`${SRC}/index.html`)) {
 const title = 'Sprite Puppeteer — rig, animate and play-test pixel-art sprites'
 const description =
   'Free browser tool from Keyframe.it: load a pixel-art sprite, drop a skeleton on it, and play or export walks, attacks and deaths. ' +
-  'Aseprite and PSD import, sprite-sheet characters, an arena to play-test in, and exports for Godot, Unity, GameMaker and Spine. Sample golem and orc included.'
+  'Aseprite and PSD import, sprite-sheet characters, an arena to play-test in, and exports for Godot, Unity, GameMaker and Spine. Sample golem, orc and knight included.'
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 
 let html = readFileSync(`${SRC}/index.html`, 'utf8')

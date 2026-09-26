@@ -80,6 +80,7 @@ $('segHand').querySelectorAll('button').forEach(b => b.onclick = () => { pushHis
 $('fImg').onchange = e => { loadFile(e.target.files[0]); e.target.value = ''; };
 $('bSample').onclick = () => loadSample().then(() => toast('Sample golem loaded.'));
 $('bOrc').onclick = () => loadSampleNamed('orc');   // projects.js
+$('bKnight').onclick = () => loadSampleNamed('knight');
 ['dragenter', 'dragover'].forEach(t => stageEl.addEventListener(t, e => { e.preventDefault(); $('drop').hidden = false; }));
 ['dragleave', 'drop'].forEach(t => stageEl.addEventListener(t, e => { e.preventDefault(); if (t === 'dragleave' && stageEl.contains(e.relatedTarget)) return; $('drop').hidden = true; }));
 stageEl.addEventListener('drop', e => { const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) loadFile(f); });

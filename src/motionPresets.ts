@@ -433,7 +433,15 @@ export function buildPresetAnimation(doc: SkeletonDoc, presetId: string, opts: P
     if (t === 'root') return root ? [root] : []
     if (t === 'all') return []
     const id = roles[t]
-    return id ? [id] : []
+    if (!id) return []
+    // a knee or elbow only bends when the lower segment has art of its own; on a rigid one-piece
+    // leg (the image sits on the thigh) bending it would just pull the shoe away from the leg
+    if (/^(shin|forearm)/.test(t) && !carriesArt(id)) return []
+    return [id]
+  }
+  function carriesArt(id: string): boolean {
+    return doc.slots.some((sl) => (sl.boneId === id && sl.imageId) ||
+      [sl.mesh, ...Object.values(sl.meshes ?? {})].some((m) => m?.weights?.some((vw) => vw.some((w) => w.boneId === id && w.weight > 0.05))))
   }
   const allTargets = new Set<Target>()
   for (const k of preset.keys) for (const t of Object.keys(k.p) as Target[]) allTargets.add(t)

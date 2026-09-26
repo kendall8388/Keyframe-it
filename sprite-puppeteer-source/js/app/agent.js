@@ -115,8 +115,8 @@
 
     /* ---------- characters ---------- */
     async loadSample(name = 'orc') {
-      const n = String(name).toLowerCase(); need(n === 'orc' || n === 'golem', 'Samples: "orc" (sprite sheets: side, isometric and top-down) or "golem" (a rigged pixel-art sprite).');
-      if (n === 'golem') await loadSample(); else need(await loadSampleNamed('orc'), 'The orc sample could not be loaded.');
+      const n = String(name).toLowerCase(); need(['orc', 'knight', 'golem'].includes(n), 'Samples: "orc" or "knight" (sprite sheets: side, isometric and top-down) or "golem" (a rigged pixel-art sprite).');
+      if (n === 'golem') await loadSample(); else need(await loadSampleNamed(n), `The ${n} sample could not be loaded.`);
       await settle(); if (ANIM.idle) { studio.next = null; selectAnim(ANIM.idle); seek(0); studio.playing = true; updatePlayIcon(); }
       return state();
     },
@@ -290,7 +290,7 @@
   const METHODS = [
     ['getState', '()', 'Character, kind (rigged or sprite-sheet), moves, camera or views, settings. Start here.'],
     ['listMoves', '()', 'Every move with id, key, loop, duration, frame count and styles.'],
-    ['loadSample', '(name)', '"orc" (sprite sheets in side, isometric and top-down sets) or "golem" (rigged).'],
+    ['loadSample', '(name)', '"orc" or "knight" (sprite sheets in side, isometric and top-down sets) or "golem" (rigged).'],
     ['loadImage', '(dataUrl, {name})', 'Load your own PNG/GIF/WebP/JPEG, .aseprite or .psd as a new rigged character; the skeleton auto-fits.'],
     ['setBodyType', '(type)', 'Rigged only: humanoid, quadruped, serpent, flyer or blob.'],
     ['autoFitRig', '()', 'Rigged only: re-fit the skeleton to the art; returns joint positions.'],

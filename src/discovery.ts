@@ -76,15 +76,35 @@ document.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach(button => 
 document.addEventListener('click', e => { const link = (e.target as Element).closest<HTMLAnchorElement>('a[data-event]'); if (link) event(link.dataset.event!, { example: link.dataset.id ?? '', placement: link.dataset.placement ?? location.pathname }) })
 event(document.body.dataset.page === 'gallery' ? 'gallery_view' : document.body.dataset.page === 'example' ? 'example_page_view' : document.body.dataset.page === 'learn' ? 'tutorial_view' : 'landing_view')
 
-const original = document.querySelector<HTMLCanvasElement>('#source-gem')
-if (original) {
-  void getDoc('gem').then(doc => {
-  if(disposed) return
-  const asset = doc.images.find(a => a.id === 'sym-body-gem')!
-  const image = new Image()
-  image.onload = () => {const ctx = original.getContext('2d')!; const scale = Math.min(300/asset.width,300/asset.height); ctx.drawImage(image,200-asset.width*scale/2,200-asset.height*scale/2,asset.width*scale,asset.height*scale)}
-  image.src = asset.src
-  }).catch(() => {})
+/* "The parts, as drawn": every image of a rig laid out loose on a canvas, the before to the live preview's after */
+type Part = { img: HTMLImageElement; w: number; h: number }
+function shelf(parts: Part[], scale: number, W: number, H: number, gap: number) {
+  const out: { p: Part; x: number; y: number; w: number; h: number }[] = []
+  let x = 0, y = 0, row = 0
+  for (const p of parts) {
+    const w = p.w * scale, h = p.h * scale
+    if (x > 0 && x + w > W) { x = 0; y += row + gap; row = 0 }
+    if (w > W || y + h > H) return null
+    out.push({ p, x, y, w, h }); x += w + gap; row = Math.max(row, h)
+  }
+  return { out, height: y + row }
+}
+async function drawParts(canvas: HTMLCanvasElement) {
+  const doc = await getDoc(canvas.dataset.parts!, canvas.dataset.source)
+  if (disposed) return
+  const parts = (await Promise.all(doc.images.map(a => new Promise<Part | null>(res => { const img = new Image(); img.onload = () => res({ img, w: a.width, h: a.height }); img.onerror = () => res(null); img.src = a.src }))))
+    .filter((p): p is Part => !!p).sort((a, b) => b.h - a.h)
+  const pad = 18, gap = 10, W = canvas.width - pad * 2, H = canvas.height - pad * 2
+  let lo = 0.01, hi = 2, best = shelf(parts, lo, W, H, gap)
+  for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2, r = shelf(parts, mid, W, H, gap); if (r) { best = r; lo = mid } else hi = mid }
+  if (!best) return
+  const ctx = canvas.getContext('2d')!
+  const dy = pad + (H - best.height) / 2
+  for (const { p, x, y, w, h } of best.out) ctx.drawImage(p.img, pad + x, dy + y, w, h)
+}
+for (const canvas of document.querySelectorAll<HTMLCanvasElement>('canvas[data-parts]')) {
+  const seen = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) { seen.disconnect(); void drawParts(canvas).catch(() => {}) } }, { rootMargin: '200px' })
+  seen.observe(canvas)
 }
 
 /* Returning visitors: the homepage stays the homepage (so they see what's new), with a way straight
