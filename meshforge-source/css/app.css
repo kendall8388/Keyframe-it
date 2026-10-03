@@ -367,10 +367,12 @@ select.vbtn { width: auto; padding: 8px 10px; }
   border-radius: 6px; padding: 5px 8px; font-size: 12.5px;
 }
 .clipTools select { width: auto; max-width: 140px; font-size: 12px; }
-#clipPreview { display: flex; justify-content: center; margin: 6px 0; min-height: 0; }
-#clipPreview img { max-height: 96px; border-radius: 8px; border: 1px solid var(--border); background: #fff; }
+/* floats beside the dialog (actions.js places it), so showing it never moves the list */
+#clipPreview { position: fixed; z-index: 60; pointer-events: none; padding: 6px; border-radius: 12px;
+  background: var(--panel); border: 1px solid var(--border); box-shadow: 0 8px 30px var(--shadow); }
+#clipPreview img { display: block; width: 140px; height: 140px; object-fit: contain; border-radius: 8px; background: #fff; }
 #clipPreview[hidden] { display: none; }
-#clipList { max-height: 185px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; padding: 4px; }
+#clipList { height: 185px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; padding: 4px; }
 .clipRow { display: flex; gap: 6px; align-items: center; padding: 3px 6px; border-radius: 5px; font-size: 12.5px; cursor: pointer; }
 .clipRow:hover { background: var(--hover); }
 .clipRow .cl { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

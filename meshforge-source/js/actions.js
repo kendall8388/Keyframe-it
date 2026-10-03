@@ -18,6 +18,7 @@ function openModal(title, desc, bodyHtml, onGo) {
 }
 function closeModal() {
   $('modal').hidden = true;
+  $('clipPreview') && ($('clipPreview').hidden = true);
   $('modal').classList.remove('side');
   frontGroup.visible = false;
   if (S.currentModel) S.currentModel.rotation.y = 0;  // undo facing preview
@@ -73,7 +74,7 @@ function openRigModal(j) {
        <select id="clipCat"><option value="">All categories</option>
          ${cats.map(c => `<option>${c}</option>`).join('')}</select>
      </div>
-     <div id="clipPreview" hidden><img id="clipPreviewImg" alt="clip preview"></div>
+     <div id="clipPreview" hidden><img id="clipPreviewImg" alt=""></div>
      <div id="clipList"></div>`,
     async () => {
       const ids = [...selClips];
@@ -94,6 +95,7 @@ function openRigModal(j) {
       + (n ? ` ($0.20 rig + ${n} clip${n > 1 ? 's' : ''} × $0.12)` : ' (rig only)');
   };
   const renderClips = () => {
+    hidePreview();  // the rows are about to be replaced
     const q = $('clipSearch').value.trim().toLowerCase();
     const cat = $('clipCat').value;
     let items = lib.filter(a => (!cat || a.category === cat)
@@ -114,16 +116,36 @@ function openRigModal(j) {
       cost();
     });
     $('clipList').querySelectorAll('.clipRow').forEach(r => {
-      r.onmouseenter = () => {
-        if (!r.dataset.gif) return;
-        $('clipPreviewImg').src = r.dataset.gif;
-        $('clipPreview').hidden = false;
-      };
+      r.onmouseenter = () => showPreview(r);
     });
   };
+  // The preview floats beside the dialog, level with the hovered row. (It used to sit above the
+  // list, so showing it pushed the list down under the pointer: a different row got hovered, the
+  // preview swapped, and the dialog jumped about.) It appears once its GIF has loaded.
+  const pv = $('clipPreview'), pvImg = $('clipPreviewImg');
+  let pvRow = null;
+  const placePreview = () => {
+    if (!pvRow || !pvRow.isConnected) return;
+    const box = $('modalBox').getBoundingClientRect(), row = pvRow.getBoundingClientRect();
+    const w = pv.offsetWidth || 150, h = pv.offsetHeight || 150;
+    const left = box.left - w - 10 >= 8 ? box.left - w - 10 : Math.min(box.right + 10, innerWidth - w - 8);
+    pv.style.left = `${left}px`;
+    pv.style.top = `${Math.max(8, Math.min(innerHeight - h - 8, row.top + row.height / 2 - h / 2))}px`;
+  };
+  function showPreview(r) {
+    pvRow = r;
+    if (!r.dataset.gif) { pv.hidden = true; return; }
+    if (pvImg.getAttribute('src') === r.dataset.gif && pvImg.complete && pvImg.naturalWidth) { pv.hidden = false; placePreview(); return; }
+    pv.hidden = true;
+    pvImg.onload = () => { if (pvRow === r) { pv.hidden = false; placePreview(); } };
+    pvImg.onerror = () => { if (pvRow === r) pv.hidden = true; };
+    pvImg.src = r.dataset.gif;
+  }
+  const hidePreview = () => { pvRow = null; pv.hidden = true; };
   $('clipSearch').oninput = renderClips;
   $('clipCat').onchange = renderClips;
-  $('clipList').onmouseleave = () => $('clipPreview').hidden = true;
+  $('clipList').onmouseleave = hidePreview;
+  $('clipList').onscroll = hidePreview;
   renderClips();
   cost();
 }
