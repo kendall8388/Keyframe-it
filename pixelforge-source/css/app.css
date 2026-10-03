@@ -130,6 +130,7 @@ code{font-family:var(--f-mono);font-size:.92em}
 .hint.warn{color:var(--warn)}
 .hint button{margin-left:4px}
 a.hint{color:var(--accent)}
+.hint.coffee a{color:var(--accent);font-weight:600}
 
 .tabs{position:sticky;top:0;z-index:2;display:flex;gap:2px;background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:3px;box-shadow:0 6px 10px -8px var(--bg)}
 .tabs button{flex:1;position:relative;border:0;background:transparent;padding:7px 4px;border-radius:7px;cursor:pointer;font-weight:500;font-size:13px;color:var(--muted);white-space:nowrap}

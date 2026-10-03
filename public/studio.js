@@ -21,6 +21,7 @@
     TOOLS.forEach(function (t) {
       html += '<a role="menuitem" class="studio-t-' + t.cls + '" data-id="' + t.id + '" href="' + t.href + '"><i class="dot"></i><b>' + t.name + '</b><span class="here"></span><small>' + t.what + '</small></a>';
     });
+    html += '<a role="menuitem" class="studio-coffee" href="https://buymeacoffee.com/0daygames" target="_blank" rel="noopener"><span aria-hidden="true">☕</span><span><b>Buy me a coffee</b><small>Every tool here is free. A coffee keeps them that way.</small></span></a>';
     html += '<div class="studio-foot"><a role="menuitem" href="/">Studio home</a><a role="menuitem" data-docs href="/docs">Docs</a><a role="menuitem" href="/docs/faq">FAQ</a></div>';
     menu.innerHTML = html;
     document.body.appendChild(menu);

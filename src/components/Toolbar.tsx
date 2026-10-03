@@ -320,6 +320,9 @@ export function Toolbar() {
         <MenuItem onClick={() => window.open('/docs/keyframe-it', '_blank', 'noopener')} title="The full Keyframe.it guide and FAQ on the website (new tab)">
           📖 Online docs &amp; FAQ ↗
         </MenuItem>
+        <MenuItem onClick={() => { trackEvent('coffee_open', { placement: 'menu' }); window.open('https://buymeacoffee.com/0daygames', '_blank', 'noopener') }} title="Keyframe.it Studio is free. Optional donations pay for hosting and new features.">
+          ☕ Buy me a coffee ↗
+        </MenuItem>
         <MenuDivider />
         <div className="menu-row" onClick={(e) => e.stopPropagation()} title="Shared with the home page, Sprite Puppeteer and MeshForge">
           <span>Theme</span>

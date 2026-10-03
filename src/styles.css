@@ -2163,7 +2163,8 @@ button.ai-btn:hover:not(:disabled) {
 }
 
 /* ---- Support / feedback dropdown (coffee button) ---- */
-.toolbar .tb-coffee { color: var(--accent2); }
+.toolbar .tb-coffee { color: var(--accent2); background: rgba(var(--accent-rgb), 0.14); border-color: rgba(var(--accent-rgb), 0.45); }
+.toolbar .tb-coffee:hover:not(:disabled) { background: rgba(var(--accent-rgb), 0.24); }
 .toolbar .tb-coffee.on { background: var(--panel); }
 .support-pop {
   width: 260px;
