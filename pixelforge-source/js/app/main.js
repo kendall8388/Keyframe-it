@@ -170,7 +170,9 @@ function showUI() {
   $('empty').hidden = has;
   $('cardIntro').hidden = has;
   for (const id of ['cardSource', 'cardLooks', 'cardSize', 'cardPicture', 'cardPalette', 'cardDither', 'cardFinish', 'cardExport']) $(id).hidden = !has;
-  if (!has) return;
+  $('tabs').hidden = !has;
+  if (!has) { document.querySelectorAll('.tabpanel').forEach((p) => { p.hidden = true; }); return; }
+  setTab(curTab);
   const n = S.doc.frames.length, anim = S.doc.kind === 'animation';
   $('cardAnim').hidden = !anim;
   $('transport').hidden = n < 2;
@@ -242,6 +244,7 @@ async function importPalette(file, quiet = false) {
   else colors = parsePaletteText(await file.text());
   if (!colors || colors.length < 2) { toast('That palette has fewer than 2 colours (or, for a picture, more than 256).', 5000, true); return; }
   change((s) => { s.palette.mode = 'custom'; s.palette.custom = colors.map(toHex); }, 'palette');
+  setTab('colours');
   if (!quiet) toast(`Palette: ${colors.length} colours from ${file.name}.`);
 }
 
@@ -396,8 +399,38 @@ function showRule(rule) {
   return m[2] === '=' ? hit : !hit;
 }
 
+// tabs ------------------------------------------------
+const TABS = ['look', 'picture', 'colours', 'finish', 'file'];
+// the settings each tab holds: a dot on the tab when any of them is changed from the default
+const TAB_KEYS = { look: ['size', 'resample', 'lines'], picture: ['prep', 'background', 'alpha'], colours: ['palette', 'dither'], finish: ['cleanup', 'outline', 'animation'] };
+const TAB_KEY = 'pixelforge.tab';
+let curTab = (() => { try { const t = localStorage.getItem(TAB_KEY); return TABS.includes(t) ? t : 'look'; } catch { return 'look'; } })();
+export function setTab(t, focus = false) {
+  if (!TABS.includes(t)) return;
+  curTab = t;
+  try { localStorage.setItem(TAB_KEY, t); } catch { /* private mode */ }
+  for (const b of $('tabs').children) {
+    const on = b.dataset.tab === t;
+    b.setAttribute('aria-selected', String(on));
+    b.tabIndex = on ? 0 : -1;
+    if (on && focus) b.focus();
+  }
+  document.querySelectorAll('.tabpanel').forEach((p) => { p.hidden = !S.doc || p.dataset.tab !== t; });
+  $('inspector').scrollTop = 0;
+}
+function syncTabDots() {
+  const d = normalize({});
+  for (const b of $('tabs').children) {
+    const keys = TAB_KEYS[b.dataset.tab] || [];
+    // the size follows the picture, so only how it's shrunk counts for Look
+    const changed = keys.some((k) => k === 'size' ? false : JSON.stringify(S.settings[k]) !== JSON.stringify(d[k]));
+    b.querySelector('.dot').hidden = !changed;
+  }
+}
+
 function syncControls() {
   const s = S.settings;
+  syncTabDots();
   document.querySelectorAll('[data-k]').forEach((el) => {
     const k = el.dataset.k, v = getPath(s, k);
     if (el.classList.contains('seg')) { for (const b of el.children) b.setAttribute('aria-pressed', String(String(v) === b.dataset.v)); return; }
@@ -419,6 +452,14 @@ function syncControls() {
 }
 
 function bindControls() {
+  $('tabs').addEventListener('click', (e) => { const b = e.target.closest('[role="tab"]'); if (b) setTab(b.dataset.tab); });
+  $('tabs').addEventListener('keydown', (e) => {
+    const i = TABS.indexOf(curTab);
+    const go = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    if (go === undefined) return;
+    e.preventDefault();
+    setTab(TABS[(go + TABS.length) % TABS.length], true);
+  });
   document.querySelectorAll('[data-k]').forEach((el) => {
     const k = el.dataset.k;
     if (el.classList.contains('seg')) {

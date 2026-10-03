@@ -53,6 +53,19 @@ function useTheme() {
   return state
 }
 
+/** The Keyframe.it Studio switcher (public/studio.js): the four tools, docs and FAQ, the same in every tool.
+ * Compact here (dots + caret) because the editor's toolbar is full. */
+function StudioSwitch() {
+  const ref = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const w = window as unknown as { KeyframeStudio?: { mount: (el: HTMLElement, current: string) => void } }
+    const mount = () => { if (ref.current && w.KeyframeStudio) w.KeyframeStudio.mount(ref.current, 'keyframe') }
+    mount()
+    if (!w.KeyframeStudio) window.addEventListener('load', mount, { once: true })
+  }, [])
+  return <button ref={ref} className="studio-compact" data-studio-compact aria-label="Keyframe.it Studio: switch tools, docs and FAQ" />
+}
+
 export function Toolbar() {
   const theme = useTheme()
   const mode = useStore((s) => s.mode)
@@ -212,6 +225,7 @@ export function Toolbar() {
       <span className="brand" role="button" title="Start screen" onClick={() => useStore.getState().setWelcomeOpen(true)}>
         <img className="brand-logo" src="/logo.png" alt="" /> <span className="brand-w">Keyframe</span><span className="brand-mark">.</span><span className="brand-w">it</span>
       </span>
+      <StudioSwitch />
       {editorSession && !editorView && (
         <button className="resume-edit" onClick={() => setEditorView(true)} title="Return to the image editor (your edits are still open)">
           🖼 Editing “{editorSession.name}” →
@@ -302,6 +316,9 @@ export function Toolbar() {
         </MenuItem>
         <MenuItem onClick={() => useStore.getState().setHelpOpen(true)} title="Help & documentation — how features work, usage tips, and answers to common questions">
           ❓ Help &amp; Docs…
+        </MenuItem>
+        <MenuItem onClick={() => window.open('/docs/keyframe-it', '_blank', 'noopener')} title="The full Keyframe.it guide and FAQ on the website (new tab)">
+          📖 Online docs &amp; FAQ ↗
         </MenuItem>
         <MenuDivider />
         <div className="menu-row" onClick={(e) => e.stopPropagation()} title="Shared with the home page, Sprite Puppeteer and MeshForge">

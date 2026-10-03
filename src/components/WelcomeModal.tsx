@@ -160,7 +160,7 @@ export function WelcomeModal() {
               <span>📂</span><div><b>Open a file…</b><i>Load a <code>.json</code> project</i></div>
             </button>
             <button className="wel-card" onClick={() => spineInput.current?.click()}>
-              <span>🦴</span><div><b>Import Spine…</b><i>Select .json or .skel, plus .atlas and textures</i></div>
+              <span>🦴</span><div><b>Import Spine…</b><i>Select the .json export, plus .atlas and textures</i></div>
             </button>
             <div className="welcome-hint">Your work autosaves to this browser. Press Ctrl+S to keep a copy on your computer too.</div>
           </section>

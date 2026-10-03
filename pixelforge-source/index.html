@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#101216">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Silkscreen&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen&display=swap">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -88,158 +88,167 @@
         </ol>
         <p class="hint">Animations share one palette and keep still pixels steady, so nothing flickers.</p>
       </section>
-      <section class="card" id="cardSource" hidden>
-        <h2>Source <span class="h-acts"><button class="mini" id="bReplace" title="Open something else">Replace…</button><button class="mini" id="bAdd" title="Add pictures or frames to this set">Add…</button></span></h2>
-        <label class="field"><span>Name</span><input id="docName" type="text" maxlength="60" spellcheck="false"></label>
-        <p class="info" id="srcInfo"></p>
-        <div class="seg wide" id="kindSeg" role="group" aria-label="These pictures are">
-          <button data-kind="animation" title="Frames of one animation: one palette, steady colours from frame to frame">Animation</button>
-          <button data-kind="batch" title="Separate pictures converted with the same settings (and palette)">Separate pictures</button>
-        </div>
-        <div class="row">
-          <button class="mini" id="bSlice" title="Cut a sprite sheet into frames">Slice sheet…</button>
-          <button class="mini" id="bDropFrame" title="Leave this frame out">Remove this frame</button>
-        </div>
-        <p class="hint" id="scaleHint" hidden></p>
-      </section>
-
-      <section class="card" id="cardLooks" hidden>
-        <h2>Looks</h2>
-        <div class="looks" id="looks"></div>
-      </section>
-
-      <section class="card" id="cardSize" hidden>
-        <h2>Size</h2>
-        <div class="field">
-          <span>Width</span>
-          <input type="number" data-k="size.width" min="4" max="1024" step="1">
-          <span class="unit">px</span>
-        </div>
-        <div class="quick" id="quickW"></div>
-        <div class="field">
-          <span>Height</span>
-          <input type="number" data-k="size.height" min="4" max="1024" step="1">
-          <label class="check"><input type="checkbox" data-k="size.lock"> keep shape</label>
-        </div>
-        <label class="field" data-show="size.lock=false"><span>Fit</span>
-          <select data-k="size.fit"><option value="fit">Fit inside (pad)</option><option value="crop">Fill (crop)</option><option value="stretch">Stretch</option></select>
-        </label>
-        <label class="check" title="Cut away the empty (transparent) space round the sprite before shrinking, so it fills the width. An animation keeps one frame for all its frames, so nothing jumps."><input type="checkbox" data-k="size.trim"> Trim empty space round the sprite</label>
-        <label class="field"><span>Padding</span><input type="number" data-k="size.pad" min="0" max="16"><span class="unit">px</span></label>
-        <label class="field"><span>Shrink by</span>
-          <select data-k="resample">
-            <option value="dominant">Main colour (crisp)</option>
-            <option value="area">Average (soft)</option>
-            <option value="nearest">Nearest pixel (already pixel art)</option>
-          </select>
-        </label>
-        <label class="field" data-show="resample=dominant" title="How hard thin dark lines (outlines, eyes, seams) fight to survive the shrink"><span>Keep lines</span><input type="range" data-k="lines" min="0" max="3" step="0.25"><output></output></label>
-      </section>
-
-      <section class="card" id="cardPicture" hidden>
-        <h2>Picture</h2>
-        <div class="field"><span>Background</span>
-          <div class="seg" data-k="background.mode" role="group" aria-label="Background">
-            <button data-v="off" title="Keep the background">Keep</button>
-            <button data-v="auto" title="Clear the plain background round the subject">Remove</button>
-            <button data-v="color" title="Clear one colour everywhere (pick it on the original)">Colour</button>
+      <div class="tabs" id="tabs" role="tablist" aria-label="Settings" hidden>
+        <button role="tab" id="tb-look" data-tab="look" aria-controls="tab-look" aria-selected="false" tabindex="-1" title="A starting look and the size in pixels">Look<i class="dot" hidden></i></button>
+        <button role="tab" id="tb-picture" data-tab="picture" aria-controls="tab-picture" aria-selected="false" tabindex="-1" title="Background, simplifying and colour adjustments before shrinking">Picture<i class="dot" hidden></i></button>
+        <button role="tab" id="tb-colours" data-tab="colours" aria-controls="tab-colours" aria-selected="false" tabindex="-1" title="Palette and dithering">Colours<i class="dot" hidden></i></button>
+        <button role="tab" id="tb-finish" data-tab="finish" aria-controls="tab-finish" aria-selected="false" tabindex="-1" title="Clean-up, outlines and animation steadiness">Finish<i class="dot" hidden></i></button>
+        <button role="tab" id="tb-file" data-tab="file" aria-controls="tab-file" aria-selected="false" tabindex="-1" title="What’s open, slicing, and export">File<i class="dot" hidden></i></button>
+      </div>
+      <div class="tabpanel" id="tab-look" role="tabpanel" aria-labelledby="tb-look" data-tab="look" hidden>
+        <section class="card" id="cardLooks" hidden>
+          <h2>Looks</h2>
+          <div class="looks" id="looks"></div>
+        </section>
+        <section class="card" id="cardSize" hidden>
+          <h2>Size</h2>
+          <p class="hint" id="scaleHint" hidden></p>
+          <div class="field">
+            <span>Width</span>
+            <input type="number" data-k="size.width" min="4" max="1024" step="1">
+            <span class="unit">px</span>
           </div>
-        </div>
-        <div class="field" data-show="background.mode=color"><span>Colour</span><input type="color" data-k="background.color"><button class="mini" id="bPickBg" title="Click the colour on the original picture">Pick on picture</button></div>
-        <label class="field" data-show="background.mode!=off"><span>Tolerance</span><input type="range" data-k="background.tol" min="0.01" max="0.25" step="0.005"><output></output></label>
-        <label class="field" title="Flattens photo noise and texture into clean patches before shrinking"><span>Simplify</span><input type="range" data-k="prep.smooth" min="0" max="3" step="1"><output></output></label>
-        <label class="field"><span>Brightness</span><input type="range" data-k="prep.brightness" min="-0.5" max="0.5" step="0.01"><output></output></label>
-        <label class="field"><span>Contrast</span><input type="range" data-k="prep.contrast" min="-0.5" max="0.5" step="0.01"><output></output></label>
-        <label class="field"><span>Saturation</span><input type="range" data-k="prep.saturation" min="-1" max="1" step="0.02"><output></output></label>
-        <label class="field"><span>Hue</span><input type="range" data-k="prep.hue" min="-180" max="180" step="1"><output></output></label>
-        <label class="field" title="Half-transparent edge pixels at or above this become solid, the rest clear"><span>Edge alpha</span><input type="range" data-k="alpha" min="1" max="255" step="1"><output></output></label>
-      </section>
-
-      <section class="card" id="cardPalette" hidden>
-        <h2>Palette <span class="h-acts"><button class="mini" id="bPalImport" title="Load a palette: .hex, .gpl, .txt, or a picture of swatches">Import…</button><button class="mini" id="bPalExport" title="Save the palette as .hex, .gpl and a PNG strip">Export</button></span></h2>
-        <div class="seg wide" data-k="palette.mode" role="group" aria-label="Palette">
-          <button data-v="auto" title="Colours chosen from your picture">Auto</button>
-          <button data-v="fit" title="The best colours out of a well-known palette">Best of</button>
-          <button data-v="fixed" title="A whole well-known palette">Preset</button>
-          <button data-v="custom" title="Your own list of colours">Custom</button>
-        </div>
-        <label class="field" data-show="palette.mode=auto|fit"><span>Colours</span><input type="range" data-k="palette.count" min="2" max="64" step="1"><output></output></label>
-        <label class="field" data-show="palette.mode=fit|fixed"><span>Palette</span><select data-k="palette.id" id="palSelect"></select></label>
-        <label class="check" data-show="palette.mode=auto" title="Rare colours count for more than their pixel share, so a small red gem in a grey picture keeps its red"><input type="checkbox" data-k="palette.accents"> Keep small bright details</label>
-        <div class="swatches" id="swatches" role="listbox" aria-label="Palette colours"></div>
-        <div class="swatch-bar" id="swatchBar">
-          <span class="hex" id="swHex">—</span>
-          <button class="mini" id="swLock" title="Always keep this colour, whatever else changes">Keep</button>
-          <button class="mini" id="swEdit" title="Change this colour (switches to a custom palette)">Change…</button>
-          <button class="mini" id="swDel" title="Remove this colour (switches to a custom palette)">Remove</button>
-          <button class="mini" id="swAdd" title="Add a colour (switches to a custom palette)">Add…</button>
-          <input type="color" id="swPicker" tabindex="-1" aria-hidden="true">
-        </div>
-      </section>
-
-      <section class="card" id="cardDither" hidden>
-        <h2>Dither</h2>
-        <label class="field"><span>Pattern</span>
-          <select data-k="dither.style">
-            <option value="none">None</option>
-            <option value="checker">Checker (50% only)</option>
-            <option value="bayer2">Ordered 2×2</option>
-            <option value="bayer4">Ordered 4×4</option>
-            <option value="bayer8">Ordered 8×8</option>
-            <option value="fs">Floyd–Steinberg</option>
-            <option value="atkinson">Atkinson</option>
-          </select>
-        </label>
-        <label class="field" data-show="dither.style!=none"><span>Amount</span><input type="range" data-k="dither.amount" min="0.05" max="1" step="0.05"><output></output></label>
-        <label class="check" data-show="dither.style!=none" title="Dither gradients and skies only; keep edges and texture clean"><input type="checkbox" data-k="dither.smoothOnly"> Only in smooth areas</label>
-        <p class="hint warn" id="ditherWarn" hidden>Floyd–Steinberg and Atkinson shimmer when animated. The ordered patterns stay put from frame to frame.</p>
-      </section>
-
-      <section class="card" id="cardFinish" hidden>
-        <h2>Finish</h2>
-        <label class="check"><input type="checkbox" data-k="cleanup.strays"> Remove stray pixels</label>
-        <label class="check"><input type="checkbox" data-k="cleanup.silhouette"> Smooth the silhouette</label>
-        <label class="field"><span>Outline</span>
-          <select data-k="outline.style">
-            <option value="none">None</option>
-            <option value="outside">Outside</option>
-            <option value="inside">Inside edge</option>
-            <option value="selout">Shaded edge (selout)</option>
-          </select>
-        </label>
-        <label class="check" data-show="outline.style!=none" title="Outline corners too: a rounder, heavier line"><input type="checkbox" data-k="outline.corners"> Include corners</label>
-        <div class="field" data-show="outline.style=outside|inside"><span>Colour</span>
-          <label class="check"><input type="checkbox" id="olAuto"> darkest</label>
-          <input type="color" id="olColor">
-        </div>
-      </section>
-
-      <section class="card" id="cardAnim" hidden>
-        <h2>Animation</h2>
-        <label class="field"><span>Speed</span><input type="number" id="fps" min="1" max="60" step="1"><span class="unit">fps</span></label>
-        <label class="field" title="A pixel that barely changed since the last frame keeps its colour, so flat areas don't flicker"><span>Steadiness</span><input type="range" data-k="animation.stable" min="0" max="0.1" step="0.005"><output></output></label>
-        <div class="tags" id="tags"></div>
-      </section>
-
-      <section class="card" id="cardExport" hidden>
-        <h2>Export</h2>
-        <label class="field"><span>Scale</span>
-          <select id="exScale"><option value="1">1× (true size)</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option><option value="6">6×</option><option value="8">8×</option><option value="10">10×</option><option value="12">12×</option><option value="16">16×</option></select>
-        </label>
-        <div class="grid2">
-          <button class="btn" id="exPng" title="This frame as a PNG">PNG</button>
-          <button class="btn" id="exGif" title="An animated GIF (lossless: the result is already ≤256 colours)">GIF</button>
-          <button class="btn" id="exSheet" title="All frames on one sprite sheet + Aseprite-style JSON (frame tags, timing)">Sprite sheet</button>
-          <button class="btn" id="exZip" title="Every frame as a PNG, the sheet, its JSON, the palette and your settings, in one ZIP">Everything (ZIP)</button>
-        </div>
-        <button class="btn accent wide" id="exPuppeteer" title="Open the result in Sprite Puppeteer, to play-test it in the arena and export for Godot, Unity or GameMaker">🕹 Open in Sprite Puppeteer ↗</button>
-        <a class="hint" id="exPuppeteerLink" href="/sprite-puppeteer#from-keyframe" target="_blank" rel="opener" hidden>Your browser blocked the new tab: open Sprite Puppeteer here ↗</a>
-        <div class="row">
-          <button class="mini" id="bCopyCode" title="Copy these settings as a short code to share or reuse">Copy settings code</button>
-          <button class="mini" id="bPasteCode" title="Use a settings code">Use a code…</button>
-          <button class="mini" id="bReset" title="Back to the default settings">Reset</button>
-        </div>
-      </section>
+          <div class="quick" id="quickW"></div>
+          <div class="field">
+            <span>Height</span>
+            <input type="number" data-k="size.height" min="4" max="1024" step="1">
+            <label class="check"><input type="checkbox" data-k="size.lock"> keep shape</label>
+          </div>
+          <label class="field" data-show="size.lock=false"><span>Fit</span>
+            <select data-k="size.fit"><option value="fit">Fit inside (pad)</option><option value="crop">Fill (crop)</option><option value="stretch">Stretch</option></select>
+          </label>
+          <label class="check" title="Cut away the empty (transparent) space round the sprite before shrinking, so it fills the width. An animation keeps one frame for all its frames, so nothing jumps."><input type="checkbox" data-k="size.trim"> Trim empty space round the sprite</label>
+          <label class="field"><span>Padding</span><input type="number" data-k="size.pad" min="0" max="16"><span class="unit">px</span></label>
+          <label class="field"><span>Shrink by</span>
+            <select data-k="resample">
+              <option value="dominant">Main colour (crisp)</option>
+              <option value="area">Average (soft)</option>
+              <option value="nearest">Nearest pixel (already pixel art)</option>
+            </select>
+          </label>
+          <label class="field" data-show="resample=dominant" title="How hard thin dark lines (outlines, eyes, seams) fight to survive the shrink"><span>Keep lines</span><input type="range" data-k="lines" min="0" max="3" step="0.25"><output></output></label>
+        </section>
+      </div>
+      <div class="tabpanel" id="tab-picture" role="tabpanel" aria-labelledby="tb-picture" data-tab="picture" hidden>
+        <section class="card" id="cardPicture" hidden>
+          <h2>Picture</h2>
+          <div class="field"><span>Background</span>
+            <div class="seg" data-k="background.mode" role="group" aria-label="Background">
+              <button data-v="off" title="Keep the background">Keep</button>
+              <button data-v="auto" title="Clear the plain background round the subject">Remove</button>
+              <button data-v="color" title="Clear one colour everywhere (pick it on the original)">Colour</button>
+            </div>
+          </div>
+          <div class="field" data-show="background.mode=color"><span>Colour</span><input type="color" data-k="background.color"><button class="mini" id="bPickBg" title="Click the colour on the original picture">Pick on picture</button></div>
+          <label class="field" data-show="background.mode!=off"><span>Tolerance</span><input type="range" data-k="background.tol" min="0.01" max="0.25" step="0.005"><output></output></label>
+          <label class="field" title="Flattens photo noise and texture into clean patches before shrinking"><span>Simplify</span><input type="range" data-k="prep.smooth" min="0" max="3" step="1"><output></output></label>
+          <label class="field"><span>Brightness</span><input type="range" data-k="prep.brightness" min="-0.5" max="0.5" step="0.01"><output></output></label>
+          <label class="field"><span>Contrast</span><input type="range" data-k="prep.contrast" min="-0.5" max="0.5" step="0.01"><output></output></label>
+          <label class="field"><span>Saturation</span><input type="range" data-k="prep.saturation" min="-1" max="1" step="0.02"><output></output></label>
+          <label class="field"><span>Hue</span><input type="range" data-k="prep.hue" min="-180" max="180" step="1"><output></output></label>
+          <label class="field" title="Half-transparent edge pixels at or above this become solid, the rest clear"><span>Edge alpha</span><input type="range" data-k="alpha" min="1" max="255" step="1"><output></output></label>
+        </section>
+      </div>
+      <div class="tabpanel" id="tab-colours" role="tabpanel" aria-labelledby="tb-colours" data-tab="colours" hidden>
+        <section class="card" id="cardPalette" hidden>
+          <h2>Palette <span class="h-acts"><button class="mini" id="bPalImport" title="Load a palette: .hex, .gpl, .txt, or a picture of swatches">Import…</button><button class="mini" id="bPalExport" title="Save the palette as .hex, .gpl and a PNG strip">Export</button></span></h2>
+          <div class="seg wide" data-k="palette.mode" role="group" aria-label="Palette">
+            <button data-v="auto" title="Colours chosen from your picture">Auto</button>
+            <button data-v="fit" title="The best colours out of a well-known palette">Best of</button>
+            <button data-v="fixed" title="A whole well-known palette">Preset</button>
+            <button data-v="custom" title="Your own list of colours">Custom</button>
+          </div>
+          <label class="field" data-show="palette.mode=auto|fit"><span>Colours</span><input type="range" data-k="palette.count" min="2" max="64" step="1"><output></output></label>
+          <label class="field" data-show="palette.mode=fit|fixed"><span>Palette</span><select data-k="palette.id" id="palSelect"></select></label>
+          <label class="check" data-show="palette.mode=auto" title="Rare colours count for more than their pixel share, so a small red gem in a grey picture keeps its red"><input type="checkbox" data-k="palette.accents"> Keep small bright details</label>
+          <div class="swatches" id="swatches" role="listbox" aria-label="Palette colours"></div>
+          <div class="swatch-bar" id="swatchBar">
+            <span class="hex" id="swHex">—</span>
+            <button class="mini" id="swLock" title="Always keep this colour, whatever else changes">Keep</button>
+            <button class="mini" id="swEdit" title="Change this colour (switches to a custom palette)">Change…</button>
+            <button class="mini" id="swDel" title="Remove this colour (switches to a custom palette)">Remove</button>
+            <button class="mini" id="swAdd" title="Add a colour (switches to a custom palette)">Add…</button>
+            <input type="color" id="swPicker" tabindex="-1" aria-hidden="true">
+          </div>
+        </section>
+        <section class="card" id="cardDither" hidden>
+          <h2>Dither</h2>
+          <label class="field"><span>Pattern</span>
+            <select data-k="dither.style">
+              <option value="none">None</option>
+              <option value="checker">Checker (50% only)</option>
+              <option value="bayer2">Ordered 2×2</option>
+              <option value="bayer4">Ordered 4×4</option>
+              <option value="bayer8">Ordered 8×8</option>
+              <option value="fs">Floyd–Steinberg</option>
+              <option value="atkinson">Atkinson</option>
+            </select>
+          </label>
+          <label class="field" data-show="dither.style!=none"><span>Amount</span><input type="range" data-k="dither.amount" min="0.05" max="1" step="0.05"><output></output></label>
+          <label class="check" data-show="dither.style!=none" title="Dither gradients and skies only; keep edges and texture clean"><input type="checkbox" data-k="dither.smoothOnly"> Only in smooth areas</label>
+          <p class="hint warn" id="ditherWarn" hidden>Floyd–Steinberg and Atkinson shimmer when animated. The ordered patterns stay put from frame to frame.</p>
+        </section>
+      </div>
+      <div class="tabpanel" id="tab-finish" role="tabpanel" aria-labelledby="tb-finish" data-tab="finish" hidden>
+        <section class="card" id="cardFinish" hidden>
+          <h2>Finish</h2>
+          <label class="check"><input type="checkbox" data-k="cleanup.strays"> Remove stray pixels</label>
+          <label class="check"><input type="checkbox" data-k="cleanup.silhouette"> Smooth the silhouette</label>
+          <label class="field"><span>Outline</span>
+            <select data-k="outline.style">
+              <option value="none">None</option>
+              <option value="outside">Outside</option>
+              <option value="inside">Inside edge</option>
+              <option value="selout">Shaded edge (selout)</option>
+            </select>
+          </label>
+          <label class="check" data-show="outline.style!=none" title="Outline corners too: a rounder, heavier line"><input type="checkbox" data-k="outline.corners"> Include corners</label>
+          <div class="field" data-show="outline.style=outside|inside"><span>Colour</span>
+            <label class="check"><input type="checkbox" id="olAuto"> darkest</label>
+            <input type="color" id="olColor">
+          </div>
+        </section>
+        <section class="card" id="cardAnim" hidden>
+          <h2>Animation</h2>
+          <label class="field"><span>Speed</span><input type="number" id="fps" min="1" max="60" step="1"><span class="unit">fps</span></label>
+          <label class="field" title="A pixel that barely changed since the last frame keeps its colour, so flat areas don't flicker"><span>Steadiness</span><input type="range" data-k="animation.stable" min="0" max="0.1" step="0.005"><output></output></label>
+          <div class="tags" id="tags"></div>
+        </section>
+      </div>
+      <div class="tabpanel" id="tab-file" role="tabpanel" aria-labelledby="tb-file" data-tab="file" hidden>
+        <section class="card" id="cardSource" hidden>
+          <h2>Source <span class="h-acts"><button class="mini" id="bReplace" title="Open something else">Replace…</button><button class="mini" id="bAdd" title="Add pictures or frames to this set">Add…</button></span></h2>
+          <label class="field"><span>Name</span><input id="docName" type="text" maxlength="60" spellcheck="false"></label>
+          <p class="info" id="srcInfo"></p>
+          <div class="seg wide" id="kindSeg" role="group" aria-label="These pictures are">
+            <button data-kind="animation" title="Frames of one animation: one palette, steady colours from frame to frame">Animation</button>
+            <button data-kind="batch" title="Separate pictures converted with the same settings (and palette)">Separate pictures</button>
+          </div>
+          <div class="row">
+            <button class="mini" id="bSlice" title="Cut a sprite sheet into frames">Slice sheet…</button>
+            <button class="mini" id="bDropFrame" title="Leave this frame out">Remove this frame</button>
+          </div>
+        </section>
+        <section class="card" id="cardExport" hidden>
+          <h2>Export</h2>
+          <label class="field"><span>Scale</span>
+            <select id="exScale"><option value="1">1× (true size)</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option><option value="6">6×</option><option value="8">8×</option><option value="10">10×</option><option value="12">12×</option><option value="16">16×</option></select>
+          </label>
+          <div class="grid2">
+            <button class="btn" id="exPng" title="This frame as a PNG">PNG</button>
+            <button class="btn" id="exGif" title="An animated GIF (lossless: the result is already ≤256 colours)">GIF</button>
+            <button class="btn" id="exSheet" title="All frames on one sprite sheet + Aseprite-style JSON (frame tags, timing)">Sprite sheet</button>
+            <button class="btn" id="exZip" title="Every frame as a PNG, the sheet, its JSON, the palette and your settings, in one ZIP">Everything (ZIP)</button>
+          </div>
+          <button class="btn accent wide" id="exPuppeteer" title="Open the result in Sprite Puppeteer, to play-test it in the arena and export for Godot, Unity or GameMaker">🕹 Open in Sprite Puppeteer ↗</button>
+          <a class="hint" id="exPuppeteerLink" href="/sprite-puppeteer#from-keyframe" target="_blank" rel="opener" hidden>Your browser blocked the new tab: open Sprite Puppeteer here ↗</a>
+          <div class="row">
+            <button class="mini" id="bCopyCode" title="Copy these settings as a short code to share or reuse">Copy settings code</button>
+            <button class="mini" id="bPasteCode" title="Use a settings code">Use a code…</button>
+            <button class="mini" id="bReset" title="Back to the default settings">Reset</button>
+          </div>
+        </section>
+      </div>
     </aside>
   </main>
 </div>

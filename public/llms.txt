@@ -45,7 +45,7 @@ Keyframe.it runs entirely in a modern web browser. It is aimed at game developer
   directions; Godot, Unity and TexturePacker files). The key stays in the browser and is
   sent only to fal.ai. Without a key it runs in a free demo mode (sample model); the
   viewer, exports and sprite packs never need a key. Its sprite dialog can hand the sheets
-  straight to Sprite Puppeteer ("Also open in Sprite Puppeteer"). Free in-browser rigging (template skeleton,
+  straight to Sprite Puppeteer or PixelForge ("Then open in"). Free in-browser rigging (template skeleton,
   automatic skin weights, rigid prop bones for weapons, weight painting), an AI animator
   (describe a move; the visitor's Anthropic or fal key) and a scripting API for AI agents
   (window.meshforge; MCP meshforge_* tools)
@@ -66,6 +66,12 @@ Keyframe.it runs entirely in a modern web browser. It is aimed at game developer
   animation as a character, or a still sprite to rig. Agents drive it through
   window.pixelforge (pixelforge.help() lists the calls: loadImage, setSettings, applyLook,
   renderPreview, exportFile, sendToPuppeteer…)
+
+## Docs
+
+- Docs for every tool: https://www.keyframe.it.com/docs (Keyframe.it: /docs/keyframe-it, Sprite
+  Puppeteer: /docs/sprite-puppeteer, MeshForge: /docs/meshforge, PixelForge: /docs/pixelforge)
+- FAQ for the whole Studio and each tool: https://www.keyframe.it.com/docs/faq
 
 ## Pricing
 

@@ -13,7 +13,7 @@ a fal.ai key in `.env`. Here there is no server:
   the 🔑 button from `js/web/keyui.js`). Without a key it runs in demo mode with the sample model.
 - The library lives in IndexedDB (`js/web/db.js`); `web-sw.js` serves its files to `<img>`,
   texture loads and download links under the same URLs the server uses.
-- `js/web/puppeteer.js` adds "Also open in Sprite Puppeteer" to the sprite dialog.
+- `js/web/puppeteer.js` adds "Then open in Sprite Puppeteer / PixelForge" to the sprite dialog.
 - Result files are fetched from fal's CDN directly; hosts that block that go through
   `api/mf-fetch.js` (an allow-listed download relay; it never sees the key).
 

@@ -39,6 +39,8 @@ const edit = (re, fn, what) => {
 const head = [
   `<base href="${PATH}/">`,
   `<script src="/theme.js"></script>`,
+  `<link rel="stylesheet" href="/studio.css">`,  // Studio family colours and the tool switcher
+  `<script defer src="/studio.js"></script>`,
   `<meta name="description" content="${esc(description)}">`,
   `<link rel="canonical" href="${origin}${PATH}">`,
   `<meta property="og:type" content="website">`,
@@ -56,10 +58,13 @@ edit(/(<meta name="viewport"[^>]*>)/i, (m) => `${m}\n${head}`, 'the viewport <me
 edit(/<title>[^<]*<\/title>/i, () => `<title>${esc(title)}</title>`, '<title>')
 edit(
   /(<div class="brand">[\s\S]*?<\/div>)/,
-  (m) => `${m}\n    <a class="kf-home" href="/" title="Keyframe.it Studio — the 2D editor, Sprite Puppeteer, MeshForge and more">← Keyframe.it Studio</a>`,
+  (m) => `${m}\n    <button data-studio-switch="pixelforge">Keyframe.it Studio</button>`,
   'the header brand',
 )
-edit(/(<button class="btn ghost" id="bAI"[^>]*>[^<]*<\/button>)/, (m) => `${m}\n    <button class="kf-theme" type="button" data-theme-toggle aria-label="Switch between light and dark mode">◐</button>`, 'the AI button')
+edit(/(<button class="btn ghost" id="bAI"[^>]*>[^<]*<\/button>)/, (m) => `${m}\n    <a class="studio-docs" href="/docs/pixelforge" target="_blank" rel="noopener" title="PixelForge docs and FAQ" aria-label="PixelForge docs and FAQ">?</a>\n    <button class="kf-theme" type="button" data-theme-toggle aria-label="Switch between light and dark mode">◐</button>`, 'the AI button')
+// Studio family: the shared neutrals and font over PixelForge's own tokens (its pink accent and pixel
+// display font stay). Last in <head> so it wins over css/app.css.
+edit(/<\/head>/i, () => `<style>:root,:root[data-theme]{--bg:var(--studio-bg);--panel:var(--studio-panel);--panel-2:var(--studio-panel-2);--ink:var(--studio-ink);--muted:var(--studio-muted);--faint:var(--studio-faint);--line:var(--studio-line);--line-2:var(--studio-line-2);--f-body:var(--studio-font);--f-mono:var(--studio-mono)}</style>\n</head>`, '</head>')
 edit(/<\/body>/i, () => `<script defer src="/_vercel/insights/script.js"></script>\n</body>`, '</body>')
 
 rmSync(OUT, { recursive: true, force: true })

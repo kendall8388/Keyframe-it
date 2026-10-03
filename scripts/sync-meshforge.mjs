@@ -43,6 +43,8 @@ const edit = (re, fn, what) => {
 const head = [
   `<base href="${PATH}/">`,
   `<script src="/theme.js"></script>`,  // the light/dark setting shared by every Keyframe.it Studio page
+  `<link rel="stylesheet" href="/studio.css">`,  // Studio family colours and the tool switcher
+  `<script defer src="/studio.js"></script>`,
   `<script src="js/web/early.js"></script>`,
   `<meta name="description" content="${esc(description)}">`,
   `<link rel="canonical" href="${origin}${PATH}">`,
@@ -63,8 +65,9 @@ edit(/<script type="importmap">[\s\S]*?<\/script>\s*/i, () => '', 'the import ma
 edit(/<script type="module" src="\/js\/main\.js"><\/script>/, () =>
   `<script src="js/web/site.js"></script>\n<script type="module" src="js/web/boot.js"></script>\n<script defer src="/_vercel/insights/script.js"></script>`, 'the main.js script')
 edit(/(<span class="tag">[^<]*<\/span>)/, (m) =>
-  `${m}\n  <a class="kf-home" href="/" title="Keyframe.it Studio — the 2D editor, Sprite Puppeteer and more">← Keyframe.it Studio</a>`, 'the header tag line')
-html = html.replace('</head>', `<style>.kf-home{font-size:12px;color:var(--muted);text-decoration:none;border:1px solid var(--border);border-radius:999px;padding:4px 10px;white-space:nowrap}.kf-home:hover{color:var(--text);border-color:var(--accent)}</style>\n</head>`)
+  `${m}\n  <button data-studio-switch="meshforge">Keyframe.it Studio</button>\n  <a class="studio-docs" href="/docs/meshforge" target="_blank" rel="noopener" title="MeshForge docs and FAQ" aria-label="MeshForge docs and FAQ">?</a>`, 'the header tag line')
+// Studio family: MeshForge's own tokens mapped onto the shared neutrals and font (its blue accent stays)
+html = html.replace('</head>', `<style>:root,:root[data-theme]{--bg:var(--studio-bg);--panel:var(--studio-panel);--panel2:var(--studio-panel-2);--border:var(--studio-line);--text:var(--studio-ink);--muted:var(--studio-muted);--divider:var(--studio-line-2);--hover:var(--studio-panel-2);--hover-border:var(--studio-faint);--popover:color-mix(in srgb,var(--studio-panel) 94%,transparent);--popover-solid:var(--studio-panel);--toast-bg:var(--studio-panel)}body{font-family:var(--studio-font)}</style>\n</head>`)
 if (/<script(?![^>]*\bsrc=)[^>]*>/i.test(html)) {
   throw new Error('sync-meshforge: an inline <script> is left in index.html; the /meshforge CSP would block it')
 }

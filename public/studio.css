@@ -1,0 +1,69 @@
+/* Keyframe.it Studio: what every tool shares. The four tools are one family: the same neutral
+   colours, fonts and Studio switcher, each with its own signature accent:
+     Keyframe.it gold · Sprite Puppeteer orange · MeshForge blue · PixelForge pink
+   Each tool maps these onto its own token names; this file also styles the switcher (studio.js). */
+:root {
+  --studio-bg: #11131b; --studio-panel: #1a1d29; --studio-panel-2: #222636;
+  --studio-line: #343744; --studio-line-2: #2b2e3c;
+  --studio-ink: #ece9e2; --studio-muted: #a3a6b5; --studio-faint: #6f7282; --studio-sunken: #0d0f15;
+  --studio-kf: #ffd36e; --studio-pp: #e5893a; --studio-mf: #6d8dff; --studio-px: #f0679e;
+  --studio-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --studio-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --studio-shadow: 0 1px 0 rgba(0, 0, 0, .3), 0 14px 34px -14px rgba(0, 0, 0, .8);
+}
+:root[data-theme="light"] {
+  --studio-bg: #ece8df; --studio-panel: #fbf9f4; --studio-panel-2: #f2eee6;
+  --studio-line: #d9d2c4; --studio-line-2: #e4ddcf;
+  --studio-ink: #1f1c16; --studio-muted: #5f5b52; --studio-faint: #8d877b; --studio-sunken: #e3ded3;
+  --studio-kf: #93650a; --studio-pp: #b0580f; --studio-mf: #4a6cf7; --studio-px: #b3306a;
+  --studio-shadow: 0 1px 0 rgba(0, 0, 0, .04), 0 14px 34px -14px rgba(40, 30, 10, .35);
+}
+
+/* the switcher button: [four dots] Keyframe.it Studio ▾ */
+.studio-switch {
+  display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px 0 9px;
+  border: 1px solid var(--studio-line); border-radius: 999px; background: transparent;
+  color: var(--studio-muted); font: 500 12px/1 var(--studio-font); white-space: nowrap; cursor: pointer;
+}
+.studio-switch:hover, .studio-switch[aria-expanded="true"] { color: var(--studio-ink); border-color: var(--studio-faint); }
+.studio-switch:focus-visible, .studio-docs:focus-visible, .studio-menu a:focus-visible { outline: 2px solid var(--studio-tool, var(--studio-kf)); outline-offset: 2px; }
+.studio-dots { display: inline-grid; grid-template-columns: 5px 5px; gap: 2px; }
+.studio-dots i { width: 5px; height: 5px; border-radius: 50%; display: block; }
+.studio-dots i:nth-child(1) { background: var(--studio-kf); }
+.studio-dots i:nth-child(2) { background: var(--studio-pp); }
+.studio-dots i:nth-child(3) { background: var(--studio-mf); }
+.studio-dots i:nth-child(4) { background: var(--studio-px); }
+.studio-switch-compact { gap: 5px; padding: 0 8px; }
+.studio-switch .studio-caret { font-size: 9px; opacity: .7; }
+.studio-docs {
+  display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  border: 1px solid var(--studio-line); color: var(--studio-muted); background: transparent;
+  font: 600 13px/1 var(--studio-font); text-decoration: none; flex: none;
+}
+.studio-docs:hover { color: var(--studio-ink); border-color: var(--studio-faint); }
+
+/* the menu */
+.studio-menu {
+  position: fixed; z-index: 2147483000; min-width: 300px; max-width: calc(100vw - 16px); padding: 6px;
+  background: var(--studio-panel); color: var(--studio-ink); border: 1px solid var(--studio-line);
+  border-radius: 12px; box-shadow: var(--studio-shadow); font: 13px/1.35 var(--studio-font);
+}
+.studio-menu[hidden] { display: none; }
+.studio-menu .studio-head { padding: 8px 10px 6px; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--studio-faint); font-weight: 600; }
+.studio-menu a {
+  display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 2px 10px; padding: 8px 10px;
+  border-radius: 8px; color: inherit; text-decoration: none;
+}
+.studio-menu a:hover, .studio-menu a:focus-visible { background: var(--studio-panel-2); }
+.studio-menu a .dot { width: 10px; height: 10px; border-radius: 50%; grid-row: span 2; background: var(--studio-tool); }
+.studio-menu a b { font-weight: 600; }
+.studio-menu a small { grid-column: 2; color: var(--studio-muted); font-size: 12px; }
+.studio-menu a .here { grid-row: span 2; grid-column: 3; font-size: 11px; color: var(--studio-faint); }
+.studio-menu a[aria-current="page"] { background: color-mix(in srgb, var(--studio-tool) 12%, transparent); }
+.studio-menu .studio-foot { display: flex; gap: 4px; border-top: 1px solid var(--studio-line); margin-top: 6px; padding-top: 6px; }
+.studio-menu .studio-foot a { display: block; flex: 1; text-align: center; padding: 7px 8px; color: var(--studio-muted); }
+.studio-menu .studio-foot a:hover { color: var(--studio-ink); }
+.studio-t-kf { --studio-tool: var(--studio-kf); }
+.studio-t-pp { --studio-tool: var(--studio-pp); }
+.studio-t-mf { --studio-tool: var(--studio-mf); }
+.studio-t-px { --studio-tool: var(--studio-px); }

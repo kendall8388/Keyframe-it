@@ -1,0 +1,116 @@
+{
+ "slug": "pixelforge",
+ "name": "PixelForge",
+ "tagline": "Pictures, renders, GIFs and sprite sheets into clean pixel art",
+ "summary": "Turn any picture, GIF or sprite sheet into clean pixel art in your browser: palettes, dithering, outlines, steady animation and game-ready exports.",
+ "open": "/pixelforge",
+ "sections": [
+  {
+   "id": "overview",
+   "title": "Overview",
+   "html": "<p>PixelForge turns pictures and animations into pixel art. You can give it a drawing, a photo, a 3D render, an animated GIF or a whole sprite sheet. It shrinks the picture to a real pixel-art size, picks a palette, and cleans up the result: stray pixels, ragged edges and outlines.</p>\n<p>It is built for game sprites. Animations share <strong>one palette across every frame</strong>, and pixels that barely change from one frame to the next keep their colour, so the result doesn't flicker. You can touch up any pixel by hand, then export a PNG, a GIF or a sprite sheet. You can also send the result to <a href=\"/docs/sprite-puppeteer\">Sprite Puppeteer</a> to rig it or play-test it.</p>\n<p>Everything runs in your browser. Your pictures are never uploaded, and you don't need an account.</p>"
+  },
+  {
+   "id": "getting-started",
+   "title": "Getting started",
+   "html": "<ol>\n<li>Open <a href=\"/pixelforge\">PixelForge</a>. Drop a picture anywhere on the page, or click <strong>Open…</strong> (<kbd>Ctrl</kbd>+<kbd>O</kbd>). You can also paste a picture with <kbd>Ctrl</kbd>+<kbd>V</kbd>. If you only want to look around, click <strong>Try the sample</strong> (a still character) or <strong>Sample animation</strong> (66 painted frames of a knight).</li>\n<li>On the <strong>Look</strong> tab, pick a look such as <strong>Clean</strong> or <strong>Outlined</strong>, then set the <strong>Width</strong> in pixels. 32 to 64 px suits most game characters. The result updates as you change things.</li>\n<li>Use <strong>Split</strong> above the stage and drag the divider to compare the result with the original.</li>\n<li>If the picture has a plain background, open the <strong>Picture</strong> tab and set <strong>Background</strong> to <strong>Remove</strong>.</li>\n<li>Adjust the palette on the <strong>Colours</strong> tab and the outline on the <strong>Finish</strong> tab.</li>\n<li>Fix any pixel you don't like with the pencil (<kbd>B</kbd>).</li>\n<li>Export from the <strong>File</strong> tab: <strong>PNG</strong>, <strong>GIF</strong>, <strong>Sprite sheet</strong> or <strong>Everything (ZIP)</strong>.</li>\n</ol>\n<p>Your settings are remembered in this browser, so the next picture starts with the look you used last.</p>"
+  },
+  {
+   "id": "opening",
+   "title": "Opening pictures, GIFs and sprite sheets",
+   "html": "<table><thead><tr><th>You drop or open</th><th>What PixelForge does</th></tr></thead><tbody>\n<tr><td>One picture (PNG, JPG, WebP, BMP, AVIF)</td><td>Converts it. If it looks like a sprite sheet (an even grid on a transparent background), it offers to slice it.</td></tr>\n<tr><td>An animated GIF</td><td>Loads every frame as one animation at the GIF's speed.</td></tr>\n<tr><td>A sprite sheet plus its JSON (Aseprite or TexturePacker, hash or array)</td><td>Cuts the frames out exactly. Trimmed frames are put back in their full cells, and frame tags become moves.</td></tr>\n<tr><td>Several pictures of the same size</td><td>Treats them as frames of one animation, in name order (<code>walk_2</code> comes before <code>walk_10</code>).</td></tr>\n<tr><td>Several pictures of different sizes</td><td>Treats them as separate pictures, converted with the same settings and palette.</td></tr>\n<tr><td>A palette file (.hex, .gpl, .txt, .pal)</td><td>Uses it as your palette.</td></tr>\n</tbody></table>\n<p>On the <strong>File</strong> tab you can switch between <strong>Animation</strong> and <strong>Separate pictures</strong>. You can also cut a sheet into an even grid with <strong>Slice sheet…</strong>, add more frames with <strong>Add…</strong> (or <kbd>Shift</kbd>-drop), and drop the frame you're looking at with <strong>Remove this frame</strong>.</p>\n<p>If the picture is already pixel art shown bigger (for example a 4× screenshot), the <strong>Look</strong> tab offers <strong>Use its pixel grid</strong>. That gets back the real pixels exactly.</p>"
+  },
+  {
+   "id": "size",
+   "title": "Size and shrinking (Look tab)",
+   "html": "<ul>\n<li><strong>Looks</strong> are starting points that set several options at once: <strong>Clean</strong>, <strong>Outlined</strong>, <strong>Shaded edge</strong>, <strong>Painterly</strong>, <strong>Retro 8</strong>, <strong>PICO-8</strong>, <strong>Game Boy</strong>, <strong>Endesga 32</strong>, <strong>1-bit</strong> and <strong>Icon 32</strong>. They leave the size and your brightness settings alone.</li>\n<li><strong>Width</strong> is the size of the result in pixels. With <strong>keep shape</strong> on, the height follows the picture. Turn it off to set both, then choose <strong>Fit</strong>: <em>Fit inside</em> pads with transparency, <em>Fill</em> crops, and <em>Stretch</em> distorts the picture to fit.</li>\n<li><strong>Trim empty space round the sprite</strong> cuts away transparent margins first, so the sprite fills the width. In an animation all frames are trimmed to one shared rectangle, so the character doesn't jump.</li>\n<li><strong>Padding</strong> adds a transparent border (handy before an outside outline).</li>\n<li><strong>Shrink by</strong>:\n<ul>\n<li><em>Main colour (crisp)</em> gives each output pixel the biggest group of similar colours under it, which keeps edges sharp and colours clean.</li>\n<li><em>Average (soft)</em> blends everything under the pixel.</li>\n<li><em>Nearest pixel</em> is for pictures that are already pixel art.</li>\n</ul></li>\n<li><strong>Keep lines</strong> (with Main colour) gives thin dark lines such as outlines, eyes and seams more weight, so they survive the shrink.</li>\n</ul>"
+  },
+  {
+   "id": "picture",
+   "title": "Preparing the picture (Picture tab)",
+   "html": "<ul>\n<li><strong>Background</strong>:\n<ul>\n<li><em>Remove</em> clears the plain background around the subject. It works in from the edges and stops at outlines, so the same colour inside the subject is kept.</li>\n<li><em>Colour</em> clears one colour everywhere. Click <strong>Pick on picture</strong> to choose it from the original.</li>\n<li><strong>Tolerance</strong> sets how loosely it matches. Raise it for gradient or noisy backgrounds, and lower it if parts of your subject disappear.</li>\n</ul></li>\n<li><strong>Simplify</strong> flattens photo noise and texture into clean patches before shrinking. Use it for photos, renders and AI images.</li>\n<li><strong>Brightness</strong>, <strong>Contrast</strong>, <strong>Saturation</strong> and <strong>Hue</strong> adjust colours. The adjustments are made in a perceptual colour space, so hues don't drift.</li>\n<li><strong>Edge alpha</strong> decides which half-transparent edge pixels become solid. Pixel art has no half-transparent pixels.</li>\n</ul>"
+  },
+  {
+   "id": "colours",
+   "title": "Palettes and dithering (Colours tab)",
+   "html": "<table><thead><tr><th>Palette mode</th><th>What you get</th></tr></thead><tbody>\n<tr><td>Auto</td><td>Colours picked from your picture (2–64). <strong>Keep small bright details</strong> gives rare colours, like a red gem in a grey picture, a fair say.</td></tr>\n<tr><td>Best of</td><td>The best N colours out of a well-known palette, so a set of sprites can share one.</td></tr>\n<tr><td>Preset</td><td>A whole palette: PICO-8, Sweetie 16, Endesga 16 and 32, SLSO8, Ammo-8, Oil 6, Twilight 5, Hollow, Game Boy, Commodore 64, CGA, greys and 1-bit.</td></tr>\n<tr><td>Custom</td><td>Your own colours, from an imported palette or edited swatches.</td></tr>\n</tbody></table>\n<p>Click a swatch to paint with it. Use the buttons under the swatches to:</p>\n<ul>\n<li><strong>Keep</strong> a colour, so it stays in the palette whatever else changes.</li>\n<li><strong>Change…</strong>, <strong>Remove</strong> or <strong>Add…</strong> a colour. These switch the palette to Custom.</li>\n</ul>\n<p><strong>Import…</strong> reads .hex, .gpl, .txt or a picture of swatches. <strong>Export</strong> saves the palette as .hex, .gpl and a PNG strip.</p>\n<p>The <strong>Dither</strong> patterns are:</p>\n<ul>\n<li><em>Checker</em>: only 50% mixes.</li>\n<li><em>Ordered 2×2, 4×4 and 8×8</em>: tied to each pixel's position, so they stay still in animations.</li>\n<li><em>Floyd–Steinberg</em> and <em>Atkinson</em>: smooth on stills, but they shimmer when animated.</li>\n</ul>\n<p><strong>Only in smooth areas</strong> dithers gradients and skies but keeps edges clean.</p>"
+  },
+  {
+   "id": "finish",
+   "title": "Clean-up and outlines (Finish tab)",
+   "html": "<ul>\n<li><strong>Remove stray pixels</strong> fixes lone pixels that no neighbour shares. It looks for them before dithering, so dither dots are left alone.</li>\n<li><strong>Smooth the silhouette</strong> shaves one-pixel nubs and fills one-pixel notches on the outline. Thin lines, such as a one-pixel sword, are kept.</li>\n<li><strong>Outline</strong>:\n<ul>\n<li><em>Outside</em> adds a ring round the sprite.</li>\n<li><em>Inside edge</em> recolours the sprite's own edge.</li>\n<li><em>Shaded edge (selout)</em> darkens the edge from each area's own colour, lighter where it faces the light at the top left.</li>\n<li><strong>Include corners</strong> makes a heavier, rounder line. The outline uses the darkest palette colour unless you pick one.</li>\n</ul></li>\n<li><strong>Animation</strong>: <strong>Speed</strong> in fps, and <strong>Steadiness</strong>, which keeps a pixel's colour when it barely changed since the last frame. The list of moves (frame tags) plays one move at a time.</li>\n</ul>"
+  },
+  {
+   "id": "touch-ups",
+   "title": "Touching up pixels",
+   "html": "<p>The tools above the stage are:</p>\n<ul>\n<li><strong>Move</strong> (<kbd>V</kbd>)</li>\n<li><strong>Pencil</strong> (<kbd>B</kbd>)</li>\n<li><strong>Eraser</strong> (<kbd>E</kbd>)</li>\n<li><strong>Fill</strong> (<kbd>G</kbd>)</li>\n<li><strong>Pick</strong> (<kbd>I</kbd>)</li>\n<li><strong>Restore</strong> (<kbd>R</kbd>), which puts pixels back to the automatic result</li>\n</ul>\n<p>Right-click with any tool to pick a colour, and hold <kbd>Space</kbd> to pan.</p>\n<p>Touch-ups sit on top of the automatic result, so you can keep changing settings and they stay. They are tied to the size and placement. If you change the width, they are set aside, and they come back if you go back to that size. Every stroke can be undone with <kbd>Ctrl</kbd>+<kbd>Z</kbd>.</p>"
+  },
+  {
+   "id": "exporting",
+   "title": "Exporting",
+   "html": "<table><thead><tr><th>Export</th><th>What it is for</th></tr></thead><tbody>\n<tr><td>PNG</td><td>The current frame, at 1× (true size) up to 16×.</td></tr>\n<tr><td>GIF</td><td>An animated GIF. It is lossless, because the result already has 256 colours or fewer.</td></tr>\n<tr><td>Sprite sheet</td><td>All frames on one PNG, one row per move, plus Aseprite-style JSON with frame tags and timing. Godot, Unity, Phaser and most sheet importers read it.</td></tr>\n<tr><td>Everything (ZIP)</td><td>Every frame as a PNG, the sheet and its JSON, the GIF, the palette (.hex, .gpl, .png) and your settings.</td></tr>\n<tr><td>Palette</td><td>From the Colours tab: .hex, .gpl and a PNG strip.</td></tr>\n<tr><td>Settings code</td><td><strong>Copy settings code</strong> gives a short <code>PF1.…</code> code. Paste it into PixelForge (anywhere on the page, or with <strong>Use a code…</strong>) to get the same look again, or to share it with your team.</td></tr>\n</tbody></table>\n<p>Use 1× for game engines, and scale the sprite up in the engine with nearest-neighbour (point) filtering. Use bigger scales for previews and social posts.</p>"
+  },
+  {
+   "id": "studio",
+   "title": "Working with the other Studio tools",
+   "html": "<ul>\n<li><strong>From the Keyframe.it 2D editor</strong>: choose Menu → <strong>Send to PixelForge…</strong>. Your clips are rendered as sprite sheets and open here with their moves.</li>\n<li><strong>From MeshForge</strong>: in the sprite-sheet dialog, set <strong>Then open in</strong> to <strong>PixelForge</strong>. Every rendered view and direction arrives as one animation.</li>\n<li><strong>To Sprite Puppeteer</strong>: on the File tab, click <strong>Open in Sprite Puppeteer</strong>. An animation goes over as a sprite-sheet character you can play-test in the arena. A single picture goes over as a sprite to rig (the button then reads <strong>Rig it in Sprite Puppeteer</strong>).</li>\n</ul>\n<p>Hand-overs stay in your browser: one tab passes the files to the other through the browser's own storage.</p>"
+  },
+  {
+   "id": "ai-agents",
+   "title": "Using PixelForge with an AI agent",
+   "html": "<p>Agents that can run JavaScript in a browser can drive PixelForge through <code>window.pixelforge</code>. That includes Claude in Chrome, Claude Cowork and ChatGPT agent. Click <strong>🤖 Use with AI</strong> for a prompt to paste into your agent.</p>\n<ul>\n<li><code>await pixelforge.ready()</code>, then <code>pixelforge.help()</code> to list every call and setting.</li>\n<li>Load something with <code>loadImage(url)</code>, <code>loadFrames([urls])</code> or <code>loadSheet(url, {cols, rows})</code>.</li>\n<li>Change things with <code>applyLook('outlined')</code>, <code>setSettings({size: {width: 48}})</code> or <code>setPalette('pico8')</code>.</li>\n<li><code>renderPreview({compare: true})</code> returns a PNG the agent can look at. <code>renderContactSheet()</code> shows a whole animation.</li>\n<li>Touch up pixels with <code>paint([{x, y, color}])</code>.</li>\n<li>Finish with <code>exportFile('zip')</code> or <code>sendToPuppeteer()</code>.</li>\n</ul>"
+  },
+  {
+   "id": "shortcuts",
+   "title": "Keyboard shortcuts",
+   "html": "<table><thead><tr><th>Keys</th><th>Action</th></tr></thead><tbody>\n<tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>Open</td></tr>\n<tr><td><kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>Paste a picture or a settings code</td></tr>\n<tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Undo / redo</td></tr>\n<tr><td><kbd>V</kbd> <kbd>B</kbd> <kbd>E</kbd> <kbd>G</kbd> <kbd>I</kbd> <kbd>R</kbd></td><td>Move, pencil, eraser, fill, pick, restore</td></tr>\n<tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td>Result, split, side by side, original</td></tr>\n<tr><td><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></td><td>Zoom in, zoom out, fit</td></tr>\n<tr><td><kbd>#</kbd> / <kbd>K</kbd></td><td>Pixel grid / background (checks, dark, light)</td></tr>\n<tr><td><kbd>←</kbd> <kbd>→</kbd> (or <kbd>,</kbd> <kbd>.</kbd>)</td><td>Previous / next frame</td></tr>\n<tr><td><kbd>Enter</kbd></td><td>Play / pause</td></tr>\n<tr><td><kbd>Space</kbd> + drag</td><td>Pan</td></tr>\n</tbody></table>"
+  },
+  {
+   "id": "tips",
+   "title": "Tips and troubleshooting",
+   "html": "<ul>\n<li><strong>Too blurry or muddy?</strong> Use <em>Main colour</em>, raise <strong>Keep lines</strong>, and use fewer colours.</li>\n<li><strong>Photo looks noisy?</strong> Raise <strong>Simplify</strong> to 1 or 2, or try the <strong>Painterly</strong> look.</li>\n<li><strong>The background removal eats into the subject?</strong> Lower <strong>Tolerance</strong>, or use <strong>Colour</strong> mode and pick the exact background colour.</li>\n<li><strong>Animation flickers?</strong> Use an ordered dither or none, and raise <strong>Steadiness</strong>.</li>\n<li><strong>Sprite is tiny in its frame?</strong> Tick <strong>Trim empty space round the sprite</strong>.</li>\n<li><strong>Very long GIFs</strong>: PixelForge keeps everything in memory, so it stops loading frames once a GIF gets too big for a browser tab, and tells you how many it kept.</li>\n</ul>"
+  }
+ ],
+ "faq": [
+  {
+   "q": "Is PixelForge free?",
+   "a": "<p>Yes. It runs in your browser, with no sign-up and no limits on how many pictures you convert.</p>"
+  },
+  {
+   "q": "Are my pictures uploaded anywhere?",
+   "a": "<p>No. Decoding, conversion and export all happen on your computer. The only time files leave the page is when you send them to another Studio tool, and even then they go from one tab to the other inside your browser.</p>"
+  },
+  {
+   "q": "Which sizes work best for game sprites?",
+   "a": "<p>Characters are usually 16–64 px tall, and icons 16–32 px. Start with a look, set the width, and compare with <strong>Split</strong>. Smaller sizes need fewer colours and often an outline.</p>"
+  },
+  {
+   "q": "How do I keep a whole set of sprites on the same palette?",
+   "a": "<p>Use <strong>Best of</strong> or <strong>Preset</strong> with the same palette for each one, or import your game's palette as a custom one. To reuse every setting, copy a settings code and paste it in for the next sprite. You can also open the pictures together as <strong>Separate pictures</strong>: they share one palette.</p>"
+  },
+  {
+   "q": "Why doesn't my animation flicker like other converters?",
+   "a": "<p>All frames share one palette, ordered dithers are tied to pixel positions, and pixels that barely change keep their colour from the previous frame. Error-diffusion dithers (Floyd–Steinberg, Atkinson) do shimmer, which is why PixelForge warns you when you pick one for an animation.</p>"
+  },
+  {
+   "q": "Can I import Aseprite files?",
+   "a": "<p>Export the sheet from Aseprite as PNG + JSON (hash or array) and drop both files together. PixelForge reads the frames, the trim offsets, the timing and the frame tags. It doesn't open .aseprite files directly.</p>"
+  },
+  {
+   "q": "Can I use it on photos and AI images?",
+   "a": "<p>Yes. Use <strong>Remove</strong> for plain backgrounds, a <strong>Simplify</strong> of 1–2, and the <strong>Painterly</strong> look as a starting point.</p>"
+  },
+  {
+   "q": "How do I get the result into Godot, Unity or GameMaker?",
+   "a": "<p>Export a <strong>Sprite sheet</strong> at 1× (PNG + JSON), or <strong>Everything (ZIP)</strong> for separate frames, and import it with nearest-neighbour (point) filtering. Or send it to <a href=\"/docs/sprite-puppeteer\">Sprite Puppeteer</a>, which has engine-specific exports.</p>"
+  },
+  {
+   "q": "Can I edit pixels by hand?",
+   "a": "<p>Yes, with the pencil, eraser, fill and restore tools. Touch-ups survive later setting changes and can be undone.</p>"
+  },
+  {
+   "q": "Which browsers does it work in?",
+   "a": "<p>Current Chrome, Edge, Firefox and Safari. It uses a background worker so the page stays responsive. If the browser can't start one, the conversion runs on the page, which is slower.</p>"
+  }
+ ]
+}

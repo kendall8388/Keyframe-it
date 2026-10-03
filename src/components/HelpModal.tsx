@@ -265,12 +265,13 @@ const SECTIONS: DocSection[] = [
   {
     id: 'import-spine', icon: '🦴', title: 'Importing Spine',
     blocks: [
-      { t: 'p', text: 'Menu → 🦴 Import Spine… brings an existing Spine 3.8/4.x export into Keyframe.it. Select its .json, .atlas, and .png together.' },
-      { t: 'p', text: 'It rebuilds bones (rotation, translation, scale, shear, inherit rules), slots (colour, dark/tint-black colour, blend mode), region art, point attachments, and per-clip animations — bone, colour (incl. two-colour), attachment-swap, and draw-order timelines. Named events import with their int/float/string/audio payloads, and Spine 4.2 physics constraints come in as bone springs.' },
+      { t: 'p', text: 'Menu → 🦴 Import Spine… brings an existing Spine 3.8/4.x export into Keyframe.it. Select its .json, .atlas, and .png together. Binary .skel files can’t be read: re-export from Spine with JSON as the format.' },
+      { t: 'p', text: 'It rebuilds bones (rotation, translation, scale, shear, inherit rules), slots (colour, dark/tint-black colour, blend mode), region art, point attachments, and per-clip animations — bone, colour (incl. two-colour), attachment-swap, and draw-order timelines. Named events import with their int/float/string/audio payloads.' },
+      { t: 'p', text: 'Meshes come in as real deformable meshes (geometry, UVs, triangles and bone weights) with their deform timelines. Skins import as skins. IK constraints, transform constraints and path constraints (with their paths) are rebuilt with their mix timelines, and Spine 4.2 physics constraints come in as bone springs. Clipping masks import too.' },
       { t: 'sub', text: 'Not yet imported (warned on import)' },
       { t: 'list', items: [
-        'Mesh attachments import as flat regions (mesh deform + weights are dropped).',
-        'Clipping, IK, path, and transform constraints are skipped (physics constraints DO import, as springs).',
+        'Clipping and sequence timelines (the masks themselves import; their keyed changes don’t).',
+        'Bone-weighted clipping masks.',
       ] },
       { t: 'tip', text: 'Great for the “export placed art from Spine → rig & animate here” workflow, or to refine AI-generated Spine JSON.' },
     ],
@@ -469,6 +470,7 @@ export function HelpModal() {
       <div ref={dialog} tabIndex={-1} className="modal help-modal" role="dialog" aria-label="Help and documentation" aria-modal="true" onKeyDown={e=>{e.stopPropagation();if(e.key === 'Escape') close()}}>
         <div className="modal-head">
           <span>❓ Help &amp; Documentation</span>
+          <a className="help-online" href="/docs/keyframe-it" target="_blank" rel="noopener" title="The full guide and FAQ on the website">Online docs &amp; FAQ ↗</a>
           <button className="ob-x" aria-label="Close help" onClick={close}>✕</button>
         </div>
         <div className="help-search">

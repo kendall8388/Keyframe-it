@@ -4,64 +4,67 @@
 
 /* Theme tokens. Dark is the default; public/theme.js sets <html data-theme="light|dark"> before
    first paint (following the OS unless the visitor picked one — shared with the home page,
-   Sprite Puppeteer and MeshForge). Tokens live on :root because menus and modals are portals. */
+   Sprite Puppeteer and MeshForge). Tokens live on :root because menus and modals are portals.
+   The neutrals are Keyframe.it Studio's shared family colours (public/studio.css); gold is this tool's accent. */
 :root {
   color-scheme: dark;
-  --bg: #141a23;
-  --panel: #1b2330;
-  --panel2: #222d3d;
-  --line: #2c3a4d;
-  --line2: #2a3648;
-  --text: #c9d4e0;
-  --muted: #a0aec0;
-  --accent: #5aa9e6;
+  --bg: #11131b;
+  --panel: #1a1d29;
+  --panel2: #222636;
+  --line: #343744;
+  --line2: #2b2e3c;
+  --text: #d9d6cf;
+  --muted: #a3a6b5;
+  --accent: #ffd36e;
   --accent2: #ffcc33;
+  --accent-rgb: 255, 211, 110;  /* the accent for rgba() washes */
   --danger: #e06c6c;
   --strong: #ffffff;        /* brightest text; selected outlines on themed surfaces */
-  --text-hi: #cfe9ff;       /* highlighted text (hints, headings in tinted boxes) */
-  --text-soft: #b7c5d3;
-  --text-dim: #8fa3b8;
-  --on-accent: #0b1118;     /* text on accent fills */
-  --input-bg: #0f151d;
-  --sunken: #111923;        /* wells: stages, previews, drop zones */
+  --text-hi: #ffe7ad;       /* highlighted text (hints, headings in tinted boxes) */
+  --text-soft: #c3c0b8;
+  --text-dim: #8f92a1;
+  --on-accent: #1a1405;     /* text on accent fills */
+  --input-bg: #0d0f15;
+  --sunken: #0d0f15;        /* wells: stages, previews, drop zones */
   --tint: 255, 255, 255;    /* rgba(var(--tint), a): hover/selection washes */
-  --hint-bg: rgba(20, 26, 35, 0.92);
-  --scrim-soft: rgba(20, 26, 35, 0.55);
-  --scroll-hover: #3c4f66;
+  --hint-bg: rgba(17, 19, 27, 0.92);
+  --scrim-soft: rgba(17, 19, 27, 0.55);
+  --scroll-hover: #4a4d5e;
   --checker-a: #2a2a2a;
   --checker-b: #222222;
-  --stage-bg: #1b2330;      /* the canvas in the viewport (Viewport.tsx reads these) */
-  --stage-grid: #222d3d;
-  --stage-axis: #3a4a5a;
+  --stage-bg: #1a1d29;      /* the canvas in the viewport (Viewport.tsx reads these) */
+  --stage-grid: #222636;
+  --stage-axis: #3d4152;
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #e9edf2;
-  --panel: #f8fafc;
-  --panel2: #eef2f6;
-  --line: #d2dae3;
-  --line2: #c6d0db;
-  --text: #24303d;
-  --muted: #5b6878;
-  --accent: #1f6fb2;
+  --bg: #ece8df;
+  --panel: #fbf9f4;
+  --panel2: #f2eee6;
+  --line: #d9d2c4;
+  --line2: #cfc7b6;
+  --text: #2a261f;
+  --muted: #5f5b52;
+  --accent: #93650a;
   --accent2: #a36d00;
+  --accent-rgb: 147, 101, 10;
   --danger: #c0392b;
-  --strong: #0d1620;
-  --text-hi: #12456f;
-  --text-soft: #3d4a59;
-  --text-dim: #66748a;
+  --strong: #14110c;
+  --text-hi: #6b4a06;
+  --text-soft: #4a463e;
+  --text-dim: #7a7468;
   --on-accent: #ffffff;
   --input-bg: #ffffff;
-  --sunken: #e3e8ee;
-  --tint: 20, 40, 70;
-  --hint-bg: rgba(255, 255, 255, 0.96);
-  --scrim-soft: rgba(233, 237, 242, 0.6);
-  --scroll-hover: #a9b6c4;
-  --checker-a: #d9dee4;
-  --checker-b: #f1f3f6;
-  --stage-bg: #e4e9ef;
-  --stage-grid: #d3dae3;
-  --stage-axis: #a7b3c0;
+  --sunken: #e3ded3;
+  --tint: 60, 45, 20;
+  --hint-bg: rgba(251, 249, 244, 0.96);
+  --scrim-soft: rgba(236, 232, 223, 0.6);
+  --scroll-hover: #b9b09e;
+  --checker-a: #ddd7cb;
+  --checker-b: #f3f0ea;
+  --stage-bg: #e9e4da;
+  --stage-grid: #dcd5c7;
+  --stage-axis: #b4ab99;
 }
 
 html,
@@ -163,8 +166,8 @@ button.on {
 button.accent {
   color: var(--accent2);
 }
-:root[data-theme="light"] button.accent.on {
-  color: #ffd76a;  /* the light theme's amber is too dark on the blue fill */
+button.accent.on {
+  color: var(--on-accent);  /* gold text would vanish on the gold fill */
 }
 button.danger {
   color: var(--danger);
@@ -267,7 +270,7 @@ button.example:hover:not(:disabled) {
 .quick-start-actions button { min-height: 32px; }
 .quick-start-message { font-size: 12px; line-height: 1.5; margin: 8px 0 0; color: var(--text); }
 .quick-start button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.wel-guided { border-color: var(--accent); background: rgba(90, 169, 230, 0.08); }
+.wel-guided { border-color: var(--accent); background: rgba(var(--accent-rgb), 0.08); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 @media (max-width: 760px) {
   .quick-start { padding: 10px 12px; }
@@ -304,7 +307,7 @@ button.example:hover:not(:disabled) {
   align-items: center;
   justify-content: center;
   pointer-events: none;
-  background: rgba(90, 169, 230, 0.12);
+  background: rgba(var(--accent-rgb), 0.12);
   border: 3px dashed var(--accent);
   border-radius: 6px;
 }
@@ -947,7 +950,7 @@ button.example:hover:not(:disabled) {
 }
 .tree-row.slot.multi {
   background: rgba(90, 200, 255, 0.18);
-  box-shadow: inset 2px 0 0 var(--accent2, #5cf);
+  box-shadow: inset 2px 0 0 var(--accent2, #ffcc33);
 }
 .batch-mesh {
   margin: 6px 0;
@@ -1169,7 +1172,7 @@ input[type='number'] {
   position: fixed;
   z-index: 50;
   pointer-events: none;
-  background: rgba(90, 169, 230, 0.12);
+  background: rgba(var(--accent-rgb), 0.12);
   border: 1px solid var(--accent);
   border-radius: 2px;
 }
@@ -1278,7 +1281,7 @@ input[type='number'] {
   white-space: nowrap;
 }
 .tl-track.sel {
-  background-color: rgba(90, 169, 230, 0.08);
+  background-color: rgba(var(--accent-rgb), 0.08);
 }
 .playhead {
   position: absolute;
@@ -1487,7 +1490,7 @@ input[type='number'] {
 .slice-rect.draft {
   border-style: dashed;
   border-color: var(--accent);
-  background: rgba(90, 169, 230, 0.12);
+  background: rgba(var(--accent-rgb), 0.12);
 }
 .slice-rect.sel {
   border-color: var(--strong);
@@ -1530,7 +1533,7 @@ input[type='number'] {
   stroke-width: 2;
 }
 .slice-rect.draft .slice-lasso polygon {
-  fill: rgba(90, 169, 230, 0.12);
+  fill: rgba(var(--accent-rgb), 0.12);
   stroke: var(--accent);
   stroke-dasharray: 4 3;
 }
@@ -2473,7 +2476,7 @@ button.ai-btn:hover:not(:disabled) {
   min-width: 0;
 }
 .tc-arrow {
-  color: var(--accent2, #5cf);
+  color: var(--accent2, #ffcc33);
   font-weight: 700;
 }
 .tc-range {
@@ -2935,7 +2938,7 @@ button.ai-btn:hover:not(:disabled) {
   position: relative;
 }
 .im-cell:hover {
-  border-color: var(--accent, #5cf);
+  border-color: var(--accent, #ffd36e);
 }
 .im-thumb {
   height: 96px;
@@ -2969,7 +2972,7 @@ button.ai-btn:hover:not(:disabled) {
 }
 .im-edit {
   font-size: 11px;
-  color: var(--accent, #5cf);
+  color: var(--accent, #ffd36e);
   opacity: 0;
 }
 .im-cell:hover .im-edit {
@@ -3232,21 +3235,24 @@ button.ai-btn:hover:not(:disabled) {
   letter-spacing: 0.6px;
   text-transform: uppercase;
 }
-/* The toolbar is dense. Measured in Animate mode with the three launchers (Sprite Puppeteer,
-   MeshForge, PixelForge), the theme and help buttons: full pills fit from 1800px wide, icon + tag
-   below that; PixelForge's pill goes under 1600px and MeshForge's under 1440px (the ☰ menu has
-   both), and Sprite Puppeteer's keeps its icon + tag down to 1360px. */
-@media (max-width: 1799px) {
+/* The toolbar is dense. Measured in Animate mode with the Studio switcher, the three launchers
+   (Sprite Puppeteer, MeshForge, PixelForge), the theme and help buttons: full pills fit from 1860px
+   wide, icon + tag below that; PixelForge's pill goes under 1600px, MeshForge's under 1500px and
+   Sprite Puppeteer's under 1420px (the ☰ menu has all three), and the switcher under 1360px. */
+@media (max-width: 1859px) {
   .tb-new-tool-label { display: none; }
 }
 @media (max-width: 1599px) {
   .tb-new-tool.tb-pixelforge { display: none; }
 }
-@media (max-width: 1439px) {
+@media (max-width: 1499px) {
   .tb-new-tool.tb-meshforge { display: none; }
 }
-@media (max-width: 1359px) {
+@media (max-width: 1419px) {
   .tb-new-tool { display: none; }
+}
+@media (max-width: 1359px) {
+  .toolbar .studio-switch { display: none; }
 }
 .menu-item .new-badge { margin-left: 6px; vertical-align: 1px; }
 .axis-space {
@@ -3277,7 +3283,7 @@ button.ai-btn:hover:not(:disabled) {
   padding: 2px;
 }
 .project-row.current {
-  background: rgba(90, 169, 230, 0.08);
+  background: rgba(var(--accent-rgb), 0.08);
   border-radius: 5px;
 }
 .project-open {
@@ -3830,7 +3836,7 @@ button.ai-btn:hover:not(:disabled) {
 .graph-vlabel { fill: var(--muted); font-size: 9px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .graph-tlabel { fill: var(--muted); font-size: 9px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .graph-hud.dim { opacity: 0.75; }
-.graph-marquee { fill: rgba(90, 169, 230, 0.12); stroke: var(--accent); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
+.graph-marquee { fill: rgba(var(--accent-rgb), 0.12); stroke: var(--accent); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
 .graph-selbox { fill: rgba(154, 208, 255, 0.06); stroke: rgba(154, 208, 255, 0.5); stroke-width: 1; stroke-dasharray: 2 3; pointer-events: none; }
 .graph-scale-handle { fill: rgba(154, 208, 255, 0.25); stroke: #9ad0ff; stroke-width: 1; cursor: ew-resize; }
 .graph-scale-handle:hover { fill: rgba(154, 208, 255, 0.5); }
@@ -4074,7 +4080,7 @@ button.ai-btn:hover:not(:disabled) {
 }
 .im-slice:hover {
   opacity: 1;
-  background: rgba(90, 169, 230, 0.16);
+  background: rgba(var(--accent-rgb), 0.16);
 }
 .im-del {
   background: transparent;
@@ -4432,3 +4438,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .pp-clip i { font-style: normal; color: var(--muted); font-size: 11px; }
 .pp-loop { color: var(--muted); font-size: 11.5px; }
 .pp-open { color: var(--accent); font-weight: 600; }
+
+/* Keyframe.it Studio: the online docs link in Help, and the switcher button (public/studio.css styles it) */
+.help-online { margin-left: auto; margin-right: 12px; font-size: 12px; color: var(--accent); text-decoration: none; }
+.help-online:hover { text-decoration: underline; }
+.toolbar .studio-switch { flex: none; }

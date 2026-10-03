@@ -40,7 +40,7 @@ async function importFromKeyframe() {
   history.replaceState(null, '', location.pathname + location.search);   // a reload opens your last project, not an empty hand-over
   let h = null;
   try { h = await bridgeTake(['sheets', 'image']); } catch (e) { toast(`Couldn't read the hand-over: ${e.message || e}`, 6000); return false; }
-  if (!h || !h.files || !h.files.length) { toast('Nothing was waiting to open. Send it again from the Keyframe.it editor (Menu → Send to Sprite Puppeteer), MeshForge (sprite sheets → Also open in Sprite Puppeteer) or PixelForge (Export → Open in Sprite Puppeteer).', 7000); return false; }
+  if (!h || !h.files || !h.files.length) { toast('Nothing was waiting to open. Send it again from the Keyframe.it editor (Menu → Send to Sprite Puppeteer), MeshForge (sprite sheets → Then open in Sprite Puppeteer) or PixelForge (Export → Open in Sprite Puppeteer).', 7000); return false; }
   const list = h.files.map(f => { const file = new File([f.data], f.path.slice(f.path.lastIndexOf('/') + 1), { type: f.type }); file.relPath = f.path; return file; });
   const fromName = { meshforge: 'MeshForge', pixelforge: 'PixelForge' }[h.from] || 'Keyframe.it';
   if (h.kind === 'image') {   // one sprite from PixelForge: load it like an opened file, ready to rig
