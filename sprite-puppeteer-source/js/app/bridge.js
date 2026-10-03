@@ -37,14 +37,14 @@ async function bridgeTake(kind) {
 async function importFromKeyframe() {
   history.replaceState(null, '', location.pathname + location.search);   // a reload opens your last project, not an empty hand-over
   let h = null;
-  try { h = await bridgeTake('sheets'); } catch (e) { toast(`Couldn't read the character from Keyframe.it: ${e.message || e}`, 6000); return false; }
-  if (!h || !h.files || !h.files.length) { toast('Nothing was waiting from Keyframe.it. Use Menu → Send to Sprite Puppeteer there again.', 6000); return false; }
+  try { h = await bridgeTake('sheets'); } catch (e) { toast(`Couldn't read the hand-over: ${e.message || e}`, 6000); return false; }
+  if (!h || !h.files || !h.files.length) { toast('Nothing was waiting to open. Send it again from the Keyframe.it editor (Menu → Send to Sprite Puppeteer) or MeshForge (sprite sheets → Also open in Sprite Puppeteer).', 7000); return false; }
   const list = h.files.map(f => { const file = new File([f.data], f.path.slice(f.path.lastIndexOf('/') + 1), { type: f.type }); file.relPath = f.path; return file; });
   const ok = await loadSheetFiles(list);
   if (ok) {
     if (typeof PROJ === 'object') { PROJ.name = h.name || PROJ.name; PROJ.dirty = true; }
     if (typeof syncProjectChip === 'function') syncProjectChip();
-    setTimeout(() => toast(`${h.name || 'Your character'} is here from Keyframe.it. Press Play to take it into the arena.`, 5200), 5400);
+    setTimeout(() => toast(`${h.name || 'Your character'} is here from ${h.from === 'meshforge' ? 'MeshForge' : 'Keyframe.it'}. Press Play to take it into the arena.`, 5200), 5400);
   }
   return ok;
 }

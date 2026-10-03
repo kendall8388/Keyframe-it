@@ -144,7 +144,7 @@ function welcomeBack() {
   go.dataset.event = 'editor_open'; go.dataset.placement = 'welcome-back'
   const news = document.createElement('p')
   news.className = 'fine'
-  news.innerHTML = '<b>New:</b> motion presets (walk, run, jump, attack…), Ctrl+S saves straight to a file on your computer, and Send to Sprite Puppeteer play-tests your character in an arena.'
+  news.innerHTML = '<b>New:</b> <a href="/meshforge">MeshForge</a> turns a photo into a 3D model and sprite sheets, plus motion presets, Ctrl+S to a real file, and Send to Sprite Puppeteer.'
   bar.append(text, go, news)
   main.prepend(bar)
   if (last) void lastProjectName(last).then(name => { if (name) { project.textContent = ' Pick up '; const q = document.createElement('q'); q.textContent = name; project.append(q, ' where you left off.') } })

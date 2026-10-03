@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MeshForge — Image to 3D Studio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%97%86%3C/text%3E%3C/svg%3E">
+<script>
+  // set the theme before first paint: saved choice, else the OS preference
+  (function () {
+    let t = null;
+    try { t = JSON.parse(localStorage.getItem('meshforge.theme')); } catch {}
+    if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    document.documentElement.dataset.theme = t;
+  })();
+</script>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<header>
+  <span class="logo">◆ MeshForge</span>
+  <span class="tag">image → textured 3D model</span>
+  <div id="headRight">
+    <span id="mockBadge">MOCK MODE — set FAL_KEY to generate for real</span>
+    <button class="hbtn" id="balanceBtn" hidden><span class="lbl">fal balance</span><span class="bal"></span></button>
+    <button class="hbtn" id="themeBtn"></button>
+  </div>
+</header>
+
+<div id="left">
+  <div class="stepHead">
+    <h3>1 · Input</h3>
+    <div class="seg" role="tablist" aria-label="Input type">
+      <button id="tabImage" role="tab" aria-selected="true" class="on">Image</button>
+      <button id="tabText" role="tab" aria-selected="false">Text</button>
+    </div>
+  </div>
+  <div id="imagePane">
+    <div id="drop">
+      <div id="dropText">Drop an image here, paste one<br>(Ctrl+V), or click to browse<br><span class="hint">several images = one model each</span></div>
+      <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" multiple hidden>
+      <img id="preview" alt="">
+      <div id="imgInfo"><div id="imgName"></div><div id="imgMeta"></div></div>
+      <button id="imgClear" title="Remove image" aria-label="Remove image">✕</button>
+    </div>
+    <div id="batchStrip" hidden></div>
+    <div id="viewsBox" hidden>
+      <div class="viewsHead">Extra views <span class="hint">optional · sharper backs &amp; sides</span></div>
+      <div class="viewSlots">
+        <div class="viewSlot" data-view="left" tabindex="0" role="button" aria-label="Add left view"><span>+ Left</span></div>
+        <div class="viewSlot" data-view="back" tabindex="0" role="button" aria-label="Add back view"><span>+ Back</span></div>
+        <div class="viewSlot" data-view="right" tabindex="0" role="button" aria-label="Add right view"><span>+ Right</span></div>
+      </div>
+      <input type="file" id="viewInput" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" hidden>
+      <div id="viewsNote" class="hint"></div>
+    </div>
+  </div>
+  <div id="textPane" hidden>
+    <textarea id="conceptPrompt" rows="3" placeholder="Describe the object — e.g. “a weathered bronze dragon statue on a round base”"></textarea>
+    <div class="conceptRow">
+      <select id="conceptModel" aria-label="Image model"></select>
+      <select id="conceptCount" aria-label="Number of images">
+        <option value="1">1 image</option><option value="2">2 images</option>
+        <option value="3">3 images</option><option value="4" selected>4 images</option>
+      </select>
+    </div>
+    <label class="opt"><input type="checkbox" id="conceptOptimize" checked> Optimize for 3D <span class="hint">(plain background, whole object)</span></label>
+    <button id="conceptGo" class="btn2">Create images</button>
+    <div id="conceptGrid"></div>
+    <div class="hint" id="conceptHint">Pick an image to use it as the input, then generate the 3D model as usual.</div>
+  </div>
+
+  <h3>2 · Model</h3>
+  <div id="modelList" role="radiogroup" aria-label="Model"></div>
+
+  <!-- per-model option panels; each is moved into its model's card when selected -->
+  <div id="optStore">
+  <div id="optTrellis">
+    <label class="opt">Resolution
+      <select id="trellisRes"><option value="512">512 ($0.25)</option><option value="1024" selected>1024 ($0.30)</option><option value="1536">1536 ($0.35)</option></select>
+    </label>
+    <label class="opt">Texture size
+      <select id="texSize"><option>1024</option><option selected>2048</option><option>4096</option></select>
+    </label>
+  </div>
+  <div id="optPixal" style="display:none">
+    <label class="opt">Resolution
+      <select id="pixRes"><option value="1024" selected>1024 ($0.30)</option><option value="1536">1536 ($0.42)</option></select>
+    </label>
+    <label class="opt">Texture size
+      <select id="pixTex"><option>1024</option><option selected>2048</option><option>4096</option></select>
+    </label>
+    <label class="opt">Mesh detail
+      <select id="pixDetail">
+        <option value="50000">50K vertices</option><option value="100000">100K vertices</option>
+        <option value="200000" selected>200K vertices</option><option value="500000">500K vertices</option>
+      </select>
+    </label>
+    <label class="opt"><input type="checkbox" id="pixRemesh" checked> Clean remesh <span class="hint">(tidier triangles)</span></label>
+  </div>
+  <div id="optHunyuan" style="display:none">
+    <label class="opt"><input type="checkbox" id="pbr" checked> PBR materials (+$0.15)</label>
+  </div>
+  <div id="optMeshy" style="display:none">
+    <label class="opt"><input type="checkbox" id="meshyPbr"> PBR materials</label>
+    <label class="opt">Topology
+      <select id="meshyTopo"><option selected>triangle</option><option>quad</option></select>
+    </label>
+  </div>
+  <div id="optRodin" style="display:none">
+    <label class="opt"><input type="checkbox" id="rodinPbr"> PBR material</label>
+    <label class="opt"><input type="checkbox" id="rodinHd"> HD texture</label>
+  </div>
+  <div id="optTripo" style="display:none">
+    <label class="opt"><input type="checkbox" id="tripoHd"> HD textures (+$0.10)</label>
+    <label class="opt"><input type="checkbox" id="tripoGeo"> Detailed geometry (+$0.20)</label>
+    <label class="opt"><input type="checkbox" id="tripoQuad"> Quad mesh (+$0.05)</label>
+  </div>
+  <div id="optTripoP2" style="display:none">
+    <label class="opt">Texture quality
+      <select id="p2Tex"><option value="standard" selected>standard ($1.10)</option><option value="detailed">detailed ($1.20)</option><option value="extreme">extreme ($1.30)</option></select>
+    </label>
+    <label class="opt"><input type="checkbox" id="p2Quad"> Quad mesh (free)</label>
+  </div>
+  </div>
+  <label class="opt" style="margin-top:14px">Seed (optional)
+    <input type="number" id="seed" placeholder="random">
+  </label>
+
+  <div id="genDock"><button id="generateBtn" disabled>Generate 3D model</button></div>
+</div>
+
+<div id="viewerWrap">
+  <canvas id="viewer"></canvas>
+  <div id="viewerEmpty"><div class="big">◇</div><div>Generate or select a model to view it here</div><div style="font-size:12px">drag to orbit · scroll to zoom · shift-drag to pan · drop a .glb to import, or an image to use as input</div></div>
+  <div id="vtools">
+    <button class="vbtn on" id="statsBtn" title="Model statistics">ⓘ Stats</button>
+    <button class="vbtn" id="mapsBtn" title="Inspect & toggle texture maps">🗺 Maps</button>
+    <select class="vbtn" id="surfaceSel" title="Surface (V cycles)" aria-label="Surface">
+      <option value="textured">◐ Textured</option>
+      <option value="clay">◐ Clay</option>
+      <option value="normals">◐ Normals</option>
+      <option value="uv">◐ UV checker</option>
+    </select>
+    <button class="vbtn" id="wireBtn" title="Wireframe over the model (W cycles: off → over model → wires only)">▦ Wireframe</button>
+    <button class="vbtn" id="lightBtn" title="Lighting & viewer settings">☀ Lighting</button>
+  </div>
+  <div id="statsPanel" hidden></div>
+  <div id="mapsPanel" hidden></div>
+  <div id="editPanel" hidden>
+    <div class="epTitle">🎬 Animation editor <button id="epClose" title="Close">✕</button></div>
+    <div class="epSec">Clip tools <span class="epHint">(applies to the playing clip)</span></div>
+    <div class="lrow"><span>Trim in / out (s)</span>
+      <div style="display:flex;gap:4px">
+        <input type="number" id="epIn" value="0" step="0.1" min="0">
+        <input type="number" id="epOut" value="1" step="0.1" min="0">
+      </div>
+    </div>
+    <button class="epBtn" id="epTrim">✂ Bake trimmed clip</button>
+    <div class="lrow"><span>Retime ×</span><input type="number" id="epSpeed" value="1.5" step="0.25" min="0.1"></div>
+    <button class="epBtn" id="epSpeedBake">⏩ Bake retimed clip</button>
+    <div class="epRow">
+      <button class="epBtn" id="epRename" title="Rename playing clip">Rename</button>
+      <button class="epBtn" id="epDupe" title="Duplicate playing clip">Duplicate</button>
+      <button class="epBtn" id="epDelete" title="Remove playing clip from this session">Delete</button>
+    </div>
+    <div class="epSec">Pose</div>
+    <div class="lrow checks" style="display:flex;gap:12px">
+      <label><input type="checkbox" id="epSkel"> Skeleton</label>
+      <label><input type="checkbox" id="epPose"> Pose mode</label>
+    </div>
+    <select id="epBone"></select>
+    <div class="lrow"><span>Rotate X</span><input type="range" id="epRX" min="-180" max="180" value="0" step="1"></div>
+    <div class="lrow"><span>Rotate Y</span><input type="range" id="epRY" min="-180" max="180" value="0" step="1"></div>
+    <div class="lrow"><span>Rotate Z</span><input type="range" id="epRZ" min="-180" max="180" value="0" step="1"></div>
+    <button class="epBtn" id="epBoneReset">Reset bone</button>
+    <div class="epRow">
+      <button class="epBtn" id="gzMove">Move</button>
+      <button class="epBtn on" id="gzRot">Rotate</button>
+      <button class="epBtn" id="gzScale">Scale</button>
+    </div>
+    <div class="epHint2">Tip: with Skeleton on, click a yellow joint in the viewport to select its bone — a gizmo appears (mode buttons above).</div>
+    <div class="epSec">Face / morph targets</div>
+    <div id="epMorphs"></div>
+    <div class="epSec">Items / attachments</div>
+    <button class="epBtn" id="epAttach">📎 Attach GLB to selected bone…</button>
+    <input type="file" id="itemGlbInput" accept=".glb" hidden>
+    <div id="epItems"></div>
+    <button class="epBtn" id="epKeyInto">⏺ Key pose into clip at playhead</button>
+    <div class="epSec">Keyframes → new clip</div>
+    <div class="lrow"><span>Key time (s)</span><input type="number" id="epKTime" value="0" step="0.5" min="0"></div>
+    <button class="epBtn" id="epCapture">⏺ Capture current pose as keyframe</button>
+    <div id="epTimeline"></div>
+    <div id="epKeys"></div>
+    <button class="epBtn" id="epBuild">Build clip from keyframes</button>
+    <div class="epSec">Clip library (reusable across rigged models)</div>
+    <button class="epBtn" id="epSaveLib">💾 Save playing clip to library</button>
+    <div id="epLib"></div>
+    <button class="epBtn" id="epImportClips">📂 Import clips from a GLB / FBX file…</button>
+    <input type="file" id="clipGlbInput" accept=".glb,.gltf,.fbx" hidden>
+    <div class="epSec">Export</div>
+    <button class="epBtn" id="epExport">⬇ Export GLB with edited clips</button>
+  </div>
+  <div id="bottomBar">
+    <div id="statusRow"><div id="viewerStatus" role="status"><div class="spinner"></div><span id="statusText"></span></div></div>
+    <div id="animBar" hidden>
+      <button class="vbtn" id="animPlay" title="Play / pause">⏸</button>
+      <select id="animSel" title="Animation clip"></select>
+      <select id="animSpeed" title="Playback speed">
+        <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option><option value="1.5">1.5×</option>
+        <option value="2">2×</option>
+      </select>
+      <input type="range" id="animScrub" min="0" max="1" step="0.01" value="0" title="Scrub">
+      <span id="animTime"></span>
+      <button class="vbtn" id="editBtn" title="Animation editor">🎬 Edit</button>
+    </div>
+    <div id="dlBar"></div>
+  </div>
+  <div id="lightPanel" hidden>
+    <div class="lrow"><span>Preset</span>
+      <select id="lp_preset">
+        <option value="studio">Studio</option>
+        <option value="soft">Softbox</option>
+        <option value="sunset">Sunset</option>
+        <option value="none">Lights only</option>
+      </select>
+    </div>
+    <div class="lrow"><span>Environment</span><input type="range" id="lp_env" min="0" max="3" step="0.05" value="1"></div>
+    <div class="lrow"><span>Exposure</span><input type="range" id="lp_exposure" min="0.2" max="2.5" step="0.05" value="1"></div>
+    <div class="lrow"><span>Tone map</span>
+      <select id="lp_tonemap">
+        <option value="aces">ACES filmic</option>
+        <option value="agx">AgX</option>
+        <option value="linear">Linear</option>
+      </select>
+    </div>
+    <div class="lrow"><span>Key light</span><input type="range" id="lp_key" min="0" max="6" step="0.1" value="1.2"></div>
+    <div class="lrow"><span>Key angle</span><input type="range" id="lp_keyAz" min="0" max="360" step="1" value="55"></div>
+    <div class="lrow"><span>Key height</span><input type="range" id="lp_keyEl" min="5" max="85" step="1" value="55"></div>
+    <div class="lrow"><span>Key color</span><input type="color" id="lp_keyColor" value="#ffffff"></div>
+    <div class="lrow"><span>Fill light</span><input type="range" id="lp_fill" min="0" max="2" step="0.05" value="0.25"></div>
+    <div class="lrow"><span>Shading</span>
+      <select id="lp_shading">
+        <option value="original">Original normals</option>
+        <option value="smooth">Smooth</option>
+        <option value="flat">Flat (faceted)</option>
+      </select>
+    </div>
+    <div class="lrow"><span>Wireframe</span>
+      <select id="lp_view">
+        <option value="shaded">Off</option>
+        <option value="overlay">Over model</option>
+        <option value="wire">Wires only</option>
+      </select>
+    </div>
+    <div class="lrow"><span>Wire opacity</span><input type="range" id="lp_wireOpacity" min="0.1" max="1" step="0.05" value="0.35"></div>
+    <div class="lrow"><span>Background</span>
+      <select id="lp_bg">
+        <option value="auto">Match theme</option>
+        <option value="space">Space blue</option>
+        <option value="charcoal">Charcoal</option>
+        <option value="light">Light</option>
+        <option value="black">Black</option>
+      </select>
+    </div>
+    <div class="lrow checks">
+      <label><input type="checkbox" id="lp_grid" checked> Grid</label>
+      <label><input type="checkbox" id="lp_spin"> Spin</label>
+      <label><input type="checkbox" id="lp_shadows" checked> Shadows</label>
+    </div>
+    <button id="lp_reset">Reset lighting</button>
+  </div>
+</div>
+
+<div id="right">
+  <div id="libHead">
+    <h3>Library</h3>
+    <button id="importBtn" title="Add a downloaded .glb back into your library">+ Import GLB</button>
+    <input type="file" id="glbInput" accept=".glb,model/gltf-binary" hidden>
+  </div>
+  <div id="spend" hidden title="Estimated from list prices of completed jobs — check your fal.ai dashboard for exact billing"></div>
+  <input type="search" id="libSearch" placeholder="Search by name or model…" aria-label="Search library" hidden>
+  <div id="jobList"></div>
+  <div id="emptyLib">No generations yet</div>
+</div>
+
+<div id="toasts" aria-live="polite"></div>
+
+<div id="spriteDlg" hidden>
+  <div id="spriteBox" role="dialog" aria-labelledby="spTitle">
+    <div class="spHead">
+      <div><div id="spTitle">Sprite sheet</div><div class="hint">Render the model as 2D sprites for Godot, Unity and other engines. Free — rendered in your browser.</div></div>
+      <button id="spClose" class="spX" aria-label="Close">✕</button>
+    </div>
+    <div class="spBody">
+      <div class="spForm">
+        <div class="spSec">View</div>
+        <div class="seg spSeg" id="spView" role="radiogroup" aria-label="View">
+          <button data-v="side">Side-scroller</button><button data-v="top">Top-down</button><button data-v="iso">Isometric</button>
+          <button data-v="icon">Item icons</button><button data-v="portrait">Portraits</button>
+        </div>
+        <div class="spRow"><span>In the zip</span>
+          <div class="spSizes" id="spPack">
+            <label><input type="checkbox" value="side"> Side</label><label><input type="checkbox" value="top"> Top-down</label>
+            <label><input type="checkbox" value="iso"> Isometric</label>
+            <label><input type="checkbox" value="icon"> Icons</label><label><input type="checkbox" value="portrait"> Portraits</label>
+          </div>
+        </div>
+        <div class="hint" id="spPackHint"></div>
+        <div class="spRow"><span>Directions</span><select id="spDirs"></select></div>
+        <div class="spRow"><span>Camera tilt</span><input type="range" id="spPitch" step="0.01"><output id="spPitchVal"></output></div>
+        <div class="hint" id="spPitchHint"></div>
+        <div class="spRow" id="spCropRow"><span>Crop</span><input type="range" id="spCrop" min="15" max="80" step="1" value="35"><output id="spCropVal"></output></div>
+        <div class="spRow" id="spBgRow"><span>Background</span>
+          <select id="spBg"><option value="none">None — transparent</option><option value="rounded">Rounded tile</option><option value="circle">Circle</option></select>
+          <input type="color" id="spBgColor" value="#2b3142" aria-label="Background colour">
+        </div>
+        <div class="spRow"><span>Model facing</span>
+          <select id="spFacing">
+            <option value="0">As generated</option><option value="45">Turn 45°</option><option value="90">Turn 90°</option>
+            <option value="135">Turn 135°</option><option value="180">Turn 180°</option><option value="225">Turn 225°</option>
+            <option value="270">Turn 270°</option><option value="315">Turn 315°</option>
+          </select>
+        </div>
+        <div class="spSec" id="spAnimSec">Animation</div>
+        <div id="spAnims"></div>
+        <div class="spRow" id="spFramesRow"><span>Frames each</span>
+          <select id="spFrames"><option>4</option><option>6</option><option selected>8</option><option>12</option><option>16</option><option>24</option></select>
+        </div>
+        <label class="opt" id="spInPlaceRow"><input type="checkbox" id="spInPlace" checked> Keep in place <span class="hint">(remove root motion)</span></label>
+        <label class="opt" id="spSpinRow"><input type="checkbox" id="spSpin"> Spin animation <span class="hint">(turntable — coins, pickups)</span></label>
+        <div class="spRow" id="spSpinSecsRow"><span>One turn</span>
+          <select id="spSpinSecs"><option value="0.75">0.75 s</option><option value="1">1 s</option><option value="1.5">1.5 s</option><option value="2">2 s</option><option value="3">3 s</option></select>
+        </div>
+        <div class="spSec">Output</div>
+        <div class="spRow"><span>Frame size</span>
+          <div class="spSizes" id="spSizes">
+            <label><input type="checkbox" value="32"> 32</label><label><input type="checkbox" value="48"> 48</label>
+            <label><input type="checkbox" value="64"> 64</label><label><input type="checkbox" value="128" checked> 128</label>
+            <label><input type="checkbox" value="256"> 256</label><label><input type="checkbox" value="512"> 512</label>
+          </div>
+        </div>
+        <div class="spRow"><span>Shading</span>
+          <select id="spShade"><option value="lit">Lit (studio)</option><option value="toon">Toon (cel)</option><option value="flat">Flat colours</option></select>
+        </div>
+        <label class="opt"><input type="checkbox" id="spPixel"> Pixel art <span class="hint">(hard edges, no smoothing)</span></label>
+        <div class="spRow" id="spPixelRow"><span>Palette</span>
+          <select id="spPalette"><option value="0">Full colour</option><option value="64">64 colours</option><option value="32">32 colours</option><option value="16">16 colours</option><option value="8">8 colours</option></select>
+          <label class="spInline"><input type="checkbox" id="spOutline"> Outline</label>
+        </div>
+        <div class="spRow"><span>Padding</span><input type="range" id="spPad" min="0" max="20" step="1" value="6"><output id="spPadVal"></output></div>
+        <label class="opt"><input type="checkbox" id="spShadow"> Ground shadow</label>
+        <div class="spRow"><span>Layout</span>
+          <select id="spLayout"><option value="grid">Grid sheets — one per sheet</option><option value="atlas">Packed atlas — trimmed, fewer textures</option></select>
+        </div>
+        <div class="spRow"><span>Extras</span>
+          <div class="spSizes">
+            <label title="A matching normal-map image for 2D lighting"><input type="checkbox" id="spNormals"> Normal maps</label>
+            <label title="Outline shapes for physics, traced from each sprite"><input type="checkbox" id="spCollision"> Collision</label>
+            <label title="One overview image of everything in the zip"><input type="checkbox" id="spPrevImg"> Preview image</label>
+          </div>
+        </div>
+        <div class="spRow"><span>Name</span><input type="text" id="spName" spellcheck="false" aria-label="Pack name"></div>
+        <div class="spRow"><span>Godot folder</span><input type="text" id="spGodotPath" spellcheck="false"></div>
+        <div class="spSec">Colour variants <span class="hint">recoloured copies of every sheet</span></div>
+        <div id="spVariants"></div>
+        <button id="spAddVariant" class="spMini">+ Add colour variant</button>
+      </div>
+      <div class="spPreviewCol">
+        <div class="spSec">Preview <span class="hint" id="spPrevHint">first frame per direction · click one to play it</span></div>
+        <div id="spPreview"></div>
+        <div id="spPlayer"><canvas id="spPlayCanvas" width="160" height="160"></canvas><div class="hint" id="spPlayLabel"></div></div>
+        <div id="spVarStrip"></div>
+        <div id="spSummary"></div>
+      </div>
+    </div>
+    <div id="spPicker" hidden>
+      <div class="spPickHead"><b>Add models from your library</b> <span class="hint">rendered with the same view, sizes and settings</span></div>
+      <div id="spPickGrid"></div>
+      <div class="spPickFoot"><button id="spPickCancel">Cancel</button><button id="spPickAdd" disabled>Add</button></div>
+    </div>
+    <div id="spAnimPicker" class="spOverlay" hidden>
+      <div class="spPickHead"><b>Add animations to <span id="spAnimFor"></span></b>
+        <span class="hint">clips made for a different skeleton (another rig, Mixamo, Unreal, Blender…) are retargeted to this one</span></div>
+      <div id="spAnimList"></div>
+      <div class="spPickFoot">
+        <label class="spFileBtn" title="GLB, glTF or FBX — e.g. animations downloaded from Mixamo">From a file…<input type="file" id="spAnimFile" accept=".glb,.gltf,.fbx" multiple hidden></label>
+        <span class="spGrow"></span><button id="spAnimCancel">Cancel</button><button id="spAnimAdd" disabled>Add</button>
+      </div>
+    </div>
+    <div class="spFoot">
+      <div id="spProgress" hidden><div class="spBar"><div id="spBarFill"></div></div><span id="spProgText"></span></div>
+      <button id="spCancel">Cancel</button>
+      <button id="spGo">Render &amp; download</button>
+    </div>
+  </div>
+</div>
+
+<div id="confirmDlg" hidden>
+  <div id="confirmBox" role="alertdialog" aria-labelledby="confirmTitle" aria-describedby="confirmMsg">
+    <div id="confirmTitle"></div>
+    <div id="confirmMsg"></div>
+    <div class="modalBtns"><button id="confirmNo">Cancel</button><button id="confirmYes">OK</button></div>
+  </div>
+</div>
+
+<div id="lightbox" hidden>
+  <div id="lbTitle"></div>
+  <canvas id="lbCanvas"></canvas>
+</div>
+
+<div id="modal" hidden>
+  <div id="modalBox">
+    <div id="modalTitle"></div>
+    <div id="modalDesc"></div>
+    <div id="modalBody"></div>
+    <div id="modalCost"></div>
+    <div class="modalBtns"><button id="modalCancel">Cancel</button><button id="modalGo">Start</button></div>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+    "three": "/vendor/three.module.js",
+    "three/addons/": "/vendor/jsm/"
+} }
+</script>
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>

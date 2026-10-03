@@ -268,6 +268,12 @@ export function Toolbar() {
         >
           🕹 Sprite Puppeteer <span className="new-badge">New</span>
         </MenuItem>
+        <MenuItem
+          onClick={() => { trackEvent('meshforge_open', { placement: 'menu' }); window.open('/meshforge', '_blank', 'noopener') }}
+          title="MeshForge — image or prompt to a textured 3D model with your own fal.ai key; rig, animate and render sprite sheets. Opens in a new tab."
+        >
+          ◆ MeshForge (image → 3D) <span className="new-badge">New</span>
+        </MenuItem>
         <MenuItem onClick={() => useStore.getState().setHelpOpen(true)} title="Help & documentation — how features work, usage tips, and answers to common questions">
           ❓ Help &amp; Docs…
         </MenuItem>
@@ -439,6 +445,20 @@ export function Toolbar() {
       >
         <span aria-hidden="true">🕹</span>
         <span className="tb-new-tool-label">Sprite Puppeteer</span>
+        <span className="new-badge">New</span>
+      </a>
+      {/* MeshForge: image → 3D model → rig → sprites, with the visitor's own fal.ai key. Published
+          from meshforge-source/ by scripts/sync-meshforge.mjs; also a new tab. */}
+      <a
+        className="tb-new-tool tb-meshforge"
+        href="/meshforge"
+        target="_blank"
+        rel="noopener"
+        onClick={() => trackEvent('meshforge_open', { placement: 'toolbar' })}
+        title="MeshForge — turn a photo or a prompt into a textured 3D model (with your own fal.ai key), rig and animate it, then render sprite sheets. Opens in a new tab."
+      >
+        <span aria-hidden="true">◆</span>
+        <span className="tb-new-tool-label">MeshForge</span>
         <span className="new-badge">New</span>
       </a>
 

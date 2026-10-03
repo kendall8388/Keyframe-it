@@ -37,6 +37,15 @@ Keyframe.it runs entirely in a modern web browser. It is aimed at game developer
   The two tools are connected: the editor's Menu → Send to Sprite Puppeteer renders your
   clips as sprite sheets and opens them there as a character; Sprite Puppeteer's
   Export → Open in Keyframe.it brings a rigged sprite into the editor as bones and clips
+- MeshForge (https://www.keyframe.it.com/meshforge), image or text prompt → textured 3D
+  model on fal.ai with the visitor's OWN fal.ai API key (TRELLIS 2, Rodin, Hunyuan 3D,
+  Tripo, Meshy; from about $0.10 a model, paid to fal directly, no markup), then Meshy
+  auto-rig + 600+ animation clips, remesh, retexture, Mixamo/GLB/FBX animation retargeting,
+  OBJ/USDZ/STL exports and sprite sheets (side-scroller, top-down, isometric, up to 32
+  directions; Godot, Unity and TexturePacker files). The key stays in the browser and is
+  sent only to fal.ai. Without a key it runs in a free demo mode (sample model); the
+  viewer, exports and sprite packs never need a key. Its sprite dialog can hand the sheets
+  straight to Sprite Puppeteer ("Also open in Sprite Puppeteer")
 
 ## Pricing
 
@@ -439,4 +448,5 @@ moves with createMove instead.
 - Slot symbol animation (idle/win/drop/destroy, win FX): https://www.keyframe.it.com/slot-symbol-animation
 - Web app: https://www.keyframe.it.com/
 - Sprite Puppeteer (pixel-art sprites, rigged or sprite-sheet): https://www.keyframe.it.com/sprite-puppeteer
+- MeshForge (image/prompt → 3D model → rig → sprite sheets, bring your own fal.ai key): https://www.keyframe.it.com/meshforge
 - Live demo deep links: https://www.keyframe.it.com/?example=noir (also: monkey, cat, gem, coin, seven, bell, cherry)

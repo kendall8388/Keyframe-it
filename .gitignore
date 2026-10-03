@@ -20,3 +20,7 @@ noir_character_example.json
 # scripts/sync-sprite-puppeteer.mjs; the source folder's own dist/ is its single-file build
 public/sprite-puppeteer/
 sprite-puppeteer-source/dist/
+
+# MeshForge (browser edition): public/ copy is generated from meshforge-source/ by
+# scripts/sync-meshforge.mjs
+public/meshforge/
