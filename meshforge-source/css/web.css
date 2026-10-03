@@ -26,3 +26,16 @@
 #keyBox .modalBtns button:disabled { opacity: .6; cursor: progress; }
 #keyRemove[hidden] { display: none; }
 #spToPP { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-right: auto; cursor: pointer; white-space: nowrap; }
+/* "Use with AI" dialog (same look as the key dialog) */
+#aiUseDlg { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: center; justify-content: center; z-index: 80; }
+#aiUseDlg[hidden] { display: none; }
+#aiUseBox { width: 560px; max-width: 94vw; max-height: 92vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px; box-shadow: 0 12px 50px var(--shadow); font-size: 13px; line-height: 1.5; }
+#aiUseTitle { font-size: 15px; font-weight: 700; }
+#aiUseBox a { color: var(--accent); font-size: 12.5px; }
+#aiUseBox code { background: var(--panel2); padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+#aiUseBox textarea { width: 100%; box-sizing: border-box; font: 11.5px/1.4 ui-monospace, monospace; background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px; resize: vertical; margin: 6px 0; }
+.aiUseRow { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+#aiUseBox button { background: var(--panel2); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 12.5px; }
+#aiUseBox .modalBtns { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+#aiUseBox .keySpacer { flex: 1; }
+@media (max-width: 1100px) { #aiUseBtn { display: none; } }

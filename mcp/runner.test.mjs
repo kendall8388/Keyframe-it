@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ToolRunner, toContent, artDataUrl } from './runner.mjs'
+import { ToolRunner, toContent, artDataUrl, glbDataUrl } from './runner.mjs'
 import { EditorSession, editorUrl } from './session.mjs'
 import { advertisedTools } from './tools.mjs'
 import { createServer } from './server.mjs'
@@ -20,8 +20,8 @@ function fakeSession() {
     return { ok: true, method, args }
   } }
 }
-test('36 tools advertise strict input schemas and reject bad requests before browser use', async () => {
-  assert.equal(advertisedTools.length, 36)
+test('60 tools advertise strict input schemas and reject bad requests before browser use', async () => {
+  assert.equal(advertisedTools.length, 60)
   assert.ok(advertisedTools.every(t => !('target' in t) && !('method' in t)))
   const session = fakeSession(), runner = new ToolRunner(session)
   const result = await runner.call('keyframe_build_animation', { spec: { name: 'idle', duration: -2, poses: [] } })
@@ -62,7 +62,7 @@ test('MCP client can discover named tools and receives protocol-valid errors', a
   const [a, b] = InMemoryTransport.createLinkedPair()
   await Promise.all([server.connect(a), client.connect(b)])
   try {
-    assert.equal((await client.listTools()).tools.length, 36)
+    assert.equal((await client.listTools()).tools.length, 60)
     assert.equal((await client.callTool({ name: 'keyframe_call', arguments: { method: 'bad' } })).isError, true)
   } finally { await client.close(); await server.close() }
 })
@@ -150,5 +150,81 @@ test('one profile holds both pages; Sprite Puppeteer opens on the same site and 
   assert.ok(evals.includes('spritePuppeteer.ready'))
   await session.savePuppeteer(); await session.savePuppeteer()
   assert.equal(evals.filter(e => e === 'spritePuppeteer.saveProject').length, 1)
+  await session.close()
+})
+
+function fakeMeshforge() {
+  const calls = [], saves = []
+  return { calls, saves, dirty: false, async open() { calls.push('keyframe-open') }, async openPuppeteer() { calls.push('pp-open') },
+    async openMeshforge() { calls.push('mf-open'); return { async screenshot() { return Buffer.from('png') } } },
+    async saveMeshforge() { saves.push(this.dirty); this.dirty = false }, async meshforgeHandoff() { calls.push('handoff'); return { ok: true, visible: true } },
+    async invokeMeshforge(method, args) {
+      calls.push(method)
+      if (method === 'sessionInfo') return { ok: true, dirty: this.dirty }
+      if (method === 'buildAnimation' || method === 'bindRig' || method === 'addProp') this.dirty = true
+      if (method === 'saveProject') { this.dirty = false; return { ok: true, model: { id: 'abc123abc123' } } }
+      if (method === 'exportFile') return { ok: true, detail: { animations: ['idle'] }, artifact: { name: 'orc.glb', mimeType: 'model/gltf-binary', dataUrl: 'data:model/gltf-binary;base64,Z2xURg==' } }
+      if (method === 'renderContactSheet' || method === 'renderRig') return { ok: true, dataUrl: 'data:image/png;base64,iVBORw==' }
+      if (method === 'bad') return { ok: false, error: 'Unknown animation' }
+      return { ok: true, method, args }
+    } }
+}
+test('MeshForge tools drive their own page, report unsaved changes and save only when asked', async () => {
+  const session = fakeMeshforge(), runner = new ToolRunner(session)
+  const open = await runner.call('meshforge_open', { model: 'Orc' })
+  assert.deepEqual(open.structuredContent.args, ['Orc']); assert.equal(open.structuredContent.handoffTool, 'meshforge_open_result')
+  assert.equal((await runner.call('meshforge_open', {})).structuredContent.method, 'getState')
+  const spec = { name: 'chop', duration: 1, keys: [{ t: 0, bones: { upper_armR: { rest: true } } }, { t: 0.5, ease: 'easeOut', bones: { upper_armR: { aim: [0, 1, 0] }, spine1: { rot: { pitch: 10 } } }, root: { move: [0, 0.2, 0] } }] }
+  const built = await runner.call('meshforge_build_animation', { spec, replace: true })
+  assert.deepEqual(built.structuredContent.args, [spec, { replace: true }])
+  assert.match(built.structuredContent.unsaved, /meshforge_save/)
+  assert.deepEqual(session.saves, [])
+  assert.equal((await runner.call('meshforge_contact_sheet', { animation: 'chop' })).content[0].type, 'image')
+  const joints = await runner.call('meshforge_set_joints', { joints: { handR: [0.6, 0.9, 0.1] }, mirror: false })
+  assert.deepEqual(joints.structuredContent.args, [{ handR: [0.6, 0.9, 0.1] }, { mirror: false }])
+  const prop = await runner.call('meshforge_add_prop', { name: 'axe', parent: 'handR', select: { box: { min: [0.5, 1.3, -0.2], max: [1, 1.9, 0.4] } } })
+  assert.equal(prop.structuredContent.method, 'addProp')
+  assert.equal((await runner.call('meshforge_save', { name: 'Orc rigged' })).structuredContent.model.id, 'abc123abc123')
+  assert.equal(session.calls.includes('keyframe-open') || session.calls.includes('pp-open'), false)
+  assert.equal((await runner.call('meshforge_call', { method: 'bad' })).isError, true)
+  assert.equal((await runner.call('meshforge_screenshot', {})).content[0].type, 'image')
+  assert.equal((await runner.call('meshforge_open_result', {})).structuredContent.visible, true)
+})
+test('MeshForge schemas reject bad input before the browser is touched', async () => {
+  const session = fakeMeshforge(), runner = new ToolRunner(session)
+  for (const [name, args] of [['meshforge_build_animation', { spec: { name: 'x', duration: 1, keys: [] } }], ['meshforge_build_animation', { spec: { name: 'x', duration: 1, keys: [{ t: 0, bones: { a: { aim: [1, 2] } } }] } }],
+    ['meshforge_start_rig', { template: 'octopus' }], ['meshforge_set_joints', { joints: {} }], ['meshforge_render_frame', { view: 'under' }], ['meshforge_export', { format: 'fbx' }],
+    ['meshforge_add_prop', { name: 'axe' }], ['meshforge_import_model', {}], ['meshforge_open_model', {}]])
+    assert.equal((await runner.call(name, args)).isError, true, name)
+  assert.deepEqual(session.calls, [])
+})
+test('MeshForge exports become .glb files, and models load from disk', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'keyframe-mcp-mf-'))
+  try {
+    const session = fakeMeshforge(), runner = new ToolRunner(session, folder)
+    const glb = await runner.call('meshforge_export', {})
+    assert.equal(glb.content[1].type, 'resource_link'); assert.equal(glb.structuredContent.mimeType, 'model/gltf-binary')
+    assert.equal((await readFile(glb.structuredContent.path)).toString(), 'glTF')
+    const file = join(folder, 'hero.glb'); await writeFile(file, 'glTF')
+    assert.equal(await glbDataUrl(file), 'data:model/gltf-binary;base64,Z2xURg==')
+    const imported = await runner.call('meshforge_import_model', { path: file })
+    assert.equal(imported.structuredContent.method, 'importModel'); assert.deepEqual(imported.structuredContent.args, ['data:model/gltf-binary;base64,Z2xURg==', { name: 'hero.glb' }])
+    const notGlb = join(folder, 'hero.fbx'); await writeFile(notGlb, 'x')
+    assert.equal((await runner.call('meshforge_import_model', { path: notGlb })).isError, true)
+  } finally { await rm(folder, { recursive: true, force: true }) }
+})
+test('MeshForge opens at /meshforge/ in the same profile and saves on close only when dirty', async () => {
+  const gotos = [], evals = []
+  let dirty = true
+  const makePage = () => { let current = 'about:blank'; return { isClosed: () => false, url: () => current, async goto(url) { gotos.push(url); current = url }, async waitForFunction() {},
+    async evaluate(_fn, { global, method }) { evals.push(`${global}.${method}`); if (method === 'sessionInfo') return { ok: true, dirty }; if (method === 'saveProject') { dirty = false; return { ok: true, model: { id: 'm1' } } } return { ok: true } },
+    async bringToFront() {} } }
+  const chromium = { async launchPersistentContext() { let closeHandler; return { on(_e, cb) { closeHandler = cb }, pages: () => [], newPage: async () => makePage(), async close() { closeHandler() } } } }
+  const session = new EditorSession(chromium, { KEYFRAME_URL: 'http://localhost:5173/', KEYFRAME_PROFILE_DIR: join(tmpdir(), 'kf-mf-profile') })
+  await session.openMeshforge()
+  assert.equal(gotos[0], 'http://localhost:5173/meshforge/')
+  assert.ok(evals.includes('meshforge.ready'))
+  await session.saveMeshforge(); await session.saveMeshforge()
+  assert.equal(evals.filter(e => e === 'meshforge.saveProject').length, 1)
   await session.close()
 })

@@ -26,6 +26,15 @@ export async function artDataUrl(path) {
   if (info.size > ART_MAX) throw new Error('That file is over 40 MB')
   return `data:${type};base64,${(await readFile(path)).toString('base64')}`
 }
+/* MeshForge imports .glb models from the user's disk */
+const GLB_MAX = 200 * 1024 * 1024
+export async function glbDataUrl(path) {
+  if (extname(path).toLowerCase() !== '.glb') throw new Error('MeshForge imports .glb files')
+  const info = await stat(path)
+  if (!info.isFile()) throw new Error(`${path} is not a file`)
+  if (info.size > GLB_MAX) throw new Error('That file is over 200 MB')
+  return `data:model/gltf-binary;base64,${(await readFile(path)).toString('base64')}`
+}
 export class ToolRunner {
   constructor(session, outputDir = process.env.KEYFRAME_EXPORT_DIR || join(homedir(), '.keyframe-mcp', 'exports')) {
     this.session = session
@@ -44,6 +53,7 @@ export class ToolRunner {
     if (!definition) throw new Error(`Unknown tool: ${name}`)
     if (!definition.validate(args)) throw new Error(`Invalid arguments: ${ajv.errorsText(definition.validate.errors)}`)
     if (definition.target === 'puppeteer') return this.dispatchPuppeteer(name, definition, args)
+    if (definition.target === 'meshforge') return this.dispatchMeshforge(name, definition, args)
     const page = await this.session.open(name === 'keyframe_open' ? args.url : undefined)
     if (name === 'keyframe_open_result') return toContent(await this.session.handoff())
     if (name === 'keyframe_screenshot') return { content: [{ type: 'image', mimeType: 'image/png', data: (await page.screenshot({ type: 'png' })).toString('base64') }] }
@@ -75,6 +85,28 @@ export class ToolRunner {
     }
     if (result?.artifact && result.ok !== false) return this.writeArtifact(result)
     return toContent(name === 'puppeteer_open' ? { ...result, profile: this.session.profile, visible: !this.session.headless, handoffTool: 'puppeteer_open_result' } : result)
+  }
+  /* MeshForge: a third page in the same profile, driven through window.meshforge. Its saves write a
+     whole model into the library, so they happen on meshforge_save, on handoff and on close — not
+     after every call (results say when there are unsaved changes). */
+  async dispatchMeshforge(name, definition, args) {
+    const page = await this.session.openMeshforge()
+    if (name === 'meshforge_open_result') return toContent(await this.session.meshforgeHandoff())
+    if (name === 'meshforge_screenshot') return { content: [{ type: 'image', mimeType: 'image/png', data: (await page.screenshot({ type: 'png' })).toString('base64') }] }
+    let method = definition.method, callArgs
+    if (name === 'meshforge_call') { method = args.method; callArgs = args.args ?? [] }
+    else if (name === 'meshforge_open') { method = args.model ? 'openModel' : 'getState'; callArgs = args.model ? [args.model] : [] }
+    else if (name === 'meshforge_import_model') { method = 'importModel'; callArgs = [await glbDataUrl(resolve(args.path)), { name: args.name || basename(args.path) }] }
+    else if (name === 'meshforge_generate') { method = 'generateModel'; callArgs = [{ image: await artDataUrl(resolve(args.image)), name: basename(args.image), model: args.model, options: args.options, confirmCost: args.confirmCost }] }
+    else callArgs = definition.args(args)
+    const result = await this.session.invokeMeshforge(method, callArgs)
+    if (result?.artifact && result.ok !== false) return this.writeArtifact(result)
+    let out = result
+    if (result && typeof result === 'object' && !Array.isArray(result) && result.ok !== false && !result.dataUrl) {
+      const info = await this.session.invokeMeshforge('sessionInfo')
+      if (info?.dirty) out = { ...result, unsaved: 'Changes are in the viewer only: meshforge_save keeps them in the library.' }
+    }
+    return toContent(name === 'meshforge_open' ? { ...out, profile: this.session.profile, visible: !this.session.headless, handoffTool: 'meshforge_open_result' } : out)
   }
   async writeArtifact(result) {
     const artifact = result.artifact

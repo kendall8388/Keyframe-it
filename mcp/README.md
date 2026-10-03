@@ -1,6 +1,6 @@
 # keyframe-mcp
 
-Create, inspect and export 2D skeletal animations in [Keyframe.it](https://www.keyframe.it.com/), and rig, animate, play-test and export pixel-art sprites in [Sprite Puppeteer](https://www.keyframe.it.com/sprite-puppeteer), from any MCP client.
+Create, inspect and export 2D skeletal animations in [Keyframe.it](https://www.keyframe.it.com/), rig, animate, play-test and export pixel-art sprites in [Sprite Puppeteer](https://www.keyframe.it.com/sprite-puppeteer), and rig and animate 3D models in [MeshForge](https://www.keyframe.it.com/meshforge), from any MCP client.
 
 ## Install
 
@@ -21,6 +21,8 @@ Version 0.2.0 adds persistent projects, named tools with validated schemas, comp
 Version 0.2.1 adds ownership metadata for the official MCP Registry, where the server is listed as `io.github.kendall8388/keyframe`.
 
 Version 0.3.0 adds 18 `puppeteer_*` tools for Sprite Puppeteer: sample and your own characters, camera sets and directions, contact sheets, keyframed moves, and sheet, Godot, Unity, GameMaker, PNG-frame, Spine, GIF and project exports.
+
+Version 0.4.0 adds 24 `meshforge_*` tools for MeshForge: rig a 3D model in the browser (template skeleton, joints read off a measuring grid, automatic skin weights), give held props their own rigid bone, animate from keyframe specs written in character space, judge motion from contact sheets and measurements, save to the library and export GLB.
 
 ## Workflow
 
@@ -95,6 +97,48 @@ Example move for the sample golem (`puppeteer_open {sample:"golem"}` first):
 | `puppeteer_screenshot` / `puppeteer_open_result` | The page, and handoff to visible Chrome |
 
 The page's API is `window.spritePuppeteer`; any browser automation can call it directly. See [llms.txt](https://www.keyframe.it.com/llms.txt).
+
+## MeshForge
+
+[MeshForge](https://www.keyframe.it.com/meshforge) turns images into 3D models (on the user's own fal.ai key) and rigs, animates and renders them in the browser. It opens as a third page in the same connector profile; a new profile starts with an example orc (rigged, 18 animations). Positions and directions are in **character space**: +x the character's right, +y up from the floor, +z the way it faces, in metres.
+
+Animate a rigged model:
+
+1. `meshforge_open` (optionally `{model:"Orc"}`), `meshforge_models`, `meshforge_open_model`, or `meshforge_import_model {path:"/abs/path/hero.glb"}`.
+2. Read `meshforge_animation_guide` once: it explains the spec and lists the skeleton with each bone's rest aim.
+3. `meshforge_build_animation` with keys whose bones take `{aim:[x,y,z]}` (point the bone that way), `{rot:{yaw,pitch,roll}}` (degrees from rest) or `{rest:true}`. Feet stay on the floor automatically; `root.move[1]` is jump height.
+4. Judge it with `meshforge_contact_sheet` (front and side) and the measurements in the result (`feetToFloor`, `footSlide`, `loopGap`); refine with `replace:true`.
+5. `meshforge_save` keeps it in the library; `meshforge_export` writes a .glb.
+
+Rig an unrigged model (free, no API key):
+
+1. `meshforge_start_rig {template:"humanoid"}` (or quadruped, chain) fits a skeleton to the mesh.
+2. `meshforge_render_rig` shows the joints over a measuring grid from the front and side. Read the right coordinates off the grid and fix joints with `meshforge_set_joints {joints:{forearmR:[0.55,0.74,0.05]}}` (mirrored by default). Joints belong inside the body.
+3. Props: `meshforge_add_prop {name:"axe", parent:"handR", select:{capsule:{a:[…],b:[…],radius:0.08}}}`. Preview a selection first with `meshforge_render_rig {select:…}` (orange); added props show purple.
+4. `meshforge_bind_rig`, then test with an animation and save.
+
+Example (the example orc, `meshforge_open {model:"Orc"}` first):
+
+```json
+{"spec":{"name":"chop","duration":1.2,"keys":[{"t":0,"bones":{"upper_armR":{"rest":true},"forearmR":{"rest":true},"spine1":{"rest":true}}},{"t":0.45,"ease":"easeOut","bones":{"upper_armR":{"aim":[0.3,1,-0.4]},"forearmR":{"aim":[0,0.3,-1]},"spine1":{"rot":{"pitch":-12,"yaw":-15}}}},{"t":0.65,"ease":"easeIn","bones":{"upper_armR":{"aim":[0.2,-0.3,1]},"forearmR":{"aim":[0,-0.8,1]},"spine1":{"rot":{"pitch":20,"yaw":10}}}},{"t":1.2,"bones":{"upper_armR":{"rest":true},"forearmR":{"rest":true},"spine1":{"rest":true}}}]}}
+```
+
+| Tool | Purpose |
+| --- | --- |
+| `meshforge_open` | Open MeshForge, optionally a library model |
+| `meshforge_methods` / `meshforge_call` | Every scripting method, and a generic call |
+| `meshforge_state` / `meshforge_models` / `meshforge_open_model` | The open model, the library, opening one |
+| `meshforge_import_model` | A .glb from disk into the library |
+| `meshforge_generate` / `meshforge_wait` | Image → 3D on the user's fal.ai key (paid: needs `confirmCost:true`) |
+| `meshforge_skeleton` / `meshforge_animation_guide` | Bones in character space; how to write a spec |
+| `meshforge_build_animation` | Keyframe spec → animation, with measurements |
+| `meshforge_contact_sheet` / `meshforge_render_frame` / `meshforge_inspect` | Frames as images; numbers |
+| `meshforge_start_rig` / `meshforge_render_rig` / `meshforge_set_joints` / `meshforge_bind_rig` | Rigging in the browser |
+| `meshforge_add_prop` | A rigid bone for a held weapon or shield (draft or bound rig) |
+| `meshforge_save` / `meshforge_export` | Library entry; .glb file |
+| `meshforge_screenshot` / `meshforge_open_result` | The page, and handoff to visible Chrome |
+
+Unlike the other pages, MeshForge doesn't save after every call (a save writes a whole model): results say `unsaved` until `meshforge_save`, and the connector saves on handoff and shutdown. The page's API is `window.meshforge`.
 
 ## Storage and handoff
 

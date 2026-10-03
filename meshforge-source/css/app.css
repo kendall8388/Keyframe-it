@@ -649,3 +649,38 @@ select.vbtn { width: auto; padding: 8px 10px; }
 #spPickAdd:disabled, #spAnimAdd:disabled { opacity: .45; cursor: not-allowed; }
 #spBgColor { width: 34px; height: 26px; padding: 0; border: 1px solid var(--border); border-radius: 5px; background: none; flex: none; }
 .spPrevErr { grid-column: 1 / -1; color: var(--err); font-size: 12.5px; padding: 12px; border: 1px dashed var(--err); border-radius: 8px; }
+
+/* rig + AI animator panels (same look as the animation editor) */
+.sidePanel {
+  position: absolute; top: 14px; left: 14px; width: 268px; max-height: calc(100% - 90px);
+  overflow-y: auto; background: var(--popover); backdrop-filter: blur(8px);
+  border: 1px solid var(--border); border-radius: 12px; padding: 12px;
+  display: flex; flex-direction: column; gap: 7px; font-size: 12px; z-index: 6;
+}
+.sidePanel[hidden], .sidePanel [hidden] { display: none !important; }
+.sidePanel > div:not(.epTitle):not(.epHint2):not(.lrow):not(.epRow):not(.seg) { display: flex; flex-direction: column; gap: 7px; }
+.sidePanel .lrow { display: grid; grid-template-columns: 74px 1fr; align-items: center; gap: 8px; color: var(--muted); }
+.sidePanel input[type=range] { width: 100%; accent-color: var(--accent); }
+.sidePanel select, .sidePanel input[type=text], .sidePanel input[type=password], .sidePanel textarea {
+  font-size: 12px; padding: 5px 7px; width: 100%; box-sizing: border-box;
+  background: var(--panel2); border: 1px solid var(--border); color: var(--text); border-radius: 6px;
+}
+.sidePanel textarea { resize: vertical; font-family: inherit; }
+.sidePanel .opt { margin: 0; font-size: 12px; }
+.sidePanel .spClose { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 14px; }
+.sidePanel .spClose:hover { color: var(--err); }
+.epBtn.accent { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.epBtn.accent:hover { filter: brightness(1.1); }
+.epBtn:disabled { opacity: 0.6; cursor: default; }
+#aiProvider { display: flex; }
+#aiProvider button { flex: 1; }
+#aiChips { display: flex; flex-wrap: wrap; gap: 4px; }
+#aiChips button { font-size: 11px; padding: 3px 7px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--border); color: var(--muted); cursor: pointer; }
+#aiChips button:hover { color: var(--text); border-color: var(--accent); }
+#aiStatus.err { color: var(--err); }
+#aiRefineBox { flex-direction: row !important; }
+#aiRefineBox input { flex: 1; }
+@container (max-width: 820px) { .sidePanel { top: 62px; max-height: calc(100% - 140px); } }
+@container (max-width: 520px) { .sidePanel { top: 108px; } }
+.sidePanel #aiChips { flex-direction: row !important; flex-wrap: wrap; }
+.sidePanel #aiChips button { flex: 0 0 auto; }

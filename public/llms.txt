@@ -45,7 +45,10 @@ Keyframe.it runs entirely in a modern web browser. It is aimed at game developer
   directions; Godot, Unity and TexturePacker files). The key stays in the browser and is
   sent only to fal.ai. Without a key it runs in a free demo mode (sample model); the
   viewer, exports and sprite packs never need a key. Its sprite dialog can hand the sheets
-  straight to Sprite Puppeteer ("Also open in Sprite Puppeteer")
+  straight to Sprite Puppeteer ("Also open in Sprite Puppeteer"). Free in-browser rigging (template skeleton,
+  automatic skin weights, rigid prop bones for weapons, weight painting), an AI animator
+  (describe a move; the visitor's Anthropic or fal key) and a scripting API for AI agents
+  (window.meshforge; MCP meshforge_* tools)
 
 ## Pricing
 
@@ -82,6 +85,17 @@ puppeteer_set_view, puppeteer_settings, puppeteer_move_guide, puppeteer_create_m
 puppeteer_contact_sheet, puppeteer_render_frame, puppeteer_load_image {path} (a sprite from
 the user's disk), puppeteer_export, puppeteer_list_projects, puppeteer_open_project,
 puppeteer_save, puppeteer_screenshot and puppeteer_open_result. See "Sprite Puppeteer for
+AI agents" below.
+
+Connector 0.4.0 adds 24 meshforge_* tools for MeshForge (3D), a third page in the same
+profile: meshforge_open {model?} (call first), meshforge_methods, meshforge_call,
+meshforge_state, meshforge_models, meshforge_open_model, meshforge_import_model {path},
+meshforge_generate / meshforge_wait (paid, needs confirmCost:true), meshforge_skeleton,
+meshforge_animation_guide, meshforge_build_animation, meshforge_contact_sheet,
+meshforge_render_frame, meshforge_inspect, meshforge_start_rig, meshforge_render_rig,
+meshforge_set_joints, meshforge_add_prop, meshforge_bind_rig, meshforge_save,
+meshforge_export, meshforge_screenshot and meshforge_open_result. MeshForge saves only on
+meshforge_save, handoff and shutdown (results say "unsaved" until then). See "MeshForge for
 AI agents" below.
 
 Everything below works either way — through the MCP server, or by driving
@@ -439,6 +453,69 @@ In Play mode, a looping move that is not movement (Hover, a spin, a looping cust
 plays twice and returns to idle; any other move or an arrow key takes over immediately.
 The in-page "Describe a move" button needs claude.ai; on keyframe.it.com an agent drafts
 moves with createMove instead.
+
+## MeshForge for AI agents
+
+MeshForge (https://www.keyframe.it.com/meshforge) makes 3D models from images on the
+visitor's own fal.ai key, and rigs, animates and renders them in the browser for free. Its
+scripting API is `window.meshforge` (MCP: meshforge_* tools). Every method is async, returns
+JSON and throws with a message that says what to do; images come back as {dataUrl}, files as
+{artifact}. Call `help()` for every method. A first visit has an example orc in the library
+(rigged in Blender with an axe bone, 18 animations).
+
+Space: every position and direction is in CHARACTER space: +x = the character's right,
++y = up (0 = the floor under the model), +z = the way it faces; metres.
+
+Animate (any rigged model: MeshForge, Meshy, Mixamo, Blender):
+- getSkeleton(): bones with parent, role (hips, spine, l_upperarm…), joint position and
+  rest aim (the direction the bone points at rest).
+- animationGuide(): the full spec, anatomy and timing advice, and the skeleton. Read once.
+- buildAnimation(spec, {replace}): spec = {name, duration, loop, keys: [{t, ease, root:
+  {move: [x,y,z], turn: {yaw,pitch,roll}}, bones: {<bone>: {aim: [x,y,z], twist} |
+  {rot: {yaw, pitch, roll}} | {rest: true}}}]}. aim points a bone along a direction whatever
+  its parents do (arms, legs, props); rot turns it from rest in degrees, carried by its
+  parents (hips, spine, head): yaw + = toward the character's left, pitch + = forward/down,
+  roll + = toward its right. Feet are kept on the floor automatically (root.move[1] = jump
+  height). ease shapes the motion into a key: linear, easeIn, easeOut, easeInOut, step.
+  Returns warnings and measurements: feetToFloor, footSlide, loopGap, bonesMoving.
+- renderContactSheet({animation, samples, views: [front, side, threeQuarter, back, top…],
+  size}) — the way to judge motion. renderFrame({animation, time, view, size}),
+  inspectAnimation(name), applyPose(bones) for a single held pose.
+
+Rig an unrigged model (free):
+- startRig({template: humanoid|quadruped|chain, facing: +z|-z|+x|-x}) fits a skeleton.
+- renderRig({views, size, select}) draws the joints on front and side views over a
+  measuring grid: read coordinates off the grid (in the front view the character's right is
+  on the picture's LEFT). setRigJoints({name: [x,y,z]}, {mirror: true}) fixes them; joints
+  go INSIDE the body. getRigJoints() lists them with what each one is.
+- addProp({name, parent, select}): a rigid bone for a held axe, sword or shield (draft or
+  bound rig). select: {box: {min, max}} | {sphere: {center, radius}} |
+  {capsule: {a, b, radius}} | {piece: [x,y,z]} | {any: [...]}, optional minus. The selection
+  grows along the prop by itself. renderRig({select}) previews a selection in orange; props
+  show purple.
+- bindRig() builds bones and automatic skin weights (visibility-tested nearest bone, soft
+  joints), retargeting existing animations where it can. paintWeights and weightSummary fix
+  and check skinning.
+- saveProject({name}) keeps the model in the library; exportFile({format: 'glb'}).
+
+Recipe (rig a generated character and give it an attack):
+
+    await meshforge.ready();
+    await meshforge.openModel('my orc');
+    await meshforge.startRig({template: 'humanoid'});
+    await meshforge.renderRig();                       // look, then:
+    await meshforge.setRigJoints({upper_armR: [0.42, 1.16, 0.02], forearmR: [0.55, 0.74, 0.05]});
+    await meshforge.addProp({name: 'axe', parent: 'handR', select: {capsule: {a: [0.86, 0.4, 0.2], b: [0.6, 1.5, 0.06], radius: 0.085}}});
+    await meshforge.bindRig();
+    const g = await meshforge.animationGuide();
+    await meshforge.buildAnimation({name: 'chop', duration: 1.2, keys: [/* … */]});
+    await meshforge.renderContactSheet({animation: 'chop'});
+    await meshforge.saveProject({name: 'Orc rigged'});
+
+In the page, the same tools are buttons: 🦴 Rig it (place skeleton, ✨ place joints with AI,
+paint props, bind, test pose, paint weights) and ✨ AI animate (describe a move; uses the
+visitor's Anthropic key — shared with Keyframe.it's AI tools — or fal key, with refine and
+an optional self-check where the model looks at frames of its own result).
 
 ## Links
 

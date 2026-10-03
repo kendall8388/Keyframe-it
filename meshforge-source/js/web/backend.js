@@ -280,9 +280,17 @@ async function fileResponse(blob, name, method, dl) {
   return new Response(method === 'HEAD' ? null : blob, { status: 200, headers });
 }
 
+async function checkGlb(f) {
+  if (f.size > 200 * 1024 * 1024) throw new HttpError(400, 'File too large (max 200 MB)');
+  const magic = new TextDecoder().decode(new Uint8Array(await f.slice(0, 4).arrayBuffer()));
+  if (magic !== 'glTF') throw new HttpError(400, 'Not a valid GLB file (bad magic bytes)');
+  if (f.name && !f.name.toLowerCase().endsWith('.glb')) throw new HttpError(400, 'Only .glb files can be imported');
+  return new Blob([f], { type: 'model/gltf-binary' });
+}
+
 /* ---------------- the router ---------------- */
 let animationsFull = null;
-const ROUTES = /^\/api\/(config|balance|jobs|concepts|clips|import)(\/|$)/;
+const ROUTES = /^\/api\/(config|balance|jobs|concepts|clips|import|llm)(\/|$)/;
 export const isApiPath = p => ROUTES.test(p);
 
 export async function handle(request) {
@@ -308,7 +316,15 @@ async function route(request) {
         views: key in P.VIEW_SUPPORT ? { positional: !!P.VIEW_SUPPORT[key].positional } : null,
       })),
       animations: P.ANIMATIONS, animations_full: animationsFull,
+      llm_models: Object.entries(P.LLM_MODELS).map(([id, label]) => ({ id, label })), has_fal_key: !!getKey(),
     });
+  }
+  if (path === '/api/llm' && method === 'POST') {
+    // the AI animator's text model, through fal.ai with the visitor's key
+    const key = getKey();
+    if (!key) throw new HttpError(400, 'Add your fal.ai key (🔑 fal key, top right) to animate with it, or use an Anthropic key');
+    const body = await request.json();
+    try { return json(await P.askLlm(key, body)); } catch (e) { throw new HttpError(502, String(e.message || e).slice(0, 500)); }
   }
   if (path === '/api/balance') return json({ available: false, reason: 'web', checked_at: now() });
 
@@ -408,21 +424,35 @@ async function route(request) {
     if (method === 'DELETE') { await DB.del('jobs', j.id); await DB.delJobFiles(j.id); return json({ ok: true }); }
   }
   if (path === '/api/import' && method === 'POST') {
-    const f = (await request.formData()).get('model_file');
+    // also how MeshForge saves an edited, rigged or animated model: optional name, label, source_job
+    const form = await request.formData();
+    const f = form.get('model_file');
     if (!(f instanceof Blob)) throw new HttpError(400, 'No file');
+    const glb = await checkGlb(f);
     const name = f.name || 'model.glb';
-    if (!name.toLowerCase().endsWith('.glb')) throw new HttpError(400, 'Only .glb files can be imported');
-    if (f.size > 200 * 1024 * 1024) throw new HttpError(400, 'File too large (max 200 MB)');
-    const magic = new TextDecoder().decode(new Uint8Array(await f.slice(0, 4).arrayBuffer()));
-    if (magic !== 'glTF') throw new HttpError(400, 'Not a valid GLB file (bad magic bytes)');
     const id = newId();
-    await DB.putFile(id, 'model.glb', new Blob([f], { type: 'model/gltf-binary' }));
+    await DB.putFile(id, 'model.glb', glb);
+    const edited = form.get('label') != null;
+    const display = String(form.get('name') || '').replace(/[\x00-\x1f]/g, '').trim().slice(0, 120);
+    const source = String(form.get('source_job') || '');
     const job = {
-      id, status: 'done', message: 'Imported', model: 'import', model_label: 'Imported', options: {}, input_image: null,
-      original_name: name, created_at: now(), finished_at: now(), est_cost_usd: 0, files: { glb: 'model.glb' },
+      id, status: 'done', message: edited ? 'Saved' : 'Imported', model: edited ? 'edit' : 'import',
+      model_label: edited ? String(form.get('label')).slice(0, 60) || 'Edited in MeshForge' : 'Imported', options: {}, input_image: null,
+      original_name: name, ...(display ? { name: display } : {}), ...(/^[0-9a-f]{12}$/.test(source) ? { source_job: source } : {}),
+      created_at: now(), finished_at: now(), est_cost_usd: 0, files: { glb: 'model.glb' },
     };
     await DB.put('jobs', job);
     return json(job);
+  }
+  if ((m = path.match(/^\/api\/jobs\/([0-9a-f]{12})\/model$/)) && method === 'PUT') {
+    // save over a model MeshForge saved before (never over a generated one: those cost money)
+    const j = await DB.get('jobs', m[1]);
+    if (!j) throw new HttpError(404, 'No such job');
+    if (j.model !== 'edit') throw new HttpError(400, 'Only models saved from MeshForge can be replaced; save a new one instead');
+    const f = (await request.formData()).get('model_file');
+    if (!(f instanceof Blob)) throw new HttpError(400, 'No file');
+    await DB.putFile(j.id, 'model.glb', await checkGlb(f));
+    return json(await DB.modify('jobs', j.id, cur => cur && { ...cur, finished_at: now(), files: { glb: 'model.glb', ...(cur.files?.thumbnail ? { thumbnail: cur.files.thumbnail } : {}) } }));
   }
 
   // ---- concept images ----

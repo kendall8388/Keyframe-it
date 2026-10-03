@@ -6,6 +6,7 @@
 import { handle, isApiPath, resumeJobs, seedExample } from './backend.js';
 import { S } from '../state.js';
 import { initKeyUI } from './keyui.js';
+import { initUseAi } from './useai.js';
 import { initPuppeteerSink } from './puppeteer.js';
 
 const realFetch = window.fetch.bind(window);
@@ -34,10 +35,12 @@ async function serviceWorker() {
 
 // first visit: put the example orc in the library (fetched alongside the worker's start-up) and show it
 const seeding = seedExample().catch(e => { console.warn('MeshForge: could not add the example model', e); return null; });
+window.__meshforgeSeed = seeding;  // agents (window.meshforge.ready) wait for it
 const swOk = await serviceWorker();
 const early = await Promise.race([seeding, new Promise(res => setTimeout(() => res('late'), 3000))]);
 if (early && early !== 'late') S.selectedJob = early;
 initKeyUI();
+initUseAi();
 await import('../main.js');
 if (early === 'late') {
   // slow connection: the app has started; show the example once it has arrived (unless they've picked something)

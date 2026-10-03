@@ -70,6 +70,7 @@ async function refreshJobs() {
     return;
   }
   jobsById = Object.fromEntries(jobsList.map(j => [j.id, j]));
+  S.libReady = true;
   const active =jobsList.some(j => j.status === 'queued' || j.status === 'generating');
   refreshJobs._t = setTimeout(refreshJobs, active ? 2500 : 10000);
   // a paid run just finished → the wallet changed (fal's ledger lags a little)
@@ -221,6 +222,10 @@ function selectJobView(j) {
   showModel(`/api/jobs/${j.id}/file/${j.files.glb}`, () => {
     if (!j.files.thumbnail) captureThumbnail(j.id);
   }, j);
+  buildJobBar(j);
+}
+// the downloads menu and actions under the viewer, for the job shown
+function buildJobBar(j) {
   const bar = $('dlBar'); bar.style.display = 'flex'; bar.innerHTML = '';
   const entries = Object.entries(j.files).filter(([k]) => k !== 'thumbnail');
   const wrap = document.createElement('div');
@@ -268,10 +273,12 @@ function selectJobView(j) {
   wrap.append(dlBtn, menu);
   bar.appendChild(wrap);
   const acts = [
-    ['🦴 Rig / Animate', openRigModal],
+    ['🦴 Rig it', async () => (await import('./rigui.js')).openRigPanel()],
+    ['✨ AI animate', async () => (await import('./aianim.js')).openAiPanel()],
+    ['☁ Meshy rig', openRigModal],
     ['🔧 Remesh', openRemeshModal],
     ['🎨 Retexture', openRetexModal],
-    ['🎞 Sprite sheet', openSpriteDialog],
+    ['🎞 Sprites', openSpriteDialog],
   ];
   for (const [label, fn] of acts) {
     const b = document.createElement('button');
@@ -322,4 +329,4 @@ async function captureThumbnail(jobId) {
   if (res.ok) refreshJobs();
 }
 
-export { downloadName, fileBase, jobsById, refreshJobs };
+export { buildJobBar, downloadName, fileBase, jobsById, refreshJobs };

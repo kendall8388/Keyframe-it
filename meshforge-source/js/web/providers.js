@@ -295,3 +295,36 @@ export function planDownloads(result) {
   }
   return plan;
 }
+
+// ---------- text models (the AI animator) ----------
+export const LLM_ENDPOINT = 'openrouter/router';
+export const LLM_MODELS = {
+  'anthropic/claude-opus-5.5': 'Claude Opus 5.5 — best',
+  'anthropic/claude-sonnet-5.5': 'Claude Sonnet 5.5 — balanced',
+  'google/gemini-3.8-flash': 'Gemini 3.8 Flash — cheapest',
+  'openai/gpt-6.1-sol': 'GPT-6.1 Sol',
+};
+/** One chat completion through fal's OpenRouter router (queue API). Returns { output, usage }. */
+export async function askLlm(key, { model, system, prompt, max_tokens = 16000 }) {
+  if (!LLM_MODELS[model]) throw new FalError(`Unknown model '${model}'`);
+  const H = authHeaders(key);
+  const r = await fetch(`${QUEUE_BASE}/${LLM_ENDPOINT}`, {
+    method: 'POST', headers: { ...H, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, system_prompt: String(system).slice(0, 200000), prompt: String(prompt).slice(0, 200000), max_tokens: Math.max(256, Math.min(64000, max_tokens | 0)), temperature: 0.7 }),
+  });
+  await raiseFor(r, 'AI request');
+  const { status_url: statusUrl, response_url: responseUrl } = await r.json();
+  const t0 = Date.now();
+  for (;;) {
+    await new Promise(res => setTimeout(res, 1500));
+    const s = await fetch(statusUrl, { headers: H });
+    await raiseFor(s, 'AI status');
+    if ((await s.json()).status === 'COMPLETED') break;
+    if (Date.now() - t0 > 600000) throw new FalError('The AI model took too long (10 min)');
+  }
+  const res = await fetch(responseUrl, { headers: H });
+  await raiseFor(res, 'AI result');
+  const body = await res.json();
+  if (body.error) throw new FalError(String(body.error).slice(0, 500));
+  return { output: body.output || '', usage: body.usage || null };
+}

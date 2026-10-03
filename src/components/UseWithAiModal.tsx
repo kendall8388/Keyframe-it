@@ -7,7 +7,7 @@ const SITE = 'https://www.keyframe.it.com'
 // The whole pitch in one paste: where the app is, where the docs are, how to start.
 const AGENT_PROMPT = `I'm using Keyframe.it, a browser editor for 2D skeletal animation (game sprites), at ${SITE} — open it in your browser.
 
-It has an MCP connector (keyframe-mcp) and a browser scripting API. Read ${SITE}/llms.txt first. With MCP, start with keyframe_open and keyframe_methods. With the browser API, await keyframe.ready(), then read keyframe.help() and keyframe.recipes(). Build complete clips with buildAnimation, review a contact sheet and animation checks, then export the editable project and show me the result with keyframe_open_result.
+It has an MCP connector (keyframe-mcp) and a browser scripting API. Read ${SITE}/llms.txt first. With MCP, start with keyframe_open and keyframe_methods. With the browser API, await keyframe.ready(), then read keyframe.help() and keyframe.recipes(). Build complete clips with buildAnimation, review a contact sheet and animation checks, then export the editable project and show me the result with keyframe_open_result. For 3D models, MeshForge at ${SITE}/meshforge has meshforge_* tools (window.meshforge in the page): rig a model, add prop bones, animate from keyframe specs and judge them with contact sheets.
 
 My task: `
 
