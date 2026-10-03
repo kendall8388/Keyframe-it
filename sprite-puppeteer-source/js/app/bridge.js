@@ -3,7 +3,8 @@
    so a character is handed over through IndexedDB: one page writes a bundle of files, opens the other,
    and that page takes it (read once, then deleted). Keyframe.it's side is src/handoff.ts: keep the
    database, store and record shape in step.
-     in:  /sprite-puppeteer#from-keyframe  — sprite sheets rendered from a Keyframe.it rig (kind 'sheets')
+     in:  /sprite-puppeteer#from-keyframe  — sprite sheets rendered from a Keyframe.it rig, MeshForge or
+                                            PixelForge (kind 'sheets'), or one sprite to rig from PixelForge (kind 'image')
      out: /?from=puppeteer                  — this rigged character as Spine files (kind 'spine') */
 const KF_BRIDGE = { db: 'keyframe-handoff', store: 'bundles', key: 'next', maxAge: 30 * 60000,
   on: /^\/sprite-puppeteer\/?$/.test(location.pathname) };   // only where Keyframe.it is next door
@@ -22,12 +23,13 @@ async function bridgePut(h) {
       tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error || new Error('Could not hand the character over (storage full?)')); });
   } finally { db.close(); }
 }
-async function bridgeTake(kind) {
+async function bridgeTake(kinds) {
+  if (!Array.isArray(kinds)) kinds = [kinds];
   const db = await bridgeDb();
   try {
     return await new Promise((res, rej) => {
       const tx = db.transaction(KF_BRIDGE.store, 'readwrite'), st = tx.objectStore(KF_BRIDGE.store), g = st.get(KF_BRIDGE.key); let out = null;
-      g.onsuccess = () => { const h = g.result; if (h && h.kind === kind) { out = Date.now() - h.createdAt < KF_BRIDGE.maxAge ? h : null; st.delete(KF_BRIDGE.key); } };
+      g.onsuccess = () => { const h = g.result; if (h && kinds.includes(h.kind)) { out = Date.now() - h.createdAt < KF_BRIDGE.maxAge ? h : null; st.delete(KF_BRIDGE.key); } };
       tx.oncomplete = () => res(out); tx.onerror = () => rej(tx.error);
     });
   } finally { db.close(); }
@@ -37,14 +39,20 @@ async function bridgeTake(kind) {
 async function importFromKeyframe() {
   history.replaceState(null, '', location.pathname + location.search);   // a reload opens your last project, not an empty hand-over
   let h = null;
-  try { h = await bridgeTake('sheets'); } catch (e) { toast(`Couldn't read the hand-over: ${e.message || e}`, 6000); return false; }
-  if (!h || !h.files || !h.files.length) { toast('Nothing was waiting to open. Send it again from the Keyframe.it editor (Menu → Send to Sprite Puppeteer) or MeshForge (sprite sheets → Also open in Sprite Puppeteer).', 7000); return false; }
+  try { h = await bridgeTake(['sheets', 'image']); } catch (e) { toast(`Couldn't read the hand-over: ${e.message || e}`, 6000); return false; }
+  if (!h || !h.files || !h.files.length) { toast('Nothing was waiting to open. Send it again from the Keyframe.it editor (Menu → Send to Sprite Puppeteer), MeshForge (sprite sheets → Also open in Sprite Puppeteer) or PixelForge (Export → Open in Sprite Puppeteer).', 7000); return false; }
   const list = h.files.map(f => { const file = new File([f.data], f.path.slice(f.path.lastIndexOf('/') + 1), { type: f.type }); file.relPath = f.path; return file; });
+  const fromName = { meshforge: 'MeshForge', pixelforge: 'PixelForge' }[h.from] || 'Keyframe.it';
+  if (h.kind === 'image') {   // one sprite from PixelForge: load it like an opened file, ready to rig
+    const ok = await loadFile(list[0]);
+    if (ok) setTimeout(() => toast(`${h.name || 'Your sprite'} is here from ${fromName}. Check the joints in Rig mode, then animate it.`, 5200), 4800);
+    return ok;
+  }
   const ok = await loadSheetFiles(list);
   if (ok) {
     if (typeof PROJ === 'object') { PROJ.name = h.name || PROJ.name; PROJ.dirty = true; }
     if (typeof syncProjectChip === 'function') syncProjectChip();
-    setTimeout(() => toast(`${h.name || 'Your character'} is here from ${h.from === 'meshforge' ? 'MeshForge' : 'Keyframe.it'}. Press Play to take it into the arena.`, 5200), 5400);
+    setTimeout(() => toast(`${h.name || 'Your character'} is here from ${fromName}. Press Play to take it into the arena.`, 5200), 5400);
   }
   return ok;
 }

@@ -158,7 +158,9 @@ interface EditorState {
   setPresetsOpen: (v: boolean) => void
   /** "Send to Sprite Puppeteer" dialog */
   puppeteerOpen: boolean
-  setPuppeteerOpen: (v: boolean) => void
+  /** where the sprite-sheet dialog sends the clips: Sprite Puppeteer or PixelForge */
+  puppeteerTarget: 'puppeteer' | 'pixelforge'
+  setPuppeteerOpen: (v: boolean, target?: 'puppeteer' | 'pixelforge') => void
   // images manager (browse/edit all image assets)
   imagesOpen: boolean
   setImagesOpen: (v: boolean) => void
@@ -782,6 +784,7 @@ export const useStore = create<EditorState>((set, get) => ({
   storagePersisted: null,
   presetsOpen: false,
   puppeteerOpen: false,
+  puppeteerTarget: 'puppeteer',
   imagesOpen: false,
   slidersOpen: false,
   transformOpen: false,
@@ -3334,7 +3337,7 @@ export const useStore = create<EditorState>((set, get) => ({
   setExportOpen: (v) => set({ exportOpen: v }),
   setSaveOpen: (v) => set({ saveOpen: v }),
   setPresetsOpen: (v) => set({ presetsOpen: v }),
-  setPuppeteerOpen: (v) => set({ puppeteerOpen: v }),
+  setPuppeteerOpen: (v, target) => set(target ? { puppeteerOpen: v, puppeteerTarget: target } : { puppeteerOpen: v }),
   setImagesOpen: (v) => set({ imagesOpen: v }),
   setEditorView: (v) => set({ editorView: v }),
   openImageEditor: (imageId) =>

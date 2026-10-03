@@ -5,9 +5,10 @@
 //
 //   kind 'sheets': sprite sheets (PNG + JSON per clip) for Sprite Puppeteer's sheet importer
 //   kind 'spine':  a Spine JSON + atlas + PNG for Keyframe.it's Spine importer
+//   kind 'pixelforge': sprite sheets for PixelForge to turn into pixel art (its js/app/handoff.js)
 
 export interface HandoffFile { path: string; type: string; data: Blob }
-export interface Handoff { kind: 'sheets' | 'spine'; from: 'keyframe' | 'puppeteer'; name: string; files: HandoffFile[]; createdAt: number }
+export interface Handoff { kind: 'sheets' | 'spine' | 'pixelforge'; from: 'keyframe' | 'puppeteer' | 'pixelforge'; name: string; files: HandoffFile[]; createdAt: number }
 
 const DB = 'keyframe-handoff'
 const STORE = 'bundles'

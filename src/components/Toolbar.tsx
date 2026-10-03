@@ -269,11 +269,18 @@ export function Toolbar() {
         </MenuItem>
         <MenuDivider />
         <MenuItem
-          onClick={() => useStore.getState().setPuppeteerOpen(true)}
+          onClick={() => useStore.getState().setPuppeteerOpen(true, 'puppeteer')}
           disabled={!hasAnim}
           title={hasAnim ? 'Render your clips as sprite sheets and open the character in Sprite Puppeteer, to play-test it in the arena and export for Godot, Unity or GameMaker' : 'Make an animation clip first (Motion Presets can add one)'}
         >
           🕹 Send to Sprite Puppeteer… <span className="new-badge">New</span>
+        </MenuItem>
+        <MenuItem
+          onClick={() => useStore.getState().setPuppeteerOpen(true, 'pixelforge')}
+          disabled={!hasAnim}
+          title={hasAnim ? 'Render your clips as sprite sheets and turn them into pixel art in PixelForge: one palette for every frame, no flicker' : 'Make an animation clip first (Motion Presets can add one)'}
+        >
+          🔨 Send to PixelForge… <span className="new-badge">New</span>
         </MenuItem>
         <MenuItem
           onClick={() => { trackEvent('sprite_puppeteer_open', { placement: 'menu' }); window.open('/sprite-puppeteer', '_blank', 'noopener') }}
@@ -286,6 +293,12 @@ export function Toolbar() {
           title="MeshForge — image or prompt to a textured 3D model with your own fal.ai key; rig, animate and render sprite sheets. Opens in a new tab."
         >
           ◆ MeshForge (image → 3D) <span className="new-badge">New</span>
+        </MenuItem>
+        <MenuItem
+          onClick={() => { trackEvent('pixelforge_open', { placement: 'menu' }); window.open('/pixelforge', '_blank', 'noopener') }}
+          title="PixelForge — turn pictures, renders, GIFs and sprite sheets into pixel art: palettes, dithering, outlines, flicker-free animation. Opens in a new tab."
+        >
+          🔨 PixelForge (picture → pixel art) <span className="new-badge">New</span>
         </MenuItem>
         <MenuItem onClick={() => useStore.getState().setHelpOpen(true)} title="Help & documentation — how features work, usage tips, and answers to common questions">
           ❓ Help &amp; Docs…
@@ -485,6 +498,20 @@ export function Toolbar() {
       >
         <span aria-hidden="true">◆</span>
         <span className="tb-new-tool-label">MeshForge</span>
+        <span className="new-badge">New</span>
+      </a>
+      {/* PixelForge: pictures and animations → pixel art. Published from pixelforge-source/ by
+          scripts/sync-pixelforge.mjs; also a new tab. */}
+      <a
+        className="tb-new-tool tb-pixelforge"
+        href="/pixelforge"
+        target="_blank"
+        rel="noopener"
+        onClick={() => trackEvent('pixelforge_open', { placement: 'toolbar' })}
+        title="PixelForge — turn a picture, render, GIF or sprite sheet into pixel art: palettes, dithering, outlines and flicker-free animation. Opens in a new tab."
+      >
+        <span aria-hidden="true">🔨</span>
+        <span className="tb-new-tool-label">PixelForge</span>
         <span className="new-badge">New</span>
       </a>
 

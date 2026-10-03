@@ -49,6 +49,23 @@ Keyframe.it runs entirely in a modern web browser. It is aimed at game developer
   automatic skin weights, rigid prop bones for weapons, weight painting), an AI animator
   (describe a move; the visitor's Anthropic or fal key) and a scripting API for AI agents
   (window.meshforge; MCP meshforge_* tools)
+- PixelForge (https://www.keyframe.it.com/pixelforge), pictures and animations → pixel art,
+  free and entirely in the browser (nothing uploaded). Input: PNG/JPG/WebP pictures, photos
+  and renders, animated GIFs, sprite sheets (even grid, or Aseprite/TexturePacker JSON),
+  numbered frames, palettes (.hex, .gpl, .txt, swatch PNG). Shrinks by each cell's main colour
+  (crisp, keeps thin dark lines) or by averaging; background removal; photo simplifying
+  (Kuwahara); palettes made from the picture (Oklab k-means), a classic palette (PICO-8,
+  Sweetie 16, Endesga 16/32, Game Boy, C64, 1-bit…), the best N colours of one, or your own,
+  with kept colours; ordered (Bayer, checker) and error-diffusion dithering; stray-pixel and
+  silhouette clean-up; outside, inside and shaded (selout) outlines; pencil/eraser/fill
+  touch-ups that survive setting changes. Animations share one palette and keep still
+  pixels steady (no flicker). Exports PNG at 1–16×, animated GIF, sprite sheet + Aseprite
+  JSON (frame tags), ZIP of everything, palettes, and a shareable settings code. Hands off
+  both ways: the editor's Menu → Send to PixelForge and MeshForge's sprite dialog
+  ("Then open in PixelForge") bring sheets in; Export → Open in Sprite Puppeteer sends an
+  animation as a character, or a still sprite to rig. Agents drive it through
+  window.pixelforge (pixelforge.help() lists the calls: loadImage, setSettings, applyLook,
+  renderPreview, exportFile, sendToPuppeteer…)
 
 ## Pricing
 

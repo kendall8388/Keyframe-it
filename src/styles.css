@@ -3232,16 +3232,20 @@ button.ai-btn:hover:not(:disabled) {
   letter-spacing: 0.6px;
   text-transform: uppercase;
 }
-/* The toolbar is dense. Measured with both launchers (Sprite Puppeteer, MeshForge): full pills fit
-   from 1600px wide, icon + tag from 1440px; below that MeshForge's pill goes (☰ menu has it), and
-   Sprite Puppeteer's keeps its icon + tag down to 1200px. */
-@media (max-width: 1599px) {
+/* The toolbar is dense. Measured in Animate mode with the three launchers (Sprite Puppeteer,
+   MeshForge, PixelForge), the theme and help buttons: full pills fit from 1800px wide, icon + tag
+   below that; PixelForge's pill goes under 1600px and MeshForge's under 1440px (the ☰ menu has
+   both), and Sprite Puppeteer's keeps its icon + tag down to 1360px. */
+@media (max-width: 1799px) {
   .tb-new-tool-label { display: none; }
+}
+@media (max-width: 1599px) {
+  .tb-new-tool.tb-pixelforge { display: none; }
 }
 @media (max-width: 1439px) {
   .tb-new-tool.tb-meshforge { display: none; }
 }
-@media (max-width: 1199px) {
+@media (max-width: 1359px) {
   .tb-new-tool { display: none; }
 }
 .menu-item .new-badge { margin-left: 6px; vertical-align: 1px; }

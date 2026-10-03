@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config'
 // Spine-compatibility tests parse our exports with the real @esotericsoftware/spine-core runtime.
 export default defineConfig({
   test: {
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'pixelforge-source/tests/**/*.test.mjs'],
     environment: 'node',
   },
 })

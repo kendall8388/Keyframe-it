@@ -24,3 +24,6 @@ sprite-puppeteer-source/dist/
 # MeshForge (browser edition): public/ copy is generated from meshforge-source/ by
 # scripts/sync-meshforge.mjs
 public/meshforge/
+
+# PixelForge: public/ copy is generated from pixelforge-source/ by scripts/sync-pixelforge.mjs
+public/pixelforge/
