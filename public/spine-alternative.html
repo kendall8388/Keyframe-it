@@ -9,8 +9,9 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="theme-color" content="#15151f" />
+    <script src="/theme.js"></script>
     <meta property="og:type" content="article" />
-    <meta property="og:site_name" content="Keyframe.it" />
+    <meta property="og:site_name" content="Keyframe.it Studio" />
     <meta property="og:url" content="https://www.keyframe.it.com/spine-alternative" />
     <meta property="og:title" content="Free Spine Alternative in the Browser — Keyframe.it" />
     <meta property="og:description" content="Rig, mesh, and animate 2D characters in your browser, then export Spine-compatible bundles for pixi-spine. Free, no install, no signup." />
@@ -44,23 +45,27 @@
     }
     </script>
     <style>
-      body { margin: 0; background: #141a23; color: #c9d4e0; font-family: system-ui, sans-serif; line-height: 1.65; }
+      :root { color-scheme: dark; --bg: #141a23; --text: #c9d4e0; --head: #eef4fa; --head2: #dfe9f2; --link: #6db3ff; --strong: #e8eef5; --line: #232d3b; --line2: #2a3648; --th: #1a2230; --code-bg: #10161f; --code: #cfe0f0; --muted: #8fa3b8; }
+      :root[data-theme="light"] { color-scheme: light; --bg: #f6f3ec; --text: #2f3440; --head: #141820; --head2: #1f2530; --link: #1d63b0; --strong: #141820; --line: #ddd5c5; --line2: #d3cbbb; --th: #efe9dc; --code-bg: #fffdf8; --code: #2b3340; --muted: #5f5b52; }
+      body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, sans-serif; line-height: 1.65; }
       main { max-width: 760px; margin: 0 auto; padding: 32px 24px 64px; }
-      h1 { color: #eef4fa; line-height: 1.25; } h2 { color: #dfe9f2; margin-top: 2em; }
-      a { color: #6db3ff; } strong { color: #e8eef5; }
+      h1 { color: var(--head); line-height: 1.25; } h2 { color: var(--head2); margin-top: 2em; }
+      a { color: var(--link); } strong { color: var(--strong); }
       .cta { display: inline-block; background: #2f7fe0; color: #fff; padding: 10px 22px; border-radius: 8px; text-decoration: none; font-weight: 600; margin: 10px 0; }
-      .top { display: flex; justify-content: space-between; align-items: center; padding: 14px 24px; border-bottom: 1px solid #232d3b; }
-      .brand { color: #eef4fa; font-weight: 700; text-decoration: none; }
+      .top { display: flex; justify-content: space-between; align-items: center; padding: 14px 24px; border-bottom: 1px solid var(--line); }
+      .brand { color: var(--head); font-weight: 700; text-decoration: none; }
       table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
-      td, th { border: 1px solid #2a3648; padding: 8px 10px; text-align: left; vertical-align: top; }
-      th { color: #dfe9f2; background: #1a2230; }
-      .foot { margin-top: 3em; padding-top: 1em; border-top: 1px solid #232d3b; font-size: 13.5px; color: #8fa3b8; }
+      td, th { border: 1px solid var(--line2); padding: 8px 10px; text-align: left; vertical-align: top; }
+      th { color: var(--head2); background: var(--th); }
+      .foot { margin-top: 3em; padding-top: 1em; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--muted); }
+      .top-r { display: flex; gap: 10px; align-items: center; }
+      .theme-toggle { width: 36px; height: 36px; border-radius: 8px; border: 1px solid var(--line2); background: transparent; color: var(--head); font-size: 16px; cursor: pointer; }
     </style>
   </head>
   <body>
     <div class="top">
-      <a class="brand" href="/"><img src="/logo.png" alt="" height="20" style="vertical-align:-4px" /> Keyframe.it</a>
-      <a class="cta" href="/" style="margin:0">Open the editor — it’s free</a>
+      <a class="brand" href="/"><img src="/logo.png" alt="" height="20" style="vertical-align:-4px" /> Keyframe.it Studio</a>
+      <span class="top-r"><a class="cta" href="/" style="margin:0">Open the editor — it’s free</a><button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch between light and dark mode">◐</button></span>
     </div>
     <main>
       <h1>A free Spine alternative that runs in your browser</h1>

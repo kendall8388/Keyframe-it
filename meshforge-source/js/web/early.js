@@ -6,6 +6,7 @@
     location.replace(location.pathname + '/' + location.search + location.hash);
     return;
   }
+  if (window.KeyframeTheme) return;  // keyframe.it.com: /theme.js already set the shared theme
   var t = null;
   try { t = JSON.parse(localStorage.getItem('meshforge.theme')); } catch (e) {}
   if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';

@@ -1,3 +1,4 @@
+import { token } from '../uiTheme'
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import type { SkeletonDoc } from '../types'
@@ -84,7 +85,7 @@ export function FxPanel() {
     const target = canvas.current
     setBusy(true)
     import('../runtime').then(({ createPlayer }) => createPlayer(target, preview.doc, {
-      animation: preview.animId, skin: skinId, autoplay: false, background: '#111923', padding: 0.12,
+      animation: preview.animId, skin: skinId, autoplay: false, background: token('sunken', '#111923'), padding: 0.12,
     })).then((next) => {
       if (disposed) { next.destroy(); return }
       player.current = next

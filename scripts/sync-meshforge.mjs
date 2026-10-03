@@ -42,11 +42,12 @@ const edit = (re, fn, what) => {
 }
 const head = [
   `<base href="${PATH}/">`,
+  `<script src="/theme.js"></script>`,  // the light/dark setting shared by every Keyframe.it Studio page
   `<script src="js/web/early.js"></script>`,
   `<meta name="description" content="${esc(description)}">`,
   `<link rel="canonical" href="${origin}${PATH}">`,
   `<meta property="og:type" content="website">`,
-  `<meta property="og:site_name" content="Keyframe.it">`,
+  `<meta property="og:site_name" content="Keyframe.it Studio">`,
   `<meta property="og:title" content="${esc(title)}">`,
   `<meta property="og:description" content="${esc(description)}">`,
   `<meta property="og:url" content="${origin}${PATH}">`,
@@ -62,7 +63,7 @@ edit(/<script type="importmap">[\s\S]*?<\/script>\s*/i, () => '', 'the import ma
 edit(/<script type="module" src="\/js\/main\.js"><\/script>/, () =>
   `<script src="js/web/site.js"></script>\n<script type="module" src="js/web/boot.js"></script>\n<script defer src="/_vercel/insights/script.js"></script>`, 'the main.js script')
 edit(/(<span class="tag">[^<]*<\/span>)/, (m) =>
-  `${m}\n  <a class="kf-home" href="/" title="Keyframe.it — 2D animation, Sprite Puppeteer and more">← Keyframe.it</a>`, 'the header tag line')
+  `${m}\n  <a class="kf-home" href="/" title="Keyframe.it Studio — the 2D editor, Sprite Puppeteer and more">← Keyframe.it Studio</a>`, 'the header tag line')
 html = html.replace('</head>', `<style>.kf-home{font-size:12px;color:var(--muted);text-decoration:none;border:1px solid var(--border);border-radius:999px;padding:4px 10px;white-space:nowrap}.kf-home:hover{color:var(--text);border-color:var(--accent)}</style>\n</head>`)
 if (/<script(?![^>]*\bsrc=)[^>]*>/i.test(html)) {
   throw new Error('sync-meshforge: an inline <script> is left in index.html; the /meshforge CSP would block it')

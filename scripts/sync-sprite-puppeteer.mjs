@@ -42,17 +42,18 @@ const edit = (re, fn, what) => {
 
 const head = [
   `<base href="${PATH}/">`,
+  `<script src="/theme.js"></script>`,  // the light/dark setting shared by every Keyframe.it Studio page
   `<meta name="description" content="${esc(description)}">`,
   `<link rel="canonical" href="${origin}${PATH}">`,
   `<meta property="og:type" content="website">`,
-  `<meta property="og:site_name" content="Keyframe.it">`,
+  `<meta property="og:site_name" content="Keyframe.it Studio">`,
   `<meta property="og:title" content="${esc(title)}">`,
   `<meta property="og:description" content="${esc(description)}">`,
   `<meta property="og:url" content="${origin}${PATH}">`,
   `<meta property="og:image" content="${origin}/og-image.png">`,
   `<meta name="twitter:card" content="summary_large_image">`,
   `<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">`,
-  `<style>.kf-home{font:500 12px/1 var(--f-mono);color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:7px 11px;white-space:nowrap}.kf-home:hover{color:var(--ink);border-color:var(--faint)}.kf-home:focus-visible{outline:2px solid var(--accent);outline-offset:2px}</style>`,
+  `<style>.kf-home{font:500 12px/1 var(--f-mono);color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:7px 11px;white-space:nowrap}.kf-home:hover{color:var(--ink);border-color:var(--faint)}.kf-home:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.kf-theme{font:16px/1 system-ui;color:var(--muted);background:none;border:1px solid var(--line);border-radius:999px;width:32px;height:28px;cursor:pointer;flex:none}.kf-theme:hover{color:var(--ink);border-color:var(--faint)}</style>`,
 ].join('\n')
 
 // <base> must come before the first relative URL, so it goes right after the viewport meta
@@ -60,9 +61,10 @@ edit(/(<meta name="viewport"[^>]*>)/i, (m) => `${m}\n${head}`, 'the viewport <me
 edit(/<title>[^<]*<\/title>/i, () => `<title>${esc(title)}</title>`, '<title>')
 edit(
   /(<div class="brand">[\s\S]*?<\/div>)/,
-  (m) => `${m}\n    <a class="kf-home" href="/" title="Keyframe.it — the 2D skeletal animation editor">← Keyframe.it</a>`,
+  (m) => `${m}\n    <a class="kf-home" href="/" title="Keyframe.it Studio — the 2D editor, MeshForge and more">← Keyframe.it Studio</a>`,
   'the header brand',
 )
+edit(/(<div class="meta" id="meta">[^<]*<\/div>)/, (m) => `${m}\n    <button class="kf-theme" type="button" data-theme-toggle aria-label="Switch between light and dark mode">◐</button>`, 'the header meta')
 edit(/<\/body>/i, () => `<script defer src="/_vercel/insights/script.js"></script>\n</body>`, '</body>')
 
 rmSync(OUT, { recursive: true, force: true })

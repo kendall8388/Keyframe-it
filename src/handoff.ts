@@ -61,7 +61,8 @@ export function openPendingTab(message: string): Window | null {
   if (!w) return null
   try {
     w.document.title = 'Opening…'
-    w.document.body.style.cssText = 'margin:0;display:grid;place-items:center;height:100vh;background:#141a23;color:#c9d4e0;font:16px system-ui,sans-serif'
+    const light = document.documentElement.dataset.theme === 'light'
+    w.document.body.style.cssText = `margin:0;display:grid;place-items:center;height:100vh;background:${light ? '#e9edf2' : '#141a23'};color:${light ? '#24303d' : '#c9d4e0'};font:16px system-ui,sans-serif`
     w.document.body.textContent = message
   } catch { /* the tab still works as a target */ }
   return w

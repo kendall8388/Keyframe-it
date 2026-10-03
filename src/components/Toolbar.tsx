@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { fileToAsset } from '../engine/imageCache'
 import { linkOpenedFile, parseDoc, pickDocumentFile } from '../io'
@@ -10,6 +10,7 @@ import { Icon } from './Icon'
 import { ProblemsMenu } from './ProblemsMenu'
 import { SupportMenu } from './SupportMenu'
 import { trackEvent } from '../metrics'
+import { resolvedTheme, setThemeMode, themeMode, type ThemeMode } from '../uiTheme'
 
 // The built-in AI Rig / AI Animate tools sit below "Use with your AI" in the menu: agents
 // driving the scripting API are the headline path, but these were briefly hidden and real
@@ -41,7 +42,19 @@ export function FileChip() {
   )
 }
 
+/** Follows the shared light/dark setting (public/theme.js), including changes made in other tabs. */
+function useTheme() {
+  const [state, setState] = useState(() => ({ mode: themeMode(), theme: resolvedTheme() }))
+  useEffect(() => {
+    const on = () => setState({ mode: themeMode(), theme: resolvedTheme() })
+    window.addEventListener('keyframe:theme', on)
+    return () => window.removeEventListener('keyframe:theme', on)
+  }, [])
+  return state
+}
+
 export function Toolbar() {
+  const theme = useTheme()
   const mode = useStore((s) => s.mode)
   const tool = useStore((s) => s.tool)
   const playing = useStore((s) => s.playing)
@@ -277,6 +290,19 @@ export function Toolbar() {
         <MenuItem onClick={() => useStore.getState().setHelpOpen(true)} title="Help & documentation — how features work, usage tips, and answers to common questions">
           ❓ Help &amp; Docs…
         </MenuItem>
+        <MenuDivider />
+        <div className="menu-row" onClick={(e) => e.stopPropagation()} title="Shared with the home page, Sprite Puppeteer and MeshForge">
+          <span>Theme</span>
+          <select
+            className="tb-select"
+            value={theme.mode}
+            onChange={(e) => { setThemeMode(e.target.value as ThemeMode); trackEvent('theme_set', { mode: e.target.value }) }}
+          >
+            <option value="system">Match system</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </div>
       </Menu>
 
       <Menu label={<Icon name="ai" />} title="AI — drive the editor with your own agent, or use the built-in tools">
@@ -462,6 +488,14 @@ export function Toolbar() {
         <span className="new-badge">New</span>
       </a>
 
+      <button
+        className="icon-btn theme-btn"
+        onClick={() => setThemeMode(theme.theme === 'light' ? 'dark' : 'light')}
+        title={theme.theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+        aria-label={theme.theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+      >
+        {theme.theme === 'light' ? '☾' : '☀'}
+      </button>
       <button
         className="icon-btn help-btn"
         onClick={() => useStore.getState().setHelpOpen(true)}

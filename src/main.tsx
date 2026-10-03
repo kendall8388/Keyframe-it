@@ -10,7 +10,8 @@ function openEditor() {
     const loading = document.createElement('div')
     loading.setAttribute('role','status')
     loading.textContent = 'Opening Keyframe.it…'
-    Object.assign(loading.style,{position:'fixed',inset:'0',display:'grid',placeItems:'center',background:'#141a23',color:'#c9d4e0',font:'16px system-ui',zIndex:'100'})
+    const light = document.documentElement.dataset.theme === 'light'
+    Object.assign(loading.style,{position:'fixed',inset:'0',display:'grid',placeItems:'center',background:light ? '#e9edf2' : '#141a23',color:light ? '#24303d' : '#c9d4e0',font:'16px system-ui',zIndex:'100'})
     document.body.append(loading)
     try {await import('./editorMain')} finally {loading.remove()}
   })()

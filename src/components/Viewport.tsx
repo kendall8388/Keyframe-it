@@ -1,3 +1,4 @@
+import { onThemeChange, token } from '../uiTheme'
 import { useEffect, useRef, useState } from 'react'
 import { useStore, resolveImageId } from '../store'
 import { getImage, onImageLoaded, fileToAsset } from '../engine/imageCache'
@@ -212,6 +213,9 @@ export function Viewport() {
         return null
     }
   })
+
+  // the stage colours follow the light/dark theme
+  useEffect(() => onThemeChange(() => requestRender()), [])
 
   // Render the canvas. Coalesces bursts of edits within one task via a
   // microtask (NOT requestAnimationFrame, which is throttled when the tab is
@@ -3040,11 +3044,11 @@ function drawGrid(
   panY: number,
   zoom: number,
 ) {
-  ctx.fillStyle = '#1b2330'
+  ctx.fillStyle = token('stage-bg', '#1b2330')
   ctx.fillRect(0, 0, w, h)
   const step = 50 * zoom
   if (step > 8) {
-    ctx.strokeStyle = '#222d3d'
+    ctx.strokeStyle = token('stage-grid', '#222d3d')
     ctx.lineWidth = 1
     ctx.beginPath()
     for (let x = panX % step; x < w; x += step) {
@@ -3058,7 +3062,7 @@ function drawGrid(
     ctx.stroke()
   }
   // origin axes
-  ctx.strokeStyle = '#3a4a5a'
+  ctx.strokeStyle = token('stage-axis', '#3a4a5a')
   ctx.lineWidth = 1
   ctx.beginPath()
   ctx.moveTo(panX, 0)

@@ -173,7 +173,7 @@ export function WelcomeModal() {
             guide pages (the static intro is hidden once the app mounts), and they double as a way in
             for anyone who landed on the editor looking for docs. */}
         <div className="welcome-guides">
-          <a href="/" className="welcome-home">← Keyframe.it home</a>{' · '}
+          <a href="/" className="welcome-home">← Keyframe.it Studio home</a>{' · '}
           Guides:{' '}
           <a href="/spine-alternative">free Spine alternative</a>
           {' · '}
