@@ -48,7 +48,7 @@
 .tool-card li{padding:5px 0 5px 18px;position:relative;border-top:1px solid var(--line)}
 .tool-card li::before{content:'';position:absolute;left:2px;top:13px;width:6px;height:6px;border-radius:50%;background:var(--tool)}
 .tool-actions{margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
-.tool-actions .button{width:100%}
+.tool-actions .button{width:100%;white-space:nowrap}
 .tool-more{font-size:14px;color:var(--muted);text-decoration:none}
 .tool-more:hover{color:var(--tool)}
 /* how they connect */
