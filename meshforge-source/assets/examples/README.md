@@ -1,15 +1,17 @@
 # Example model
 
 `orc.glb` is the model a first visit to MeshForge's browser edition (keyframe.it.com/meshforge)
-finds in its library (`js/web/backend.js`, `seedExample`). It was made with MeshForge itself:
+finds in its library (`js/web/backend.js`, `seedExample`). It's the orc behind the Sprite Puppeteer
+sample: a Meshy 6 model (job `b109cda0e52b`) rigged and animated by hand in Blender
+(`orc_animated.blend`, with its own `Orc_Rig` including an `axe` bone), exported as `orc_animated.fbx`.
 
-1. Meshy 6 from a concept image (job `b109cda0e52b`)
-2. Meshy Rig + Animate on that model (job `3165859aa435`)
+It has 18 clips: idle, walk, run, attack, chop, whirlwind, axe_throw, jump, dodge, hurt, stunned,
+death, celebrate, crouch, crouch_walk, walk_back, shuffle_left, shuffle_right.
 
-`build_orc.py` merges that job's files into one GLB: `model.glb` (its Idle clip, renamed `Idle`)
-plus the clips from `basic_animations_walking_armature.glb` and `basic_animations_running_armature.glb`
-(as `Walk` and `Run`, matched to the model's bones by name). The 2048px PNG texture is re-encoded
-as JPEG (it has no transparency), taking the file from 11 MB to about 4 MB.
-`orc-thumb.png` is that job's thumbnail.
+`build_orc.js` turns the FBX into this GLB in the browser with three.js: welds the per-corner FBX
+vertices, uses `tex_base_color` (2048px JPEG) and `tex_normal` (1024px JPEG), names the clips without
+the `Orc_Rig|` prefix, idle first, and scales Blender's centimetres to metres. About 5 MB.
+`orc-thumb.png` is the library thumbnail.
 
-Run it from a folder holding those three GLBs: `python build_orc.py` (needs Pillow).
+When `orc.glb` changes, bump `EXAMPLE_VERSION` in `js/web/backend.js` so browsers that already
+have the example pick up the new file.

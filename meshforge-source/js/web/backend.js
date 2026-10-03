@@ -184,16 +184,18 @@ export async function resumeJobs() {
 }
 
 /* ---------------- the example model ---------------- */
-// A first visit starts with one model in the library: the orc from the MeshForge repo
-// (Meshy 6, then Meshy Rig + Animate, with its Idle, Walk and Run clips merged into one GLB;
-// see assets/examples/README.md). It is added once per browser: delete it and it stays gone.
+// A first visit starts with one model in the library: the orc from the Sprite Puppeteer sample
+// (a Meshy 6 model rigged and animated in Blender: 18 clips, idle to whirlwind; see
+// assets/examples/README.md). It is added once per browser: delete it and it stays gone.
 export const EXAMPLE_ID = 'ea0000000001';
 const EXAMPLE_FLAG = 'meshforge.example.v1';
-/** Adds the example to an empty-handed library. Resolves to its id when it was added now, else null. */
-export async function seedExample() {
-  try { if (localStorage.getItem(EXAMPLE_FLAG)) return null; } catch { return null; }  // no storage: no library either
-  const mark = () => { try { localStorage.setItem(EXAMPLE_FLAG, '1'); } catch { /* ignore */ } };
-  if (await DB.get('jobs', EXAMPLE_ID)) { mark(); return null; }
+const EXAMPLE_VERSION = 2;  // bump when orc.glb changes: browsers that still have the example get the new file
+const EXAMPLE_JOB = {
+  id: EXAMPLE_ID, status: 'done', message: 'Example', model: 'import', model_label: 'Example (rigged in Blender, 18 clips)',
+  options: {}, input_image: null, name: 'Orc', original_name: 'orc.glb', est_cost_usd: 0,
+  files: { glb: 'model.glb', thumbnail: 'thumbnail.png' }, example: EXAMPLE_VERSION,
+};
+async function putExampleFiles() {
   const load = async name => {
     const r = await fetch(new URL(`../../assets/examples/${name}`, import.meta.url));
     if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
@@ -202,11 +204,24 @@ export async function seedExample() {
   const [glb, thumb] = await Promise.all([load('orc.glb'), load('orc-thumb.png')]);
   await DB.putFile(EXAMPLE_ID, 'model.glb', new Blob([glb], { type: 'model/gltf-binary' }));
   await DB.putFile(EXAMPLE_ID, 'thumbnail.png', new Blob([thumb], { type: 'image/png' }));
-  await DB.put('jobs', {
-    id: EXAMPLE_ID, status: 'done', message: 'Example', model: 'import', model_label: 'Example (Meshy 6, rigged + animated)',
-    options: {}, input_image: null, name: 'Orc', original_name: 'orc.glb', created_at: now(), finished_at: now(),
-    est_cost_usd: 0, files: { glb: 'model.glb', thumbnail: 'thumbnail.png' },
-  });
+}
+/** Adds the example to a first-time library. Resolves to its id when it was added now, else null. */
+export async function seedExample() {
+  let seen;
+  try { seen = localStorage.getItem(EXAMPLE_FLAG); } catch { return null; }  // no storage: no library either
+  const mark = () => { try { localStorage.setItem(EXAMPLE_FLAG, '1'); } catch { /* ignore */ } };
+  const cur = await DB.get('jobs', EXAMPLE_ID);
+  if (seen || cur) {
+    // already added: bring an older copy up to date, but never bring back a deleted one
+    if (cur && (cur.example || 1) < EXAMPLE_VERSION) {
+      await putExampleFiles();
+      await DB.modify('jobs', EXAMPLE_ID, j => j && { ...j, model_label: EXAMPLE_JOB.model_label, files: EXAMPLE_JOB.files, example: EXAMPLE_VERSION });
+    }
+    mark();
+    return null;
+  }
+  await putExampleFiles();
+  await DB.put('jobs', { ...EXAMPLE_JOB, created_at: now(), finished_at: now() });
   mark();
   return EXAMPLE_ID;
 }
