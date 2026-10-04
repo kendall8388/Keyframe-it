@@ -150,40 +150,111 @@ function openRigModal(j) {
   cost();
 }
 
-/** Reduce the open model for free, here, and save the result as a new library entry. */
-async function reduceAndSave(j, triangles) {
-  const { reduceModel } = await import('./simplify.js');
-  const { applyLighting } = await import('./viewer.js');
-  const { saveModel } = await import('./persist.js');
-  const r = await reduceModel({ triangles });
-  applyLighting();  // rebuild the viewer's shading variants from the new geometry
+// ---------- free reduce / remesh: shown in the viewer first, kept as a copy or discarded ----------
+const fmt = n => n.toLocaleString('en-US');
+const baseName = j => (j.name || j.original_name || 'model').replace(/\.(png|jpe?g|webp|gif|avif|glb)$/i, '').replace(/ \((\d+k tris|remeshed[^)]*)\)$/, '');
+async function viewerChanged() {
+  (await import('./viewer.js')).applyLighting();  // rebuild the viewer's shading variants
   (await import('./inspect.js')).refreshCounts(S.currentModel);
-  const base = (j.name || j.original_name || 'model').replace(/\.(png|jpe?g|webp|gif|avif|glb)$/i, '').replace(/ \(\d+k tris\)$/, '');
+}
+async function animUiReset() {
+  const { refreshAnimSel } = await import('./editor.js');
+  const has = S.animClips?.length;
+  if (has) { (await import('./anim.js')).playClip(0); refreshAnimSel(0); } else refreshAnimSel(-1);
+  $('animBar').hidden = !has && !S.mixer;
+}
+async function saveCopy(name, label) {
+  const { saveModel } = await import('./persist.js');
+  return saveModel({ name, label, asNew: true });
+}
+
+/** Free reduce with a preview: resolves with the kept library job, or null if discarded. */
+async function previewReduce(j, { triangles = 0, maxTexture = 0 } = {}) {
+  const { reduceModel } = await import('./simplify.js');
+  const { busy } = await import('./busy.js');
+  const b = busy('Reducing');
+  let r;
+  try { r = await reduceModel({ triangles, maxTexture, onProgress: (p, l) => b.set(p, l) }); } finally { b.done(); }
+  await viewerChanged();
   const k = Math.max(1, Math.round(r.after / 1000));
-  const job = await saveModel({ name: `${base} (${k}k tris)`, label: 'Reduced in MeshForge', asNew: true });
-  return { ...r, job };
+  const bits = [];
+  if (triangles) bits.push(`${fmt(r.before)} → ${fmt(r.after)} triangles`);
+  if (r.textures) bits.push(`texture${r.textures > 1 ? 's' : ''} scaled to ${maxTexture}px`);
+  const { showPreview } = await import('./preview.js');
+  return new Promise(resolve => {
+    showPreview({
+      title: 'Reduced: check it, then keep or discard',
+      detail: bits.join(' · '),
+      note: r.seams ? 'Some texture seams were merged to reach this count; look over the texture where pieces meet.' : '',
+      onKeep: async () => {
+        r.commit();
+        const job = await saveCopy(triangles ? `${baseName(j)} (${k}k tris)` : `${baseName(j)} (${maxTexture}px)`, 'Reduced in MeshForge');
+        toast(`Saved as "${job.name}"`, 'ok');
+        resolve(job);
+      },
+      onDiscard: () => { r.undo(); S.dirty = false; viewerChanged(); resolve(null); },
+    });
+  });
+}
+
+/** Free remesh with a preview (even topology, new UVs, texture baked). */
+async function previewRemesh(j, { triangles = 30000, texSize = 2048 } = {}) {
+  const { remeshModel } = await import('./retopo.js');
+  const { busy } = await import('./busy.js');
+  const b = busy('Rebuilding the surface');
+  let r;
+  try { r = await remeshModel({ triangles, texSize, onProgress: (p, l) => b.set(p, l) }); } finally { b.done(); }
+  await viewerChanged(); await animUiReset();
+  const { showPreview } = await import('./preview.js');
+  return new Promise(resolve => {
+    showPreview({
+      title: 'Remeshed: check it, then keep or discard',
+      detail: `${fmt(r.before)} → ${fmt(r.after)} even triangles · new UVs · ${r.texSize}px texture baked`,
+      note: r.wasRigged ? 'The rig and its animations were left out (they belong to the old surface): rig the new mesh after keeping it.' : '',
+      onKeep: async () => {
+        r.commit();
+        const job = await saveCopy(`${baseName(j)} (remeshed ${Math.max(1, Math.round(r.after / 1000))}k)`, 'Remeshed in MeshForge');
+        toast(`Saved as "${job.name}"`, 'ok');
+        resolve(job);
+      },
+      onDiscard: () => { r.undo(); S.dirty = false; viewerChanged(); animUiReset(); resolve(null); },
+    });
+  });
 }
 
 function openRemeshModal(j) {
   const shown = S.currentModel && S.shownJobId === j.id;
-  let tris = 0;
-  if (shown) S.currentModel.traverse(o => { if (o.isMesh && !o.userData.helper) { const g = o.userData.origGeo || o.geometry; tris += Math.round((g.index ? g.index.count : g.attributes.position.count) / 3); } });
-  const fmt = n => n.toLocaleString('en-US');
+  let tris = 0, texPx = 0;
+  if (shown) {
+    S.currentModel.traverse(o => {
+      if (!o.isMesh || o.userData.helper) return;
+      const g = o.userData.origGeo || o.geometry;
+      tris += Math.round((g.index ? g.index.count : g.attributes.position.count) / 3);
+      for (const m of [].concat(o.material)) { const im = m?.map?.image; if (im) texPx = Math.max(texPx, im.width || 0, im.height || 0); }
+    });
+  }
   const presets = [[80000, 'High (80k)'], [40000, 'Medium (40k), good for rigging'], [15000, 'Game (15k)'], [5000, 'Low (5k)']].filter(([n]) => !tris || n < tris * 0.95);
   const def = presets.find(([n]) => n === 40000)?.[0] || presets[0]?.[0] || 20000;
+  const texOpts = [[0, 'Keep as is'], [2048, '2048 px'], [1024, '1024 px'], [512, '512 px']].filter(([n]) => !n || !texPx || n < texPx);
+  const rmPresets = [[60000, 'Detailed (60k)'], [30000, 'Medium (30k), good for rigging'], [12000, 'Game (12k)'], [5000, 'Low (5k)']];
   openModal('Remesh',
-    'Make the model lighter. Fewer triangles make rigging, painting weights, saving and exporting much faster, and look the same once rendered or turned into sprites.',
+    'Make the model lighter or rebuild its surface. Both free options run on this device in the background, show the result first, and save a copy only if you keep it.',
     `<div class="seg" id="rmWho" role="radiogroup" aria-label="Remesh with">
-       <button data-v="free" class="on">Free, in your browser</button><button data-v="meshy">Meshy quad retopo</button>
+       <button data-v="free" class="on">Reduce (free)</button><button data-v="retopo">Remesh (free)</button><button data-v="meshy">Meshy</button>
      </div>
      <div id="rmFree">
-       <div style="font-size:12px;color:var(--muted);margin:8px 0 6px">${tris ? `Now: <b>${fmt(tris)}</b> triangles. ` : ''}Collapses the edges that change the shape least. UVs, textures, rig weights and animations all carry over, so nothing needs re-baking. Saved as a new copy; the original stays in your library.</div>
-       <div class="mrow">Target <select id="rmPreset">${presets.map(([n, l]) => `<option value="${n}" ${n === def ? 'selected' : ''}>${l}</option>`).join('')}<option value="custom">Custom…</option></select></div>
-       <div class="mrow" id="rmCustomRow" hidden>Triangles <input type="number" id="rmCustom" value="${def}" step="1000" min="500"></div>
-       ${shown ? '' : '<div style="font-size:12px;color:var(--danger,#e66)">Open this model in the viewer first.</div>'}
+       <div class="rmNote">${tris ? `Now: <b>${fmt(tris)}</b> triangles${texPx ? `, ${texPx} px texture` : ''}. ` : ''}Collapses the edges that change the shape least. UVs, textures, rig weights and animations all carry over, so nothing is re-baked.</div>
+       <div class="mrow">Triangles <select id="rmPreset">${presets.map(([n, l]) => `<option value="${n}" ${n === def ? 'selected' : ''}>${l}</option>`).join('')}<option value="custom">Custom…</option><option value="0">Keep (texture only)</option></select></div>
+       <div class="mrow" id="rmCustomRow" hidden>Custom count <input type="number" id="rmCustom" value="${def}" step="1000" min="500"></div>
+       <div class="mrow">Texture <select id="rmTex">${texOpts.map(([n, l]) => `<option value="${n}" ${texPx > 2048 && n === 2048 ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+     </div>
+     <div id="rmRetopo" hidden>
+       <div class="rmNote">Rebuilds the whole surface as one clean, even mesh (like a voxel remesh in Blender), unwraps fresh UVs and bakes the original colours onto them. Best for messy generated meshes: evenly sized triangles bend better when rigged, and <b>OBJ — quads</b> in ⬇ Downloads exports it with quads. Fine details narrower than a triangle soften, and a rig has to be redone.</div>
+       <div class="mrow">Triangles <select id="rmRtCount">${rmPresets.map(([n, l]) => `<option value="${n}" ${n === 30000 ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+       <div class="mrow">Texture <select id="rmRtTex"><option value="1024">1024 px</option><option value="2048" selected>2048 px</option><option value="4096">4096 px (slow)</option></select></div>
      </div>
      <div id="rmMeshy" hidden>
-       <div style="font-size:12px;color:var(--muted);margin:8px 0 6px">Meshy rebuilds the surface as even quads (or decimates to a budget) on its servers and re-projects the texture. Runs on your fal key.</div>
+       <div class="rmNote">Meshy rebuilds the surface as even quads (or decimates to a budget) on its servers and re-projects the texture. Runs on your fal key.</div>
        <div class="mrow">Topology
          <select id="rmTopo">
            <option value="quad" selected>quad (retopo)</option>
@@ -191,30 +262,30 @@ function openRemeshModal(j) {
          </select>
        </div>
        <div class="mrow">Target polycount <input type="number" id="rmCount" value="30000" step="1000" min="100"></div>
-     </div>`,
+     </div>
+     ${shown ? '' : '<div class="rmNote" style="color:var(--err)">Open this model in the viewer first for the free options.</div>'}`,
     async () => {
-      if ($('rmMeshy').hidden) {
-        if (!shown) { toast('Open this model in the viewer first'); return; }
-        const t = $('rmPreset').value === 'custom' ? parseInt($('rmCustom').value) : parseInt($('rmPreset').value);
-        $('modalGo').textContent = 'Reducing…';
-        await new Promise(r => setTimeout(r, 30));
-        try {
-          const r = await reduceAndSave(j, t);
-          closeModal();
-          toast(`${fmt(r.before)} → ${fmt(r.after)} triangles · saved as "${r.job.name}"`, 'ok');
-        } catch (e) { toast('Reduce failed: ' + e.message); $('modalGo').textContent = 'Reduce (free)'; }
+      const who = $('rmWho').querySelector('button.on').dataset.v;
+      if (who === 'meshy') {
+        await derive(j.id, 'meshy-remesh', { topology: $('rmTopo').value, target_polycount: parseInt($('rmCount').value) || 30000 });
         return;
       }
-      await derive(j.id, 'meshy-remesh', {
-        topology: $('rmTopo').value,
-        target_polycount: parseInt($('rmCount').value) || 30000,
-      });
+      if (!shown) { toast('Open this model in the viewer first'); return; }
+      closeModal();
+      try {
+        if (who === 'free') {
+          const t = $('rmPreset').value === 'custom' ? parseInt($('rmCustom').value) : parseInt($('rmPreset').value);
+          await previewReduce(j, { triangles: t || 0, maxTexture: parseInt($('rmTex').value) || 0 });
+        } else {
+          await previewRemesh(j, { triangles: parseInt($('rmRtCount').value), texSize: parseInt($('rmRtTex').value) });
+        }
+      } catch (e) { toast((who === 'free' ? 'Reduce' : 'Remesh') + ' failed: ' + e.message); }
     });
   const pick = v => {
     $('rmWho').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-    $('rmFree').hidden = v !== 'free'; $('rmMeshy').hidden = v !== 'meshy';
-    $('modalCost').textContent = v === 'free' ? 'Free · runs on this device' : 'Estimated cost: $0.20';
-    $('modalGo').textContent = v === 'free' ? 'Reduce (free)' : 'Start';
+    $('rmFree').hidden = v !== 'free'; $('rmRetopo').hidden = v !== 'retopo'; $('rmMeshy').hidden = v !== 'meshy';
+    $('modalCost').textContent = v === 'meshy' ? 'Estimated cost: $0.20' : 'Free · runs on this device';
+    $('modalGo').textContent = v === 'meshy' ? 'Start' : 'Preview';
   };
   $('rmWho').querySelectorAll('button').forEach(b => { b.onclick = () => pick(b.dataset.v); });
   $('rmPreset').onchange = () => { $('rmCustomRow').hidden = $('rmPreset').value !== 'custom'; };
@@ -234,4 +305,4 @@ function openRetexModal(j) {
   $('modalCost').textContent = 'Estimated cost: $0.30';
 }
 
-export { closeModal, openModal, openRemeshModal, openRetexModal, openRigModal, reduceAndSave };
+export { closeModal, openModal, openRemeshModal, openRetexModal, openRigModal, previewReduce, previewRemesh };

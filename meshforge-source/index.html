@@ -65,6 +65,7 @@
       </select>
     </div>
     <label class="opt"><input type="checkbox" id="conceptOptimize" checked> Optimize for 3D <span class="hint">(plain background, whole object)</span></label>
+    <label class="opt" title="Characters you'll rig and animate: arms away from the body and legs apart, so the skin doesn't fuse where it touches"><input type="checkbox" id="conceptRigReady"> Rig-ready pose <span class="hint">(characters: A-pose, arms away from the body)</span></label>
     <button id="conceptGo" class="btn2">Create images</button>
     <div id="conceptGrid"></div>
     <div class="hint" id="conceptHint">Pick an image to use it as the input, then generate the 3D model as usual.</div>
@@ -203,19 +204,23 @@
   </div>
   <div id="rigPanel" class="sidePanel" hidden>
     <div class="epTitle">🦴 Rig it yourself <button id="rgClose" class="spClose" title="Close">✕</button></div>
+    <ol id="rgSteps" aria-label="Steps">
+      <li data-step="reduce" title="Lighten a heavy model first (free)">Reduce</li><li data-step="skeleton">Skeleton</li><li data-step="joints">Joints</li><li data-step="bind">Bind</li><li data-step="check">Check</li><li data-step="animate">Animate</li><li data-step="sprites" title="Turn it into sprite sheets">Sprites</li>
+    </ol>
     <div id="rgStart">
       <div class="epHint2">Free and done here: place a skeleton, drag its joints into place, then bind — skin weights are worked out automatically. Weapons and shields can get their own bone so they stay rigid.</div>
       <div class="lrow"><span>Skeleton</span><select id="rgTemplate"></select></div>
       <div class="lrow"><span>Faces</span><select id="rgFacing">
         <option value="+z">the front of the grid (+Z)</option><option value="-z">the back (−Z)</option>
         <option value="+x">the right (+X)</option><option value="-x">the left (−X)</option></select></div>
-      <div class="epHint2">Works best on a character standing in a T- or A-pose.</div>
+      <div class="epHint2">Works best on a character standing in a T- or A-pose with its arms clear of the body (when making a character from text, tick <b>Rig-ready pose</b>).</div>
       <div id="rgPolyHint" class="epHint2 rgWarn" hidden></div>
       <button class="epBtn" id="rgPolyGo" hidden>Reduce to 40k triangles first (free)</button>
       <button class="epBtn" id="rgPlace">Place skeleton</button>
     </div>
     <div id="rgJointsSec" hidden>
       <div class="epSec">Joints <span class="epHint">click a dot, drag the arrows</span></div>
+      <button class="epBtn accent" id="rgMarkers" title="Click chin, groin, elbow, wrist and knee on a front view; every joint follows">📍 Place with markers (free, 5 clicks)</button>
       <button class="epBtn" id="rgAiFit" title="Claude looks at the model from the front and side and places every joint (uses your Anthropic key, about $0.05)">✨ Place joints with AI</button>
       <div class="epHint2" id="rgAiStatus"></div>
       <label class="opt"><input type="checkbox" id="rgMirror" checked> Mirror left ↔ right</label>
@@ -240,12 +245,14 @@
       <div class="epSec">Weight check</div>
       <div class="epHint2" id="rgCheck"></div>
       <div class="epRow"><button class="epBtn" id="rgCheckBtn">Check again</button><button class="epBtn accent" id="rgFix" hidden>Fix stray weights</button></div>
+      <div class="epHint2" id="rgStretch" hidden></div>
+      <div class="epRow" id="rgStretchRow" hidden><button class="epBtn" id="rgStretchShow">Show it</button><button class="epBtn accent" id="rgStretchFix">Smooth it</button></div>
       <div class="epSec">Animate <span class="epHint">free, made for this rig</span></div>
-      <div class="lrow"><span>Motion</span><select id="rgMotion"><option value="walk">Walk</option><option value="run">Run</option><option value="idle">Idle</option></select></div>
+      <div class="lrow"><span>Motion</span><select id="rgMotion"><optgroup label="Cycles"><option value="walk">Walk</option><option value="run">Run</option><option value="idle">Idle</option></optgroup><optgroup label="Actions"><option value="punch">Punch</option><option value="swipe">Claw swipe</option><option value="kick">Kick</option><option value="hit">Hit reaction</option><option value="jump">Jump</option><option value="death">Death</option><option value="taunt">Taunt (flex)</option></optgroup></select></div>
       <div class="lrow"><span>Speed</span><input type="range" id="rgMvSpeed" min="0.5" max="2" step="0.05" value="1"></div>
-      <div class="lrow"><span>Stride</span><input type="range" id="rgMvStride" min="0.3" max="1.6" step="0.05" value="1"></div>
-      <div class="lrow"><span>Arm swing</span><input type="range" id="rgMvArms" min="0" max="2" step="0.05" value="1"></div>
-      <div class="lrow"><span>Bounce</span><input type="range" id="rgMvBounce" min="0" max="2" step="0.05" value="1"></div>
+      <div class="lrow" id="rgMvStrideRow"><span>Stride</span><input type="range" id="rgMvStride" min="0.3" max="1.6" step="0.05" value="1"></div>
+      <div class="lrow"><span id="rgMvArmsLabel">Arm swing</span><input type="range" id="rgMvArms" min="0" max="2" step="0.05" value="1"></div>
+      <div class="lrow" id="rgMvBounceRow"><span>Bounce</span><input type="range" id="rgMvBounce" min="0" max="2" step="0.05" value="1"></div>
       <div class="lrow" id="rgMvTailRow"><span>Tail sway</span><input type="range" id="rgMvTail" min="0" max="2.5" step="0.05" value="1"></div>
       <button class="epBtn" id="rgMotionGo">＋ Add this animation</button>
       <div class="epHint2">Sliders update the animation live once it's added. It's an ordinary clip: trim it, retime it, or refine it with ✨ AI animate.</div>

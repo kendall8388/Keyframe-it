@@ -10,6 +10,7 @@ import { S } from './state.js';
 import { describe, fitClip, rememberRest, usableClips } from './anim-import.js';
 import { forgetRig, rigInfo } from './pose.js';
 import { boneHeat, components, laplacian, spreadAlongSurface } from './heat.js';
+import { run } from './work.js';
 
 const need = (ok, msg) => { if (!ok) throw new Error(msg); };
 const r3 = x => Math.round(x * 1000) / 1000;
@@ -170,7 +171,73 @@ function charFrame(F, floor) {
 // ---------- fitting a template ----------
 function quantile(arr, q) { if (!arr.length) return 0; const a = Float64Array.from(arr).sort(); return a[Math.min(a.length - 1, Math.max(0, Math.floor(q * (a.length - 1))))]; }
 
-function fitHumanoid(pts, H) {
+/**
+ * How deep inside the model each point is: the surface rasterised into voxels, the outside flooded
+ * from the borders, then a breadth-first distance from the outside into the solid. Thin parts (a fin,
+ * a cape, a sword blade, spikes, claws) are only a cell or two deep; an arm or a leg is several.
+ * Returns { depthAt(x, y, z), cell, points: thick voxel centres [x, y, z, depth] } or null for a
+ * mesh that isn't closed enough to tell inside from outside.
+ */
+function solidDepth(pts, tris, H) {
+  if (!tris?.length) return null;
+  const cell = H / 72;
+  const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < pts.length; i += 3) for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], pts[i + k]); mx[k] = Math.max(mx[k], pts[i + k]); }
+  const o = mn.map(v => v - 2 * cell), D = [0, 1, 2].map(k => Math.ceil((mx[k] - mn[k]) / cell) + 5);
+  if (D[0] * D[1] * D[2] > 6e6) return null;
+  const idx = (x, y, z) => (z * D[1] + y) * D[0] + x;
+  const g = new Uint8Array(D[0] * D[1] * D[2]);  // 1 surface, 2 outside, 0 inside (until flooded)
+  const mark = (x, y, z) => { g[idx(Math.floor((x - o[0]) / cell), Math.floor((y - o[1]) / cell), Math.floor((z - o[2]) / cell))] = 1; };
+  for (let t = 0; t < tris.length; t += 3) {
+    const a = tris[t] * 3, b = tris[t + 1] * 3, c = tris[t + 2] * 3;
+    const e = Math.max(Math.hypot(pts[b] - pts[a], pts[b + 1] - pts[a + 1], pts[b + 2] - pts[a + 2]), Math.hypot(pts[c] - pts[a], pts[c + 1] - pts[a + 1], pts[c + 2] - pts[a + 2]), Math.hypot(pts[c] - pts[b], pts[c + 1] - pts[b + 1], pts[c + 2] - pts[b + 2]));
+    const n = Math.max(1, Math.ceil(e / (cell * 0.6)));
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
+      const u = i / n, v = j / n, w = 1 - u - v;
+      mark(w * pts[a] + u * pts[b] + v * pts[c], w * pts[a + 1] + u * pts[b + 1] + v * pts[c + 1], w * pts[a + 2] + u * pts[b + 2] + v * pts[c + 2]);
+    }
+  }
+  // thicken the shell by a voxel so small holes (generated meshes are rarely perfectly closed)
+  // don't let the outside flood in
+  {
+    const sx = 1, sy = D[0], sz = D[0] * D[1], add = [];
+    for (let i = 0; i < g.length; i++) if (g[i] === 1) for (const d of [sx, -sx, sy, -sy, sz, -sz]) { const j = i + d; if (j >= 0 && j < g.length && !g[j]) add.push(j); }
+    for (const j of add) g[j] = 1;
+  }
+  // flood the outside from the box's border
+  const q = new Int32Array(g.length);
+  let qh = 0, qt = 0;
+  const push = i => { if (g[i] === 0) { g[i] = 2; q[qt++] = i; } };
+  for (let z = 0; z < D[2]; z++) for (let y = 0; y < D[1]; y++) for (let x = 0; x < D[0]; x++) if (!x || !y || !z || x === D[0] - 1 || y === D[1] - 1 || z === D[2] - 1) push(idx(x, y, z));
+  const nb = [1, -1, D[0], -D[0], D[0] * D[1], -D[0] * D[1]];
+  while (qh < qt) { const i = q[qh++]; for (const d of nb) { const j = i + d; if (j >= 0 && j < g.length) push(j); } }
+  // depth: steps from the outside, through the solid (surface + inside)
+  const depth = new Uint8Array(g.length);
+  qh = qt = 0;
+  for (let i = 0; i < g.length; i++) if (g[i] === 2) for (const d of nb) { const j = i + d; if (j >= 0 && j < g.length && g[j] !== 2 && !depth[j]) { depth[j] = 1; q[qt++] = j; } }
+  while (qh < qt) {
+    const i = q[qh++];
+    for (const d of nb) { const j = i + d; if (j >= 0 && j < g.length && g[j] !== 2 && !depth[j]) { depth[j] = Math.min(250, depth[i] + 1); q[qt++] = j; } }
+  }
+  // the voxel the shell was thickened by doesn't count: depth from the true surface
+  for (let i = 0; i < depth.length; i++) if (depth[i]) depth[i]--;
+  let maxD = 0;
+  for (let i = 0; i < depth.length; i++) if (depth[i] > maxD) maxD = depth[i];
+  if (maxD < 3) return null;  // leaky: everything flooded
+  const points = [];
+  for (let z = 0; z < D[2]; z++) for (let y = 0; y < D[1]; y++) for (let x = 0; x < D[0]; x++) {
+    const d = depth[idx(x, y, z)];
+    if (d >= 2) points.push([o[0] + (x + 0.5) * cell, o[1] + (y + 0.5) * cell, o[2] + (z + 0.5) * cell, d]);
+  }
+  const depthAt = (x, y, z) => {
+    const ix = Math.floor((x - o[0]) / cell), iy = Math.floor((y - o[1]) / cell), iz = Math.floor((z - o[2]) / cell);
+    if (ix < 0 || iy < 0 || iz < 0 || ix >= D[0] || iy >= D[1] || iz >= D[2]) return 0;
+    return depth[idx(ix, iy, iz)];
+  };
+  return { depthAt, cell, points, maxDepth: maxD };
+}
+
+function fitHumanoid(pts, H, tris = null) {
   // pts: Float32Array of character-space x,y,z (y from the floor); heuristics from cross-sections
   const n = pts.length / 3, step = Math.max(1, Math.floor(n / 60000));
   const X = [], Y = [], Z = [];
@@ -189,21 +256,61 @@ function fitHumanoid(pts, H) {
     for (let j = k; j >= 0; j--) { if (lo - xs[j] > gap) break; lo = Math.min(lo, xs[j]); }
     return (hi - lo) / 2;
   };
-  // crotch: lowest height where the centre line has BODY (something with depth: a loincloth or
-  // skirt hanging between the legs is thin front-to-back and doesn't count), above the feet
-  // Only the front half: a tail or a cape hanging behind (or between) the legs fills the centre
-  // line too, but from behind.
+  // crotch: lowest height where the legs join
   let crotch = 0.45 * H;
-  for (let y = 0.12 * H; y < 0.62 * H; y += 0.01 * H) {
-    const idx0 = band(y, y + 0.012 * H);
-    const legs = idx0.filter(i => Math.abs(X[i] - cx) > 0.05 * H);
-    const zb = legs.length > 8 ? quantile(legs.map(i => Z[i]), 0.5) : -Infinity;  // the front half
-    const idx = idx0.filter(i => Z[i] >= zb);
+  const solid = solidDepth(pts, tris, H);
+  // with a solid: follow the two legs up from the ankles, one voxel layer at a time, through their
+  // deep core only (three voxels in, so a skirt, a tabard, a cape or a loincloth doesn't count);
+  // the crotch is where one piece of the layer takes in both legs. A tail is never one of them.
+  let found = false;
+  if (solid) {
+    const c = solid.cell, layers = new Map();
+    for (const v of solid.points) if (v[3] >= 3) { const k = Math.floor(v[1] / c); let l = layers.get(k); if (!l) layers.set(k, l = []); l.push(v); }
+    const comps = l => {
+      const cells = new Map(); for (const v of l) cells.set(`${Math.floor(v[0] / c)},${Math.floor(v[2] / c)}`, v);
+      const seen = new Set(), out = [];
+      for (const [k0] of cells) {
+        if (seen.has(k0)) continue;
+        const keys = [], stack = [k0]; seen.add(k0);
+        let lo = Infinity, hi = -Infinity, sx = 0;
+        while (stack.length) {
+          const kk = stack.pop(), [ix, iz] = kk.split(',').map(Number), v = cells.get(kk);
+          keys.push(kk); lo = Math.min(lo, v[0]); hi = Math.max(hi, v[0]); sx += v[0];
+          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const n = `${ix + dx},${iz + dz}`; if (cells.has(n) && !seen.has(n)) { seen.add(n); stack.push(n); } }
+        }
+        out.push({ keys: new Set(keys), lo, hi, mx: sx / keys.length, n: keys.length });
+      }
+      return out;
+    };
+    const near = (A, B) => { for (const k of A) { const [x, z] = k.split(',').map(Number); for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) if (B.has(`${x + dx},${z + dz}`)) return true; } return false; };
+    let legL = null, legR = null;
+    for (let k = Math.floor(0.06 * H / c); k * c < 0.65 * H && !found; k++) {
+      const l = layers.get(k);
+      if (!l) continue;
+      const cs = comps(l).filter(q => q.n >= 2);
+      if (!legL || !legR) {
+        // the legs: the biggest piece wholly on each side of the centre
+        legR = cs.filter(q => q.lo > cx).sort((x, y) => y.n - x.n)[0] || null;
+        legL = cs.filter(q => q.hi < cx).sort((x, y) => y.n - x.n)[0] || null;
+        continue;
+      }
+      const nl = cs.filter(q => near(q.keys, legL.keys)), nr = cs.filter(q => near(q.keys, legR.keys));
+      const both = nl.find(q => nr.includes(q));
+      if (both) { crotch = k * c; found = true; break; }
+      // carry each leg up (its biggest continuation); lost legs end the search
+      legL = nl.sort((x, y) => y.n - x.n)[0] || null; legR = nr.sort((x, y) => y.n - x.n)[0] || null;
+      if (!legL || !legR) break;
+    }
+  }
+  // without a solid (an open mesh): the lowest height where the centre line has BODY (something with
+  // depth: a loincloth or skirt hanging between the legs is thin front-to-back and doesn't count)
+  for (let y = 0.12 * H; y < 0.62 * H && !found; y += 0.01 * H) {
+    const idx = band(y, y + 0.012 * H);
     const mid = idx.filter(i => Math.abs(X[i] - cx) < 0.015 * H);
     if (mid.length < 3) continue;
     const zs = mid.map(i => Z[i]), all = idx.map(i => Z[i]);
     const depth = Math.max(...zs) - Math.min(...zs), full = Math.max(...all) - Math.min(...all);
-    if (depth > 0.45 * full) { crotch = y; break; }
+    if (depth > 0.45 * full) { crotch = y; found = true; break; }
   }
   // neck: the narrowest centre slice between the chest and the head
   let neckY = 0.82 * H, best = Infinity;
@@ -226,29 +333,104 @@ function fitHumanoid(pts, H) {
   }
   P.head = [cx, neckY + 0.035 * H, P.neck[2]];
   P.head_end = [cx, topY, P.neck[2]];
+  // the solid's depth: arms are found in its thick part, so fins, spikes, capes, bags and
+  // weapons (only a few voxels deep) can't pass for an arm
+  const core = solid ? solid.points : null;
   for (const [s, sign] of [['R', 1], ['L', -1]]) {
-    // arm: the hand tip is the point of this side's arm furthest from the shoulder, within an
-    // arm's reach (so a weapon held up past the shoulder doesn't count) — T-, A- or I-pose
+    // arm: the end of this side's arm furthest from the shoulder, within an arm's reach (so a weapon
+    // held up past the shoulder doesn't count) — T-, A- or I-pose
     const shoulderLat = Math.max(torsoHalf * 0.8, 0.06 * H);
     const sh = [cx + sign * shoulderLat, shoulderY - 0.02 * H, P.spine2[2]];
-    let tip = null, far = -Infinity;
     const reach = 0.42 * H;
-    for (let i = 0; i < X.length; i++) {
-      if (Y[i] < crotch * 0.8 || Y[i] > shoulderY + 0.02 * H) continue;
-      const lat = (X[i] - cx) * sign;
-      if (lat < shoulderLat * 0.9) continue;
-      const d = Math.hypot(X[i] - sh[0], Y[i] - sh[1], Z[i] - sh[2]);
-      if (d > reach) continue;
-      const score = d + 0.3 * (lat - shoulderLat);  // prefer the far end, slightly outward
-      if (score > far) { far = score; tip = [X[i], Y[i], Z[i]]; }
+    const search = (list, maxReach = reach) => {
+      let best = null, far = -Infinity;
+      for (const [x, y, z] of list) {
+        if (y < crotch * 0.8 * (maxReach > reach ? 0.5 : 1) || y > shoulderY + 0.02 * H) continue;
+        const lat = (x - cx) * sign;
+        if (lat < shoulderLat * 0.9) continue;
+        const d = Math.hypot(x - sh[0], y - sh[1], z - sh[2]);
+        if (d > maxReach) continue;
+        const score = d + 0.3 * (lat - shoulderLat);  // prefer the far end, slightly outward
+        if (score > far) { far = score; best = [x, y, z]; }
+      }
+      return best;
+    };
+    const surface = X.map((x, i) => [x, Y[i], Z[i]]);
+    // in the thick core: the arm's centre line, slice by slice along its main direction (each slice
+    // weighted to its deepest voxels, so a fin or spike on the forearm doesn't pull it); the arm ends
+    // where the core does, at the fist. Fingers or claws past it come from the surface.
+    let fist = null, medial = null;
+    if (core) {
+      // "thick" relative to this arm: under half its deepest point is a fin, a spike or a strap
+      const region = core.filter(([x, y]) => (x - cx) * sign > shoulderLat * 0.9 && y > crotch * 0.4 && y < shoulderY + 0.05 * H && Math.hypot(x - sh[0], y - sh[1]) < 0.62 * H);
+      const dTop = region.reduce((m, v) => Math.max(m, v[3]), 0);
+      const vox = region.filter(v => v[3] >= Math.max(2, Math.floor(dTop * 0.45)));
+      if (vox.length > 30) {
+        const far = search(vox.filter(([x, y, z]) => Math.hypot(x - sh[0], y - sh[1], z - sh[2]) < 0.6 * H), 0.6 * H);
+        if (far) {
+          const a0 = new THREE.Vector3(...sh), dir = new THREE.Vector3(...far).sub(a0).normalize();
+          const slice = 0.02 * H, bins = new Map();
+          for (const v of vox) {
+            const p = new THREE.Vector3(v[0], v[1], v[2]), t = p.clone().sub(a0).dot(dir);
+            if (t < 0) continue;
+            const k = Math.floor(t / slice); let b = bins.get(k); if (!b) bins.set(k, b = []); b.push(v);
+          }
+          // follow the arm slice by slice, each slice only near the last centre (so a leg the hand
+          // hangs beside, or a held weapon, can't pull the line off the arm); stop at the first gap
+          medial = [];
+          let prev = null, lastK = null;
+          for (const k of [...bins.keys()].sort((x, y) => x - y)) {
+            if (lastK !== null && k - lastK > 2) break;
+            let b = bins.get(k);
+            b = prev ? b.filter(v => Math.hypot(v[0] - prev.x, v[1] - prev.y, v[2] - prev.z) < 0.09 * H)
+              : b.filter(v => Math.hypot(v[0] - sh[0], v[1] - sh[1], v[2] - sh[2]) < 0.15 * H);
+            if (b.length < 3) { if (prev) break; continue; }
+            const top = Math.max(...b.map(v => v[3]));
+            let wx = 0, wy = 0, wz = 0, ws = 0;
+            for (const v of b) if (v[3] >= top * 0.5) { const w = v[3] * v[3]; wx += v[0] * w; wy += v[1] * w; wz += v[2] * w; ws += w; }
+            prev = new THREE.Vector3(wx / ws, wy / ws, wz / ws);
+            medial.push({ t: (k + 0.5) * slice, p: prev });
+            lastK = k;
+          }
+          // an arm is a good part of the body long; a short stub means the line got lost
+          if (medial.length >= 4 && medial[medial.length - 1].t - medial[0].t > 0.22 * H) fist = medial[medial.length - 1].p.toArray();
+          else medial = null;
+        }
+      }
     }
+    let tip = null;
+    if (fist && Math.hypot(fist[0] - sh[0], fist[1] - sh[1], fist[2] - sh[2]) > 0.15 * H) {
+      const a = new THREE.Vector3(...sh), f = new THREE.Vector3(...fist), dir = f.clone().sub(a).normalize();
+      let best = -Infinity;
+      for (const p of surface) {
+        const v = new THREE.Vector3(...p).sub(f), along = v.dot(dir);
+        if (along <= 0 || v.length() > 0.16 * H) continue;
+        if (along / v.length() < Math.cos(40 * Math.PI / 180)) continue;  // within a cone along the arm
+        if (along > best) { best = along; tip = p; }
+      }
+      if (!tip) tip = fist;
+    } else { fist = null; tip = search(surface); }
     const far0 = tip ? Math.hypot(tip[0] - sh[0], tip[1] - sh[1], tip[2] - sh[2]) : 0;
     P[`shoulder${s}`] = [cx + sign * 0.035 * H, shoulderY, P.spine2[2]];
+    // with a centre line, the shoulder ball sits where the arm's thick core begins
+    if (fist && medial?.length >= 4 && medial[0].p.y < sh[1]) { sh[0] = medial[0].p.x; sh[1] = medial[0].p.y; sh[2] = medial[0].p.z; P[`shoulder${s}`][1] = Math.max(sh[1], Math.min(shoulderY, sh[1] + 0.04 * H)); }
     P[`upper_arm${s}`] = sh;
-    if (!tip || far0 < 0.15 * H) tip = [sh[0] + sign * 0.02 * H, crotch, sh[2]];  // no arm found: guess hanging down
+    if (!tip || far0 < 0.15 * H) { tip = [sh[0] + sign * 0.02 * H, crotch, sh[2]]; fist = null; }  // no arm found: guess hanging down
     const a = new THREE.Vector3(...sh), t = new THREE.Vector3(...tip);
-    const wrist = t.clone().add(a.clone().sub(t).normalize().multiplyScalar(0.085 * H));
-    const elbow = a.clone().lerp(wrist, 0.5).add(new THREE.Vector3(0, 0, -0.015 * H));
+    // the wrist: a little back from the fist's far end (or from the finger tips without a core)
+    let wrist = t.clone().add(a.clone().sub(t).normalize().multiplyScalar(0.085 * H));
+    if (fist && medial?.length >= 4) {
+      // a hand's length back from the end of the fist, along the arm's centre line
+      const end = medial[medial.length - 1];
+      wrist = (medial.slice().reverse().find(m => end.t - m.t >= 0.07 * H) || medial[0]).p.clone();
+    }
+    // the elbow: on the arm's centre line halfway to the wrist, where there is one (follows a bent arm)
+    let elbow = a.clone().lerp(wrist, 0.5).add(new THREE.Vector3(0, 0, -0.015 * H));
+    if (fist && medial) {
+      const half = wrist.clone().sub(a).length() / 2;
+      const m = medial.reduce((b, x) => (Math.abs(x.p.clone().sub(a).length() - half) < Math.abs(b.p.clone().sub(a).length() - half) ? x : b), medial[0]);
+      elbow = m.p.clone();
+    }
     P[`forearm${s}`] = elbow.toArray(); P[`hand${s}`] = wrist.toArray(); P[`hand${s}_end`] = tip;
     // leg: centre of this side's geometry at knee and ankle heights
     const side = idx => idx.filter(i => (X[i] - cx) * sign > 0.01 * H);
@@ -340,8 +522,8 @@ export function startRig({ template = 'humanoid', facing = '+z' } = {}) {
     pts[i * 3] = c.x; pts[i * 3 + 1] = c.y; pts[i * 3 + 2] = c.z;
   }
   let P;
-  if (template === 'humanoid') P = fitHumanoid(pts, H);
-  else if (template === 'humanoid_tail') P = fitTail(pts, H, fitHumanoid(pts, H));
+  if (template === 'humanoid') P = fitHumanoid(pts, H, geo.tris);
+  else if (template === 'humanoid_tail') P = fitTail(pts, H, fitHumanoid(pts, H, geo.tris));
   else if (template === 'quadruped') P = fitQuadruped(pts, H);
   else {
     let cx = 0, cz = 0; for (let i = 0; i < geo.W; i++) { cx += pts[i * 3]; cz += pts[i * 3 + 2]; }
@@ -360,6 +542,84 @@ export function startRig({ template = 'humanoid', facing = '+z' } = {}) {
 function changed() { draft?.listeners.forEach(f => f()); }
 export function onDraftChange(f) { if (draft) draft.listeners.add(f); }
 export function cancelRig() { draft = null; }
+
+/**
+ * Joints from a few markers clicked on the front view (Mixamo style). m holds character-space
+ * [x, y] for chin, groin, elbowL/R, wristL/R, kneeL/R (and tailTip on a tailed template); any side
+ * that's missing is mirrored from the other. Depth (z) comes from the model: each joint sits midway
+ * through the body behind its marker. Feet, toes and the spine's bend keep their fitted places.
+ */
+export function jointsFromMarkers(m) {
+  need(draft, 'No rig in progress. Start one with startRig({template}).');
+  const d = draft, H = d.H, pts = d.pts, n = pts.length / 3;
+  need(m.chin && m.groin, 'Place the chin and the groin markers');
+  const cx = m.groin[0];
+  for (const [a, b] of [['elbowL', 'elbowR'], ['wristL', 'wristR'], ['kneeL', 'kneeR']]) {
+    if (!m[a] && m[b]) m[a] = [2 * cx - m[b][0], m[b][1]];
+    if (!m[b] && m[a]) m[b] = [2 * cx - m[a][0], m[a][1]];
+  }
+  for (const k of ['elbowL', 'wristL', 'kneeL']) need(m[k], 'Place the elbow, wrist and knee markers (one side is enough)');
+  const zAt = (x, y, fallback) => {
+    for (const r of [0.012, 0.025, 0.05].map(f => f * H)) {
+      let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i < n; i++) if (Math.abs(pts[i * 3] - x) < r && Math.abs(pts[i * 3 + 1] - y) < r) { lo = Math.min(lo, pts[i * 3 + 2]); hi = Math.max(hi, pts[i * 3 + 2]); }
+      if (lo < hi) return (lo + hi) / 2;
+    }
+    return fallback;
+  };
+  const J = name => d.joints.find(j => j.name === name);
+  const at = (name, x, y, z) => { if (J(name)) moves[name] = [x, y, z ?? zAt(x, y, J(name).p.z)]; };
+  const moves = {};
+  const hipsY = m.groin[1] + 0.04 * H, neckY = m.chin[1] - 0.035 * H;
+  at('hips', cx, hipsY);
+  for (const [k, f] of [['spine', 0.25], ['spine1', 0.5], ['spine2', 0.78], ['chest', 0.7]]) at(k, cx, hipsY + (neckY - hipsY) * f);
+  at('neck', cx, neckY);
+  at('head', cx, m.chin[1] + 0.01 * H);
+  const top = Math.max(...Array.from({ length: n }, (_, i) => pts[i * 3 + 1]));
+  at('head_end', cx, top, moves.head?.[2]);
+  for (const s of ['L', 'R']) {
+    const el = m['elbow' + s], wr = m['wrist' + s], kn = m['knee' + s], sign = Math.sign(el[0] - cx) || (s === 'R' ? 1 : -1);
+    const ez = zAt(el[0], el[1], 0), wz = zAt(wr[0], wr[1], ez);
+    // shoulder: the upper arm about as long as the forearm, carried on up past the elbow; never
+    // above the neck or inside the centre line
+    const fx = el[0] - wr[0], fy = el[1] - wr[1], len = Math.hypot(fx, fy) || 0.15 * H;
+    let shx = el[0] + (fx / len) * len * 1.05, shy = el[1] + (fy / len) * len * 1.05;
+    shy = Math.min(shy, neckY - 0.01 * H);
+    if ((shx - cx) * sign < 0.06 * H) shx = cx + sign * 0.06 * H;
+    at('shoulder' + s, cx + sign * 0.035 * H, Math.min(neckY - 0.005 * H, shy + 0.02 * H));
+    at('upper_arm' + s, shx, shy);
+    at('forearm' + s, el[0], el[1], ez);
+    at('hand' + s, wr[0], wr[1], wz);
+    // finger tips: the furthest surface point past the wrist along the forearm, within a cone
+    let tip = null, best = -Infinity;
+    const dx = wr[0] - el[0], dy = wr[1] - el[1], dl = Math.hypot(dx, dy) || 1;
+    for (let i = 0; i < n; i++) {
+      const vx = pts[i * 3] - wr[0], vy = pts[i * 3 + 1] - wr[1], vz = pts[i * 3 + 2] - wz, vl = Math.hypot(vx, vy, vz);
+      if (vl < 1e-6 || vl > 0.15 * H) continue;
+      const along = (vx * dx + vy * dy) / dl;
+      if (along / vl < 0.75) continue;
+      if (along > best) { best = along; tip = [pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]]; }
+    }
+    if (tip) at('hand' + s + '_end', ...tip);
+    // legs: hip joint under the groin marker's height, over the knee
+    const kz = zAt(kn[0], kn[1], 0);
+    at('thigh' + s, cx + (kn[0] - cx) * 0.85, m.groin[1] - 0.015 * H, moves.hips?.[2]);
+    at('shin' + s, kn[0], kn[1], kz + 0.01 * H);
+    // quadrupeds name their front legs as arms: the template decides which joints exist
+  }
+  if (m.tailTip && J('tail_end')) {
+    const t = m.tailTip, tz = zAt(t[0], t[1], J('tail_end').p.z);
+    // the tip marker is seen from the front; the tail's far end is usually behind: the back-most surface there
+    let back = Infinity;
+    for (let i = 0; i < n; i++) if (Math.abs(pts[i * 3] - t[0]) < 0.02 * H && Math.abs(pts[i * 3 + 1] - t[1]) < 0.02 * H) back = Math.min(back, pts[i * 3 + 2]);
+    const end = [t[0], t[1], Number.isFinite(back) ? back + 0.01 * H : tz];
+    const base = J('tail').p;
+    at('tail_end', ...end);
+    at('tail1', base.x + (end[0] - base.x) / 3, base.y + (end[1] - base.y) / 3, base.z + (end[2] - base.z) / 3);
+    at('tail2', base.x + (end[0] - base.x) * 2 / 3, base.y + (end[1] - base.y) * 2 / 3, base.z + (end[2] - base.z) * 2 / 3);
+  }
+  return setJoints(moves, { mirror: false });
+}
 
 function joint(name) {
   need(draft, 'No rig in progress. Start one with startRig({template}).');
@@ -492,7 +752,8 @@ function weightRules(bones, H, cx, hips, pts = null) {
       const bx = bone.head.x + t * (bone.tail.x - bone.head.x);
       if ((p.x - bx) * sides[best] > 0) ds[k].push(bd);
     }
-    arms.forEach((b, k) => { if (ds[k].length >= 12) radius[b] = quantile(ds[k], 0.6) * 1.15 + 0.01 * H; });
+    // a low quantile: fins, spikes and cuffs on the outer side would inflate a high one
+    arms.forEach((b, k) => { if (ds[k].length >= 12) radius[b] = quantile(ds[k], 0.4) * 1.1 + 0.01 * H; });
   }
   return (b, x, y, z) => {
     if (bones[b].prop) return false;
@@ -548,7 +809,7 @@ const HEAT_MAX = 40000;  // vertices solved directly; denser meshes are solved o
  * Bone heat weights (Blender's automatic weights) for every welded vertex:
  * { idx: Int16Array(W*4), w: Float32Array(W*4) } over `bones`.
  */
-async function heatAutoWeights(bones, geo, pts, H, cx, hips, propOwner) {
+async function heatAutoWeights(bones, geo, pts, H, cx, hips, propOwner, onProgress = null) {
   const W = pts.length / 3, B = bones.length;
   const rules = weightRules(bones, H, cx, hips, pts);
   const skip = new Set(bones.map((b, i) => (b.prop ? i : -1)).filter(i => i >= 0));
@@ -578,8 +839,14 @@ async function heatAutoWeights(bones, geo, pts, H, cx, hips, propOwner) {
     src.source[v] = src.nearest[v];
     src.dist[v] = segDist(pp.set(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]), bones[src.nearest[v]].head, bones[src.nearest[v]].tail).d;
   }
-  const L = laplacian(n, P, T);
-  let sk = boneHeat(L, src.source, src.dist, B, skip, src.nearest);
+  // the solve runs in the background worker (js/meshworker.js); on the page if that can't start
+  let sk;
+  try {
+    sk = await run('heat', { n, P: Float32Array.from(P), T: Int32Array.from(T), source: src.source, dist: src.dist, B, skip: [...skip], nearest: src.nearest }, { onProgress });
+  } catch (e) {
+    console.warn('Bone heat on the page (worker unavailable):', e.message);
+    sk = boneHeat(laplacian(n, P, T), src.source, src.dist, B, skip, src.nearest);
+  }
   // heat leaks through skin that's fused together (an arm resting on the body); the same rules
   // that choose the sources trim what leaked across them
   for (let v = 0; v < n; v++) {
@@ -902,7 +1169,7 @@ export function draftProp({ name = 'prop', parent, select, grow = true }) {
 // ---------- binding: build the skinned model ----------
 /** Build bones and skin weights from the draft; replaces the model's meshes and skeleton.
  * Existing animations are retargeted to the new skeleton where its bones can be matched. */
-export async function bindRig({ smooth = 2, method = 'heat' } = {}) {
+export async function bindRig({ smooth = 2, method = 'heat', onProgress = null } = {}) {
   need(draft, 'No rig in progress. Start one with startRig({template}).');
   const root = draft.root;
   need(root === S.currentModel, 'The model changed since the rig was started; start again');
@@ -936,7 +1203,7 @@ export async function bindRig({ smooth = 2, method = 'heat' } = {}) {
   if (method === 'nearest') {
     sk = autoWeights(bonesW, draft.pts, draft.H, centre.p.x, hipsY, propOwner, geo.tris, hipsJ.z);
     smoothWeights(sk, geo.nbr, smooth, new Set(propOwner.keys()));
-  } else sk = await heatAutoWeights(bonesW, geo, draft.pts, draft.H, centre.p.x, hipsJ, propOwner);
+  } else sk = await heatAutoWeights(bonesW, geo, draft.pts, draft.H, centre.p.x, hipsJ, propOwner, onProgress);
   need(draft && draft.root === root, 'The rig was cancelled while binding');
 
   // keep the old skeleton and clips aside to retarget from
@@ -1271,4 +1538,92 @@ export function fixWeights() {
   return { ok: true, fixed: out.length, after: checkWeights() };
 }
 
-export { describe, selectVerts, gatherGeometry, charFrame, liveFrame };
+// ---------- stretch: where an animation pulls the skin out of shape ----------
+/**
+ * Play `clip` (samples times) and measure how much each triangle's edges stretch against the rest
+ * pose. Returns { worst, share, spots: [{ center (character space), radius, stretch, bones, at }] }:
+ * worst = the largest edge stretch (1.0 = none, 2.0 = doubled), share = fraction of triangles over
+ * 1.6x, spots = the worst areas (up to 3), with the bones that move them and when.
+ */
+export function stretchReport(clip, samples = 16) {
+  const root = S.currentModel;
+  need(root && clip, 'Open a rigged model and name an animation');
+  const meshes = skinnedMeshes(root);
+  need(meshes.length, 'This model is not rigged');
+  const { CF } = liveFrame(root);
+  const undo = restMatrices(root);
+  const restPos = meshes.map(m => {
+    const n = m.geometry.attributes.position.count, out = new Float32Array(n * 3), v = new THREE.Vector3();
+    m.skeleton.update();
+    for (let i = 0; i < n; i++) { m.getVertexPosition(i, v); out[i * 3] = v.x; out[i * 3 + 1] = v.y; out[i * 3 + 2] = v.z; }
+    return out;
+  });
+  undo();
+  const mixer = new THREE.AnimationMixer(root), act = mixer.clipAction(clip); act.play();
+  const saved = []; root.traverse(o => { if (o.isBone) saved.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]); });
+  const worstTri = meshes.map(m => new Float32Array((m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3));
+  const worstAt = meshes.map(a => new Float32Array(worstTri[meshes.indexOf(a)].length));
+  const v = new THREE.Vector3();
+  try {
+    for (let s2 = 0; s2 < samples; s2++) {
+      const t = (clip.duration * s2) / Math.max(1, samples - 1);
+      act.time = t; mixer.update(0); root.updateMatrixWorld(true);
+      meshes.forEach((m, mi) => {
+        m.skeleton.update();
+        const g = m.geometry, n = g.attributes.position.count, ix = g.index, P = new Float32Array(n * 3), R = restPos[mi];
+        for (let i = 0; i < n; i++) { m.getVertexPosition(i, v); P[i * 3] = v.x; P[i * 3 + 1] = v.y; P[i * 3 + 2] = v.z; }
+        const T = worstTri[mi].length;
+        for (let tr = 0; tr < T; tr++) {
+          const a = ix ? ix.getX(tr * 3) : tr * 3, b = ix ? ix.getX(tr * 3 + 1) : tr * 3 + 1, c = ix ? ix.getX(tr * 3 + 2) : tr * 3 + 2;
+          let w = 1;
+          for (const [p, q] of [[a, b], [b, c], [c, a]]) {
+            const r0 = Math.hypot(R[p * 3] - R[q * 3], R[p * 3 + 1] - R[q * 3 + 1], R[p * 3 + 2] - R[q * 3 + 2]);
+            if (r0 < 1e-7) continue;
+            w = Math.max(w, Math.hypot(P[p * 3] - P[q * 3], P[p * 3 + 1] - P[q * 3 + 1], P[p * 3 + 2] - P[q * 3 + 2]) / r0);
+          }
+          if (w > worstTri[mi][tr]) { worstTri[mi][tr] = w; worstAt[mi][tr] = t; }
+        }
+      });
+    }
+  } finally {
+    mixer.stopAllAction(); mixer.uncacheRoot(root);
+    for (const [o, p, q, sc] of saved) { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(sc); }
+    root.updateMatrixWorld(true);
+  }
+  // the worst triangles, gathered into spots
+  const bad = [];
+  let total = 0, over = 0, worst = 1;
+  meshes.forEach((m, mi) => {
+    const g = m.geometry, ix = g.index, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, R = restPos[mi];
+    worstTri[mi].forEach((w, tr) => {
+      total++; worst = Math.max(worst, w);
+      if (w < 1.6) return;
+      over++;
+      const a = ix ? ix.getX(tr * 3) : tr * 3;
+      const c0 = new THREE.Vector3(R[a * 3], R[a * 3 + 1], R[a * 3 + 2]).applyMatrix4(m.matrixWorld).applyMatrix4(root.matrixWorld.clone().invert());
+      const bones = new Map();
+      for (let k = 0; k < 4; k++) { const x = sw.getComponent(a, k); if (x > 0.05) bones.set(m.skeleton.bones[si.getComponent(a, k)].name, x); }
+      bad.push({ p: CF.toChar(c0), w, t: worstAt[mi][tr], bones });
+    });
+  });
+  bad.sort((x, y) => y.w - x.w);
+  const H = rigInfo(root, S.animClips).height, spots = [];
+  for (const b of bad) {
+    if (spots.length >= 3) break;
+    if (spots.some(sp => sp.c.distanceTo(b.p) < 0.12 * H)) continue;
+    const near = bad.filter(x => x.p.distanceTo(b.p) < 0.08 * H);
+    const c = near.reduce((acc, x) => acc.add(x.p), new THREE.Vector3()).multiplyScalar(1 / near.length);
+    const bw = new Map(); for (const x of near) for (const [n, w] of x.bones) bw.set(n, (bw.get(n) || 0) + w);
+    spots.push({ c, radius: Math.max(0.04 * H, Math.max(...near.map(x => x.p.distanceTo(c))) * 1.2), stretch: b.w, at: b.t, bones: [...bw].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([n]) => n), count: near.length });
+  }
+  return { worst: r3(worst), share: r3(over / Math.max(1, total)), spots: spots.map(sp => ({ center: sp.c.toArray().map(r3), radius: r3(sp.radius), stretch: r3(sp.stretch), at: r3(sp.at), bones: sp.bones, triangles: sp.count })) };
+}
+
+/** Soften the weights in one spot (several smoothing passes), the usual cure for a stretched joint. */
+export function smoothSpot({ center, radius, passes = 4 }) {
+  let changed = 0;
+  for (let i = 0; i < passes; i++) changed = paintWeights({ center, radius, mode: 'smooth' }).verticesChanged;
+  return { ok: true, verticesChanged: changed };
+}
+
+export { describe, selectVerts, gatherGeometry, charFrame, liveFrame, solidDepth };

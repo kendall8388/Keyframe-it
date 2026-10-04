@@ -119,7 +119,7 @@ function pcg(L, extra, b, x, tol = 1e-5, maxIt = 800) {
  *   nearest Int16Array(n): a bone for any vertex the heat never reaches
  * Returns { idx: Int16Array(n*4), w: Float32Array(n*4) } — up to four bones per vertex, normalised.
  */
-export function boneHeat(L, source, dist, B, skip = new Set(), nearest = null) {
+export function boneHeat(L, source, dist, B, skip = new Set(), nearest = null, onBone = null) {
   const n = L.n;
   const h = new Float64Array(n);
   // heat constant 1, as in Blender; the floor on d stops a vertex sitting on a bone from dominating
@@ -133,6 +133,7 @@ export function boneHeat(L, source, dist, B, skip = new Set(), nearest = null) {
     for (let i = 0; i < n; i++) { const s = source[i] === bone; b[i] = s ? h[i] : 0; x[i] = s ? 1 : 0; if (s) any = true; }
     if (!any) continue;
     pcg(L, h, b, x);
+    onBone?.(bone + 1, B);
     for (let i = 0; i < n; i++) {
       const w = x[i];
       if (!(w > 0.005)) continue;

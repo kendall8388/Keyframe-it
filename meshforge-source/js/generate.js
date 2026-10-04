@@ -331,8 +331,10 @@ async function useConcept(c, el) {
   toast('Concept set as the input image — pick a model and generate.', 'ok');
 }
 $('conceptGo').onclick = async () => {
-  const prompt = $('conceptPrompt').value.trim();
+  let prompt = $('conceptPrompt').value.trim();
   if (!prompt) { toast('Describe the object first'); $('conceptPrompt').focus(); return; }
+  // a pose that rigs cleanly: limbs apart, so the generated surface doesn't fuse arm to body
+  if ($('conceptRigReady').checked) prompt += ', full body, standing in a relaxed A-pose, arms held out and away from the body, hands open, legs slightly apart, nothing held, front view';
   const b = $('conceptGo');
   b.disabled = true;
   b.textContent = 'Creating…';

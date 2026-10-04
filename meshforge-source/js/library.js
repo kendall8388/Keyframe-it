@@ -57,6 +57,7 @@ function startRename(d, j) {
   input.onclick = e => e.stopPropagation();
 }
 
+const openGroups = new Set();  // library rows whose versions are unfolded
 async function refreshJobs() {
   clearTimeout(refreshJobs._t);
   let jobsList;
@@ -82,7 +83,13 @@ async function refreshJobs() {
   // skip the rebuild when nothing visible changed — avoids thumbnail flicker and lost hover/focus.
   // The minute bucket keeps "5m ago" labels fresh.
   const query = $('libSearch').value.trim().toLowerCase();
-  const sig = JSON.stringify([jobsList, S.selectedJob, query, conceptSpend, Math.floor(Date.now() / 60000)]);
+  // versions: copies made from a model (reduced, remeshed, rigged, edited) sit under it, folded
+  const rootOf = j => { let r = j, guard = 0; while (r.source_job && jobsById[r.source_job] && guard++ < 50) r = jobsById[r.source_job]; return r; };
+  const kids = new Map();
+  for (const j of jobsList) { const r = rootOf(j); if (r !== j) { if (!kids.has(r.id)) kids.set(r.id, []); kids.get(r.id).push(j); } }
+  const selRoot = S.selectedJob && jobsById[S.selectedJob] ? rootOf(jobsById[S.selectedJob]) : null;
+  if (selRoot && selRoot.id !== S.selectedJob) openGroups.add(selRoot.id);
+  const sig = JSON.stringify([jobsList, S.selectedJob, query, conceptSpend, Math.floor(Date.now() / 60000), [...openGroups]]);
   if (sig === refreshJobs._sig) return;
   refreshJobs._sig = sig;
   const focusedId = document.activeElement?.closest?.('.job')?.dataset.id;
@@ -90,7 +97,8 @@ async function refreshJobs() {
   const wrap = $('jobList'); wrap.innerHTML = '';
   $('libSearch').hidden = jobsList.length < 6 && !query;
   const shown = query ? jobsList.filter(j =>
-    `${jobName(j)} ${j.original_name || ''} ${j.model_label}`.toLowerCase().includes(query)) : jobsList;
+    `${jobName(j)} ${j.original_name || ''} ${j.model_label}`.toLowerCase().includes(query))
+    : jobsList.filter(j => rootOf(j) === j).flatMap(j => [j, ...(kids.get(j.id) || [])]);
   $('emptyLib').style.display = shown.length ? 'none' : 'block';
   $('emptyLib').textContent = jobsList.length ? `No matches for "${query}"` : 'No generations yet';
   const runs = jobsList.filter(j => j.status === 'done').reduce((s, j) => s + (j.est_cost_usd || 0), 0);
@@ -109,7 +117,9 @@ async function refreshJobs() {
   for (const j of shown) {
     const busy = j.status === 'queued' || j.status === 'generating';
     const d = document.createElement('div');
-    d.className = 'job' + (j.id === S.selectedJob ? ' sel' : '');
+    const root = query ? j : rootOf(j), child = root !== j, n = query ? 0 : (kids.get(j.id) || []).length;
+    d.className = 'job' + (j.id === S.selectedJob ? ' sel' : '') + (child ? ' child' : '');
+    if (child && !openGroups.has(root.id)) d.hidden = true;
     d.dataset.id = j.id;
     d.tabIndex = 0;
     d.setAttribute('role', 'button');
@@ -131,10 +141,12 @@ async function refreshJobs() {
         <div class="sub">${esc(j.model_label)} · ${esc(sub)}</div>
       </div>
       ${j.status === 'failed' ? `<button class="retry" title="Retry — runs the job again (billed)" aria-label="Retry ${esc(name)}">↻</button>` : ''}
+      ${n ? `<button class="ver" title="${n} version${n > 1 ? 's' : ''} made from this model" aria-expanded="${openGroups.has(j.id)}">${n} ${openGroups.has(j.id) ? '▴' : '▾'}</button>` : ''}
       <button class="ren" title="Rename (F2)" aria-label="Rename ${esc(name)}">✎</button>
       <button class="del" title="Delete" aria-label="Delete ${esc(name)}">✕</button>`;
     d.querySelector('.thumb').onerror = e => { e.target.style.visibility = 'hidden'; };  // not an attribute: CSP-safe
     d.querySelector('.ren').onclick = () => startRename(d, j);
+    d.querySelector('.ver')?.addEventListener('click', () => { if (openGroups.has(j.id)) openGroups.delete(j.id); else openGroups.add(j.id); refreshJobs._sig = null; refreshJobs(); });
     d.querySelector('.name').ondblclick = () => startRename(d, j);
     d.onclick = e => {
       if (e.target.closest('button')) return;

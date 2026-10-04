@@ -688,3 +688,59 @@ select.vbtn { width: auto; padding: 8px 10px; }
 .epHint2.rgWarn { color: var(--text); background: color-mix(in srgb, #f5a524 14%, transparent); border: 1px solid color-mix(in srgb, #f5a524 45%, transparent); border-radius: 8px; padding: 7px 9px; }
 .epHint2.rgOk { color: var(--text); background: color-mix(in srgb, #3ccf7a 12%, transparent); border: 1px solid color-mix(in srgb, #3ccf7a 40%, transparent); border-radius: 8px; padding: 7px 9px; }
 #rmCustomRow[hidden], #rmFree[hidden], #rmMeshy[hidden], #rgPolyHint[hidden], #rgPolyGo[hidden], #rgFix[hidden], #rgMvTailRow[hidden] { display: none; }
+/* progress pill for background jobs (js/busy.js) */
+#busyPill { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 999px; background: var(--panel); color: var(--text); border: 1px solid var(--border); box-shadow: 0 8px 24px -10px rgba(0,0,0,.6); font-size: 12.5px; }
+#busyPill[hidden] { display: none; }
+#busyPill .bpBar { width: 160px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 18%, transparent); overflow: hidden; }
+#busyPill .bpBar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .15s; }
+#busyPill .bpPct { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 3ch; text-align: right; }
+/* keep-or-discard bar for previewed edits (js/preview.js) */
+#previewBar { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 31; display: flex; align-items: center; gap: 14px; width: min(760px, calc(100% - 24px)); box-sizing: border-box; padding: 10px 12px 10px 16px; border-radius: 12px; background: var(--panel); color: var(--text); border: 1px solid var(--border); box-shadow: 0 10px 30px -12px rgba(0,0,0,.7); font-size: 12.5px; }
+#previewBar .pvText { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; line-height: 1.35; }
+#previewBar .pvDetail { color: var(--muted); }
+#previewBar .pvNote { color: var(--warn); }
+#previewBar .pvNote[hidden] { display: none; }
+#previewBar .pvBtns { display: flex; gap: 6px; flex: none; }
+#previewBar button { padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel2); color: var(--text); cursor: pointer; font: inherit; }
+#previewBar button.on { border-color: var(--accent); color: var(--accent); }
+#previewBar button.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+#previewBar button:disabled { opacity: .6; cursor: progress; }
+@media (max-width: 720px) { #previewBar { flex-direction: column; align-items: stretch; bottom: 56px; } }
+#rmFree[hidden], #rmRetopo[hidden] { display: none; }
+.rmNote { font-size: 12px; color: var(--muted); margin: 8px 0 6px; line-height: 1.45; }
+
+#rgStretch[hidden], #rgStretchRow[hidden] { display: none; }
+#rgMvStrideRow[hidden], #rgMvBounceRow[hidden] { display: none; }
+/* marker placement (js/markers.js) */
+#markerDlg { position: fixed; inset: 0; z-index: 2000; background: var(--scrim); display: grid; place-items: center; padding: 16px; }
+#markerDlg .mkBox { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 14px; padding: 14px; max-width: min(980px, 100%); max-height: 100%; overflow: auto; box-shadow: 0 20px 60px -20px #000; }
+#markerDlg .mkHead { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; }
+#markerDlg .mkHead span, #markerDlg .mkHint { color: var(--muted); font-size: 12px; }
+#markerDlg .mkMain { display: flex; gap: 14px; flex-wrap: wrap; }
+#markerDlg .mkPic canvas { width: min(640px, 90vw); height: auto; aspect-ratio: 1; border-radius: 10px; cursor: crosshair; display: block; touch-action: none; }
+#markerDlg .mkSide { width: 260px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+#markerDlg .mkList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+#markerDlg .mkList li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; }
+#markerDlg .mkList li i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+#markerDlg .mkList li.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+#markerDlg .mkList li.done::after { content: '✓'; margin-left: auto; color: var(--ok); }
+#markerDlg .mkBtns { display: flex; gap: 8px; margin-top: auto; }
+#markerDlg .mkBtns button { flex: 1; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel2); color: var(--text); cursor: pointer; font: inherit; }
+#markerDlg .mkBtns button.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+#markerDlg .mkBtns button:disabled { opacity: .5; cursor: not-allowed; }
+/* library versions: copies made from a model fold under it */
+.job[hidden] { display: none; }
+.job.child { margin-left: 18px; padding: 7px 8px; position: relative; }
+.job.child::before { content: ''; position: absolute; left: -11px; top: -9px; bottom: 50%; width: 8px; border-left: 1px solid var(--border); border-bottom: 1px solid var(--border); border-bottom-left-radius: 6px; }
+.job.child img.thumb { width: 34px; height: 34px; }
+.job .ver { background: var(--panel2); border: 1px solid var(--border); color: var(--muted); border-radius: 999px; font-size: 11px; padding: 2px 8px; cursor: pointer; white-space: nowrap; }
+.job .ver:hover { color: var(--text); border-color: var(--accent); }
+/* rig panel steps */
+#rgSteps { list-style: none; display: flex; flex-wrap: wrap; gap: 3px; margin: 2px 0 8px; padding: 0; counter-reset: st; }
+#rgSteps li { counter-increment: st; font-size: 10.5px; padding: 3px 7px 3px 5px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); cursor: pointer; white-space: nowrap; }
+#rgSteps li::before { content: counter(st); display: inline-grid; place-items: center; width: 14px; height: 14px; margin-right: 4px; border-radius: 50%; background: var(--panel2); font-size: 9.5px; }
+#rgSteps li.done { color: var(--text); }
+#rgSteps li.done::before { content: '✓'; background: color-mix(in srgb, var(--ok) 30%, transparent); color: var(--ok); }
+#rgSteps li.now { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+#rgSteps li.now::before { background: var(--accent); color: #fff; }
+#rgSteps li.skip { opacity: .55; }

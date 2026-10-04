@@ -9,7 +9,7 @@ import { refreshAnimSel, resetEditor } from './editor.js';
 import { playClip } from './anim.js';
 import {
   TEMPLATES, addJoint, addPropBone, bindRig, cancelRig, checkWeights, draftProp, fixWeights, gatherGeometry, getDraft, liveFrame, onDraftChange,
-  paintWeights, removeJoint, setJoints, startRig, weightColors, weightSummary,
+  paintWeights, removeJoint, setJoints, smoothSpot, startRig, stretchReport, weightColors, weightSummary,
 } from './rig.js';
 import { rigInfo } from './pose.js';
 import { saveModel } from './persist.js';
@@ -211,7 +211,38 @@ window.addEventListener('pointerup', () => { if (painting) { painting = false; c
 function show(section) {
   for (const id of ['rgStart', 'rgJointsSec', 'rgSkinSec']) $(id).hidden = id !== section;
   if (section === 'rgStart') polyHint();
+  updateSteps();
 }
+// the step bar: Reduce → Skeleton → Joints → Bind → Check → Animate → Sprites
+let checkClean = false;
+function updateSteps() {
+  if (!S.currentModel) return;
+  const rigged = isRigged(), drafting = !!getDraft(), heavy = countTriangles() > HEAVY;
+  const anims = (S.animClips || []).some(c => !c.userData?.temporary);
+  const state = {
+    reduce: heavy ? (rigged || drafting ? 'skip' : 'now') : 'done',
+    skeleton: rigged || drafting ? 'done' : heavy ? '' : 'now',
+    joints: rigged ? 'done' : drafting ? 'now' : '',
+    bind: rigged ? 'done' : '',
+    check: rigged ? (checkClean ? 'done' : 'now') : '',
+    animate: anims ? 'done' : rigged && checkClean ? 'now' : '',
+    sprites: anims ? 'now' : '',
+  };
+  for (const li of $('rgSteps').querySelectorAll('li')) { li.className = state[li.dataset.step] || ''; }
+}
+$('rgSteps').onclick = async e => {
+  const li = e.target.closest('li'); if (!li) return;
+  const go = id => $(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  switch (li.dataset.step) {
+    case 'reduce': { const j = jobsById[S.shownJobId]; if (j) (await import('./actions.js')).openRemeshModal(j); break; }
+    case 'skeleton': if (!isRigged() && !getDraft()) show('rgStart'); go('rgPlace'); break;
+    case 'joints': go(getDraft() ? 'rgMarkers' : 'rgPlace'); break;
+    case 'bind': go(getDraft() ? 'rgBind' : 'rgPlace'); break;
+    case 'check': go('rgCheck'); break;
+    case 'animate': go('rgMotion'); break;
+    case 'sprites': (await import('./sprites.js')).openSpriteDialog(); break;
+  }
+};
 // a heavy mesh: offer the free reducer before rigging (binding, painting and saving all scale with it)
 const HEAVY = 150000;
 function polyHint() {
@@ -226,9 +257,8 @@ $('rgPolyGo').onclick = async () => {
   const b = $('rgPolyGo');
   b.disabled = true; b.textContent = 'Reducing…';
   try {
-    const { reduceAndSave } = await import('./actions.js');
-    const r = await reduceAndSave(j, 40000);
-    toast(`${r.before.toLocaleString('en-US')} → ${r.after.toLocaleString('en-US')} triangles · saved as "${r.job.name}"`, 'ok');
+    const { previewReduce } = await import('./actions.js');
+    await previewReduce(j, { triangles: 40000 });
   } catch (e) { toast('Reduce failed: ' + e.message); }
   finally { b.disabled = false; b.textContent = 'Reduce to 40k triangles first (free)'; polyHint(); }
 };
@@ -316,7 +346,10 @@ $('rgBind').onclick = async () => {
     await new Promise(r => setTimeout(r, 30));
     setMode(null);
     const t0 = performance.now();
-    const { summary, clips } = await bindRig({ method: $('rgMethod').value });
+    const { busy } = await import('./busy.js');
+    const pill = busy('Binding');
+    let summary, clips;
+    try { ({ summary, clips } = await bindRig({ method: $('rgMethod').value, onProgress: (p, l) => pill.set(p, l) })); } finally { pill.done(); }
     clearHelpers(); holdRest(false);
     applyNewRig(clips);
     enterSkin();
@@ -336,6 +369,8 @@ function runCheck() {
       ? `${r.stray.toLocaleString('en-US')} vertices follow the wrong limb: ${r.issues.slice(0, 3).map(i => `${i.bone} moves ${i.vertices} by ${i.near}`).join('; ')}.`
       : 'Every limb moves only its own skin.';
     $('rgFix').hidden = !r.stray;
+    checkClean = !r.stray;
+    updateSteps();
   } catch (e) { $('rgCheck').textContent = e.message; $('rgFix').hidden = true; }
 }
 $('rgCheckBtn').onclick = runCheck;
@@ -351,10 +386,45 @@ function playClipNamed(clip) {
   $('animBar').hidden = false;
   const kept = S.animClips.filter(c => !c.userData?.temporary).length;
   $('rgSummary').textContent = `${rigInfo(S.currentModel, S.animClips).bones.length} bones · ${kept} animation${kept === 1 ? '' : 's'}`;
+  updateSteps();
 }
 function playFlex() {
-  try { holdRest(false); const { clip } = clipFrom(flexSpec(), { temporary: true }); playClipNamed(clip); } catch (e) { toast(e.message); }
+  try {
+    holdRest(false);
+    const { clip } = clipFrom(flexSpec(), { temporary: true });
+    playClipNamed(clip);
+    setTimeout(() => showStretch(clip), 50);
+  } catch (e) { toast(e.message); }
 }
+// where the flex test pulls the skin out of shape most, with a one-click smooth
+let stretchSpot = null;
+function showStretch(clip) {
+  const box = $('rgStretch');
+  try {
+    const r = stretchReport(clip, 24);
+    const sp = r.spots[0];
+    stretchSpot = sp && sp.stretch >= 1.8 ? { ...sp, clip } : null;
+    box.hidden = false;
+    box.classList.toggle('rgWarn', !!stretchSpot); box.classList.toggle('rgOk', !stretchSpot);
+    box.textContent = stretchSpot
+      ? `Most stretched: around ${sp.bones.join(', ')} (${sp.stretch.toFixed(1)}× at ${sp.at.toFixed(1)} s in the flex test). Smoothing the weights there usually evens it out.`
+      : `Skin stretch looks fine (at most ${r.worst.toFixed(1)}×).`;
+    $('rgStretchRow').hidden = !stretchSpot;
+  } catch (e) { box.hidden = true; $('rgStretchRow').hidden = true; }
+}
+$('rgStretchShow').onclick = () => {
+  if (!stretchSpot || !S.activeAction) return;
+  S.activeAction.time = stretchSpot.at; S.animPaused = true; S.mixer.timeScale = 0; S.mixer.update(0); $('animPlay').textContent = '▶';
+};
+$('rgStretchFix').onclick = () => {
+  if (!stretchSpot) return;
+  try {
+    const r = smoothSpot({ center: stretchSpot.center, radius: stretchSpot.radius * 1.3, passes: 5 });
+    toast(`Smoothed ${r.verticesChanged} vertices around ${stretchSpot.bones[0]}`, 'ok');
+    showStretch(stretchSpot.clip);
+    refreshOverlay();
+  } catch (e) { toast(e.message); }
+};
 let motionLive = null;  // the clip the sliders are editing
 function motionOpts() {
   return { kind: $('rgMotion').value, speed: +$('rgMvSpeed').value, stride: +$('rgMvStride').value, arms: +$('rgMvArms').value, bounce: +$('rgMvBounce').value, tail: +$('rgMvTail').value };
@@ -370,7 +440,13 @@ function buildMotion() {
 $('rgMotionGo').onclick = () => {
   try { const w = buildMotion(); toast(w.length ? w.join(' · ') : `Added "${motionLive}" — tune it with the sliders, then save`, w.length ? 'info' : 'ok'); } catch (e) { toast(e.message); }
 };
-$('rgMotion').onchange = () => { motionLive = null; };
+const CYCLES = new Set(['walk', 'run', 'idle']);
+$('rgMotion').onchange = () => {
+  motionLive = null;
+  const cyc = CYCLES.has($('rgMotion').value);
+  $('rgMvStrideRow').hidden = !cyc; $('rgMvBounceRow').hidden = !cyc;
+  $('rgMvArmsLabel').textContent = cyc ? 'Arm swing' : 'Strength';
+};
 for (const id of ['rgMvSpeed', 'rgMvStride', 'rgMvArms', 'rgMvBounce', 'rgMvTail']) {
   $(id).oninput = () => { if (motionLive === $('rgMotion').value && S.animClips.some(c => c.name === motionLive)) { try { buildMotion(); } catch (e) { toast(e.message); } } };
 }
@@ -403,6 +479,10 @@ $('rgSummaryBtn').onclick = () => {
   try { const s = weightSummary(); $('rgSummary').textContent = Object.entries(s).slice(0, 12).map(([k, v]) => `${k} ${v}`).join(' · '); } catch (e) { toast(e.message); }
 };
 
+$('rgMarkers').onclick = async () => {
+  const { openMarkers } = await import('./markers.js');
+  openMarkers(() => { fillJointSelect(); drawHelpers(); });
+};
 $('rgAiFit').onclick = async () => {
   const b = $('rgAiFit');
   b.disabled = true;

@@ -1,11 +1,16 @@
-// Free polygon reduction, done here in the browser with meshoptimizer (MIT, vendor/jsm/libs).
-// Edges collapse where the shape changes least, UV seams are kept as seams, and every vertex that
-// survives keeps its own UV, normal, skin weights and morph offsets — so the texture still fits
-// with no re-bake, and a rigged, animated model stays rigged and animated.
+// Free polygon reduction, done in the browser with meshoptimizer (MIT, vendor/jsm/libs) in the
+// background worker (js/meshworker.js). Edges collapse where the shape changes least, UV seams are
+// kept as seams where possible, and every vertex that survives keeps its own UV, normal, skin
+// weights and morph offsets — so the texture still fits with no re-bake, and a rigged, animated
+// model stays rigged and animated. Optionally the textures are scaled down too.
+//
+// reduceModel() changes the open model in place and returns { ..., undo, commit }: the viewer shows
+// the result at once; undo() puts the original back, commit() lets the old data go.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { S } from './state.js';
 import { forgetRig } from './pose.js';
+import { run } from './work.js';
 
 const need = (ok, msg) => { if (!ok) throw new Error(msg); };
 
@@ -21,6 +26,15 @@ const triCount = g => Math.round((g.index ? g.index.count : g.attributes.positio
 export function countTriangles(root = S.currentModel) {
   if (!root) return 0;
   return meshesOf(root).reduce((s, m) => s + triCount(realGeo(m)), 0);
+}
+/** The largest texture on the model, in pixels (0 = none). */
+export function largestTexture(root = S.currentModel) {
+  let px = 0;
+  root?.traverse(o => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material)) for (const k of TEX_SLOTS) { const im = m?.[k]?.image; if (im) px = Math.max(px, im.width || 0, im.height || 0); }
+  });
+  return px;
 }
 
 // raw copy of the kept vertices of one attribute, same array type and normalisation
@@ -39,7 +53,7 @@ function subsetAttr(a, keep) {
   return r;
 }
 
-function reduceGeometry(MS, g0, ratio, minTris) {
+async function reduceGeometry(g0, ratio, minTris, onProgress) {
   let g = g0;
   if (!g.index) g = mergeVertices(g);  // a triangle soup has nothing to collapse
   const pos = g.attributes.position, n = pos.count;
@@ -56,23 +70,12 @@ function reduceGeometry(MS, g0, ratio, minTris) {
   const Wp = [uv ? 2 : 0, uv ? 2 : 0, nr ? 0.15 : 0, nr ? 0.15 : 0, nr ? 0.15 : 0];
   const idx = g.index.array;
   const groups = g.groups.length ? g.groups : [{ start: 0, count: idx.length, materialIndex: 0 }];
-  const parts = [];
-  let worst = 0;
-  for (const gr of groups) {
+  const jobs = groups.map(gr => {
     const src = Uint32Array.from(idx.subarray(gr.start, gr.start + gr.count));
-    const want = Math.max(minTris, Math.floor((src.length / 3) * ratio)) * 3;
-    if (want >= src.length) { parts.push([gr, src]); continue; }
-    // a small error budget first (best quality), keeping UV seams intact. Generated models often
-    // have their texture cut into thousands of islands, which locks nearly every edge; then the
-    // seams may collapse too ('Permissive'), with the UV weight keeping the texture from sliding
-    let res = null, err = 0;
-    for (const [e, flags] of [[0.01, []], [0.03, []], [0.01, ['Permissive']], [0.03, ['Permissive']], [0.08, ['Permissive']]]) {
-      [res, err] = MS.simplifyWithAttributes(src, P, 3, A, 5, flags.length ? Wp : W, null, want, e, flags);
-      if (res.length <= want * 1.15) break;
-    }
-    worst = Math.max(worst, err);
-    parts.push([gr, res]);
-  }
+    return { idx: src, want: Math.max(minTris, Math.floor((src.length / 3) * ratio)) * 3 };
+  });
+  const res = await run('simplify', { P, A, W, Wp, groups: jobs }, { onProgress, transfer: [P.buffer, A.buffer, ...jobs.map(j => j.idx.buffer)] });
+  const parts = groups.map((gr, i) => [gr, res.groups[i]]);
   // keep only the vertices still in use, renumbered in first-use order
   const map = new Int32Array(n).fill(-1), keep = [];
   for (const [, r] of parts) for (const v of r) if (map[v] < 0) { map[v] = keep.length; keep.push(v); }
@@ -93,41 +96,81 @@ function reduceGeometry(MS, g0, ratio, minTris) {
   out.userData = { ...g0.userData };
   out.computeBoundingBox(); out.computeBoundingSphere();
   if (g !== g0) g.dispose();
-  return { geo: out, error: worst };
+  return { geo: out, error: res.error, seams: res.seams };
+}
+
+// ---------- textures ----------
+const TEX_SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap'];
+function shrinkTexture(t, max) {
+  const im = t.image, w = im?.width || 0, h = im?.height || 0;
+  if (!w || Math.max(w, h) <= max) return null;
+  const k = max / Math.max(w, h), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+  const g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(im, 0, 0, c.width, c.height);
+  const n = new THREE.CanvasTexture(c);
+  for (const key of ['flipY', 'colorSpace', 'wrapS', 'wrapT', 'magFilter', 'minFilter', 'anisotropy', 'channel', 'name']) n[key] = t[key];
+  n.offset.copy(t.offset); n.repeat.copy(t.repeat); n.rotation = t.rotation; n.center.copy(t.center);
+  n.userData = { ...t.userData };
+  n.needsUpdate = true;
+  return n;
 }
 
 /**
- * Reduce the open model to about `triangles` triangles (spread over its meshes by size), in place.
- * Returns { before, after, meshes, error } — error is the largest shape change as a fraction of the
- * model's size (0.01 = 1%).
+ * Reduce the open model to about `triangles` triangles (spread over its meshes by size), in place;
+ * maxTexture (e.g. 2048) also scales larger textures down. The viewer shows the result at once.
+ * Returns { before, after, meshes, error, seams, textures, undo(), commit() } — error is the
+ * largest shape change as a fraction of the model's size (0.01 = 1%); seams is true when texture
+ * seams had to be merged to reach the target (worth a look in the preview).
  */
-export async function reduceModel({ triangles } = {}) {
+export async function reduceModel({ triangles, maxTexture = 0, onProgress = null } = {}) {
   const root = S.currentModel;
   need(root, 'No model is open');
   const before = countTriangles(root);
-  const target = Math.round(+triangles);
-  need(target >= 500, 'Aim for at least 500 triangles');
-  need(target < before * 0.95, `This model already has ${before.toLocaleString('en-US')} triangles; pick a lower target`);
-  const { MeshoptSimplifier: MS } = await import('three/addons/libs/meshopt_simplifier.module.js');
-  need(MS.supported !== false, 'This browser has no WebAssembly, which the free reducer needs');
-  await MS.ready;
-  const ratio = target / before;
-  let worst = 0;
+  const target = triangles ? Math.round(+triangles) : 0;
+  need(!target || target >= 500, 'Aim for at least 500 triangles');
+  need(target || maxTexture, 'Nothing to do: give a triangle target or a texture size');
+  need(!target || target < before * 0.95, `This model already has ${before.toLocaleString('en-US')} triangles; pick a lower target`);
   const meshes = meshesOf(root);
-  for (const m of meshes) {
-    const g0 = realGeo(m);
-    const { geo, error } = reduceGeometry(MS, g0, ratio, 4);
-    worst = Math.max(worst, error);
-    // drop the viewer's shading variants of the old geometry
-    for (const v of Object.values(m.userData.shadeCache || {})) v.dispose?.();
-    delete m.userData.shadeCache;
-    if (m.geometry !== g0) m.geometry.dispose();
-    g0.dispose();
-    m.geometry = geo;
-    m.userData.origGeo = geo;
-    if (m.isSkinnedMesh) m.normalizeSkinWeights?.();
+  const undo = [];      // functions that put the original back
+  const release = [];   // old data to free once the result is kept
+  let worst = 0, seams = false, texCount = 0;
+  if (target) {
+    const ratio = target / before;
+    for (let i = 0; i < meshes.length; i++) {
+      const m = meshes[i], g0 = realGeo(m);
+      const { geo, error, seams: s } = await reduceGeometry(g0, ratio, 4, p => onProgress?.((i + p) / meshes.length, 'Reducing'));
+      worst = Math.max(worst, error); seams = seams || s;
+      const old = { geometry: m.geometry, origGeo: m.userData.origGeo, shade: m.userData.shadeCache };
+      delete m.userData.shadeCache;
+      m.geometry = geo;
+      m.userData.origGeo = geo;
+      undo.push(() => { geo.dispose(); m.geometry = old.geometry; m.userData.origGeo = old.origGeo; m.userData.shadeCache = old.shade; });
+      release.push(() => { if (old.geometry !== g0) old.geometry.dispose(); g0.dispose(); for (const v of Object.values(old.shade || {})) v.dispose?.(); });
+    }
+  }
+  if (maxTexture) {
+    const done = new Map();
+    for (const m of meshes) for (const mat of [].concat(m.material)) {
+      if (!mat) continue;
+      for (const k of TEX_SLOTS) {
+        const t = mat[k];
+        if (!t) continue;
+        if (!done.has(t)) done.set(t, shrinkTexture(t, maxTexture));
+        const n = done.get(t);
+        if (!n) continue;
+        mat[k] = n; mat.needsUpdate = true;
+        undo.push(() => { mat[k] = t; mat.needsUpdate = true; });
+      }
+    }
+    for (const [t, n] of done) if (n) { texCount++; undo.push(() => n.dispose()); release.push(() => t.dispose()); }
   }
   forgetRig(root);
   S.dirty = true;
-  return { ok: true, before, after: countTriangles(root), meshes: meshes.length, error: Math.round(worst * 10000) / 10000 };
+  return {
+    ok: true, before, after: countTriangles(root), meshes: meshes.length, error: Math.round(worst * 10000) / 10000, seams, textures: texCount,
+    undo() { for (const f of undo.reverse()) f(); forgetRig(root); },
+    commit() { for (const f of release) f(); },
+  };
 }

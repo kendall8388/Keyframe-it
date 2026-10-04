@@ -35,7 +35,8 @@ function rigParts(root, clips) {
   const height = G.height;
   // four legs: the front ones are the "arms", standing on the floor
   const quad = !!(L.hand && R.hand && L.thigh && R.thigh && Math.max(L.hand.joint[1], R.hand.joint[1]) < 0.25 * height);
-  return { I, G, L, R, spine, neck: role('neck'), head: role('head'), hips: role('hips') || byName.get(I.hips.name), tail, quad, height };
+  const hipsB = role('hips') || byName.get(I.hips.name);
+  return { I, G, L, R, spine, neck: role('neck'), head: role('head'), hips: hipsB, hipsY: hipsB ? hipsB.joint[1] : height * 0.5, tail, quad, height };
 }
 function depth(G, b) { let d = 0, x = b; const m = new Map(G.bones.map(y => [y.name, y])); while (x?.parent) { d++; x = m.get(x.parent); } return d; }
 
@@ -72,12 +73,82 @@ function armAt(arm, φ, o) {
   return out;
 }
 
+// ---------- one-shot actions (two-legged rigs) ----------
+const norm = v => { const l = Math.hypot(...v) || 1; return v.map(x => r3(x / l)); };
+const restKeys = (R, extra = []) => {
+  const bones = {};
+  for (const b of [R.L.upper, R.L.fore, R.L.hand, R.R.upper, R.R.fore, R.R.hand, R.L.thigh, R.L.shin, R.L.foot, R.R.thigh, R.R.shin, R.R.foot, R.hips, R.neck, R.head, ...R.spine, ...R.tail, ...extra]) if (b) bones[b.name] = { rest: true };
+  return bones;
+};
+const spineRot = (R, rot) => Object.fromEntries(R.spine.map(b => [b.name, { rot: Object.fromEntries(Object.entries(rot).map(([k, v]) => [k, r3(v / R.spine.length)])) }]));
+const mirrorAim = v => [-v[0], v[1], v[2]];
+const ACTIONS = {
+  punch: { label: 'Punch', duration: 0.7, loop: false, keys: (R, a) => [
+    { t: 0, bones: restKeys(R) },
+    { t: 0.2, bones: { ...b(R.R.upper, aim(R.R.upper, -35)), ...b(R.R.fore, aim(R.R.fore, 95)), ...b(R.L.upper, aim(R.L.upper, 35)), ...b(R.L.fore, aim(R.L.fore, 125)), ...spineRot(R, { yaw: -14 }), ...b(R.hips, { rot: { yaw: -5 } }) } },
+    { t: 0.32, ease: 'easeIn', bones: { ...b(R.R.upper, { aim: norm([0.12 * a, 0.08, 1]) }), ...b(R.R.fore, { aim: norm([0.02, 0.05, 1]) }), ...b(R.R.hand, { aim: norm([0, 0, 1]) }), ...b(R.L.upper, aim(R.L.upper, 30)), ...b(R.L.fore, aim(R.L.fore, 130)), ...spineRot(R, { yaw: 22, pitch: 6 }), ...b(R.hips, { rot: { yaw: 7 } }) } },
+    { t: 0.45, ease: 'easeOut', bones: { ...b(R.R.upper, { aim: norm([0.15 * a, 0.0, 1]) }), ...b(R.R.fore, { aim: norm([0.05, 0.0, 1]) }), ...spineRot(R, { yaw: 18, pitch: 5 }) } },
+    { t: 0.7, bones: restKeys(R) },
+  ] },
+  swipe: { label: 'Claw swipe', duration: 1.1, loop: false, keys: (R, a) => [
+    { t: 0, bones: restKeys(R) },
+    { t: 0.38, bones: { ...b(R.R.upper, { aim: norm([0.75, 0.45 * a, -0.45]) }), ...b(R.R.fore, { aim: norm([0.35, 0.9, -0.15]) }), ...b(R.R.hand, { aim: norm([0.2, 0.95, 0.15]) }), ...b(R.L.upper, { aim: norm([-0.45, -0.75, 0.45]) }), ...b(R.L.fore, { aim: norm([-0.2, -0.45, 0.85]) }), ...spineRot(R, { yaw: -18, pitch: -4 }), ...b(R.hips, { rot: { yaw: -4 } }), ...b(R.head, { rot: { yaw: 10, pitch: 4 } }) } },
+    { t: 0.52, ease: 'easeIn', bones: { ...b(R.R.upper, { aim: norm([-0.2, 0.15, 0.97]) }), ...b(R.R.fore, { aim: norm([-0.65, -0.1, 0.75]) }), ...b(R.R.hand, { aim: norm([-0.8, -0.3, 0.5]) }), ...b(R.L.upper, { aim: norm([-0.55, -0.8, -0.2]) }), ...spineRot(R, { yaw: 20, pitch: 12 }), ...b(R.hips, { rot: { yaw: 4 } }), ...b(R.head, { rot: { yaw: -6, pitch: 8 } }) } },
+    { t: 0.66, ease: 'easeOut', bones: { ...b(R.R.upper, { aim: norm([-0.45, -0.45, 0.77]) }), ...b(R.R.fore, { aim: norm([-0.6, -0.65, 0.45]) }), ...b(R.R.hand, { aim: norm([-0.55, -0.8, 0.25]) }), ...spineRot(R, { yaw: 24, pitch: 18 }), ...b(R.hips, { rot: { yaw: 5 } }) } },
+    { t: 1.1, bones: restKeys(R) },
+  ] },
+  kick: { label: 'Kick', duration: 0.9, loop: false, keys: (R, a) => [
+    { t: 0, bones: restKeys(R) },
+    { t: 0.25, bones: { ...b(R.R.thigh, aim(R.R.thigh, 75 * a)), ...b(R.R.shin, aim(R.R.shin, -15)), ...b(R.R.foot, aim(R.R.foot, -10)), ...guard(R), ...spineRot(R, { pitch: -8 }) } },
+    { t: 0.4, ease: 'easeIn', bones: { ...b(R.R.thigh, aim(R.R.thigh, 85 * a)), ...b(R.R.shin, aim(R.R.shin, 85 * a)), ...b(R.R.foot, aim(R.R.foot, 70)), ...spineRot(R, { pitch: -14 }) } },
+    { t: 0.55, ease: 'easeOut', bones: { ...b(R.R.thigh, aim(R.R.thigh, 70 * a)), ...b(R.R.shin, aim(R.R.shin, 10)) } },
+    { t: 0.9, bones: restKeys(R) },
+  ] },
+  hit: { label: 'Hit reaction', duration: 0.6, loop: false, keys: (R, a) => [
+    { t: 0, bones: restKeys(R) },
+    { t: 0.1, ease: 'easeOut', root: { move: [0, 0, r3(-0.04 * R.height * a)] }, bones: { ...spineRot(R, { pitch: -18 * a, yaw: 8 }), ...b(R.head, { rot: { pitch: -22 * a, yaw: 12 } }), ...b(R.R.upper, aim(R.R.upper, -25)), ...b(R.L.upper, aim(R.L.upper, -15)), ...b(R.R.fore, aim(R.R.fore, 20)), ...b(R.L.fore, aim(R.L.fore, 25)) } },
+    { t: 0.25, root: { move: [0, 0, r3(-0.05 * R.height * a)] }, bones: { ...spineRot(R, { pitch: -10 * a, yaw: 4 }), ...b(R.head, { rot: { pitch: -8, yaw: 6 } }) } },
+    { t: 0.6, root: { move: [0, 0, 0] }, bones: restKeys(R) },
+  ] },
+  death: { label: 'Death', duration: 1.8, loop: false, ground: 'none', keys: (R, a) => {
+    const drop = -Math.max(0, R.hipsY - 0.12 * R.height);
+    return [
+      { t: 0, root: { move: [0, 0, 0], turn: { pitch: 0 } }, bones: restKeys(R) },
+      { t: 0.35, ease: 'easeOut', root: { move: [0, r3(-0.08 * R.height), r3(-0.03 * R.height)], turn: { pitch: 8 } }, bones: { ...b(R.L.thigh, aim(R.L.thigh, 35)), ...b(R.L.shin, aim(R.L.shin, -30)), ...b(R.R.thigh, aim(R.R.thigh, 25)), ...b(R.R.shin, aim(R.R.shin, -35)), ...spineRot(R, { pitch: 25 }), ...b(R.head, { rot: { pitch: 25 } }), ...b(R.R.upper, aim(R.R.upper, 20)), ...b(R.L.upper, aim(R.L.upper, 15)) } },
+      { t: 1.15, ease: 'easeIn', root: { move: [0, r3(drop), r3(-0.35 * R.height * a)], turn: { pitch: -82 } }, bones: { ...b(R.L.thigh, aim(R.L.thigh, 20)), ...b(R.L.shin, aim(R.L.shin, 5)), ...b(R.R.thigh, aim(R.R.thigh, 35)), ...b(R.R.shin, aim(R.R.shin, 0)), ...spineRot(R, { pitch: -5 }), ...b(R.head, { rot: { pitch: -15, yaw: 20 } }), ...b(R.R.upper, aim(R.R.upper, -60)), ...b(R.L.upper, aim(R.L.upper, -50)), ...b(R.R.fore, aim(R.R.fore, -40)), ...b(R.L.fore, aim(R.L.fore, -30)) } },
+      { t: 1.3, ease: 'easeOut', root: { move: [0, r3(drop + 0.015 * R.height), r3(-0.36 * R.height * a)], turn: { pitch: -86 } }, bones: {} },
+      { t: 1.8, root: { move: [0, r3(drop), r3(-0.36 * R.height * a)], turn: { pitch: -88 } }, bones: {} },
+    ];
+  } },
+  jump: { label: 'Jump', duration: 1.1, loop: false, keys: (R, a) => [
+    { t: 0, root: { move: [0, 0, 0] }, bones: restKeys(R) },
+    { t: 0.28, root: { move: [0, 0, 0] }, bones: { ...legs(R, 45, -50), ...b(R.R.upper, aim(R.R.upper, -40)), ...b(R.L.upper, aim(R.L.upper, -40)), ...spineRot(R, { pitch: 18 }) } },
+    { t: 0.48, ease: 'easeOut', root: { move: [0, r3(0.22 * R.height * a), 0] }, bones: { ...legs(R, -5, -8), ...b(R.R.upper, aim(R.R.upper, 150)), ...b(R.L.upper, aim(R.L.upper, 150)), ...b(R.R.fore, aim(R.R.fore, 160)), ...b(R.L.fore, aim(R.L.fore, 160)), ...spineRot(R, { pitch: -6 }) } },
+    { t: 0.66, ease: 'easeOut', root: { move: [0, r3(0.28 * R.height * a), 0] }, bones: { ...legs(R, 40, -40), ...b(R.R.upper, aim(R.R.upper, 60)), ...b(R.L.upper, aim(R.L.upper, 60)) } },
+    { t: 0.86, ease: 'easeIn', root: { move: [0, 0, 0] }, bones: { ...legs(R, 45, -55), ...b(R.R.upper, aim(R.R.upper, 20)), ...b(R.L.upper, aim(R.L.upper, 20)), ...spineRot(R, { pitch: 20 }) } },
+    { t: 1.1, root: { move: [0, 0, 0] }, bones: restKeys(R) },
+  ] },
+  taunt: { label: 'Taunt (flex)', duration: 2.0, loop: true, keys: (R, a) => {
+    const flex = { ...b(R.R.upper, { aim: norm([1, 0.25, 0.1]) }), ...b(R.L.upper, { aim: norm([-1, 0.25, 0.1]) }), ...b(R.R.fore, { aim: norm([0.15, 1, 0.1]) }), ...b(R.L.fore, { aim: norm([-0.15, 1, 0.1]) }), ...spineRot(R, { pitch: -8 }) };
+    return [
+      { t: 0, bones: restKeys(R) },
+      { t: 0.45, bones: { ...flex, ...b(R.head, { rot: { pitch: -15, yaw: 0 } }) } },
+      { t: 0.9, bones: { ...flex, ...b(R.head, { rot: { pitch: -12, yaw: 18 * a } }), ...spineRot(R, { pitch: -10, yaw: 8 }) } },
+      { t: 1.3, bones: { ...flex, ...b(R.head, { rot: { pitch: -12, yaw: -18 * a } }), ...spineRot(R, { pitch: -10, yaw: -8 }) } },
+      { t: 2.0, bones: restKeys(R) },
+    ];
+  } },
+};
+function b(bone, v) { return bone && v ? { [bone.name]: v } : {}; }
+function guard(R) { return { ...b(R.R.upper, aim(R.R.upper, 35)), ...b(R.R.fore, aim(R.R.fore, 125)), ...b(R.L.upper, aim(R.L.upper, 35)), ...b(R.L.fore, aim(R.L.fore, 125)) }; }
+function legs(R, hip, knee) { const o = {}; for (const L of [R.L, R.R]) { Object.assign(o, b(L.thigh, aim(L.thigh, hip)), b(L.shin, aim(L.shin, hip + knee)), b(L.foot, aim(L.foot, 0))); } return o; }
+
 const KINDS = {
   walk: { label: 'Walk', duration: 1.0, stride: 24, knee: 55, arms: 18, elbow: 12, lean: 3, yaw: 5, bob: 1.5, tail: 10 },
   run: { label: 'Run', duration: 0.66, stride: 36, knee: 90, arms: 26, elbow: 50, lean: 11, yaw: 8, bob: 2.5, tail: 14 },
   idle: { label: 'Idle', duration: 3.0, tail: 6 },
 };
-export const PRESETS = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.label]));
+export const PRESETS = Object.fromEntries([...Object.entries(KINDS), ...Object.entries(ACTIONS)].map(([k, v]) => [k, v.label]));
 
 /**
  * The spec of a ready-made motion for the open rig.
@@ -88,8 +159,22 @@ export function presetSpec(opts = {}) {
   need(root, 'No model is open');
   const kind = opts.kind || 'walk';
   const K = KINDS[kind];
-  need(K, `kind: ${Object.keys(KINDS).join(', ')}`);
+  const A = ACTIONS[kind];
+  need(K || A, `kind: ${Object.keys(PRESETS).join(', ')}`);
   const R = rigParts(root, S.animClips);
+  if (A) {
+    need(!R.quad, 'The action presets are for two-legged rigs; walk, run and idle work on four legs');
+    need(R.R.upper || R.R.thigh, 'This rig has no arms or legs MeshForge recognises');
+    const amt = Math.max(0, Math.min(3, opts.arms == null ? 1 : +opts.arms));  // "arm swing" doubles as how big
+    const speed = Math.max(0.25, Math.min(4, +opts.speed || 1));
+    const keys = A.keys(R, amt).map(k => ({ ...k, t: r3(k.t / speed) }));
+    // a tail sways through an action too
+    if (R.tail.length) {
+      const dur = A.duration / speed, amp = 8 * Math.max(0, Math.min(3, opts.tail == null ? 1 : +opts.tail));
+      for (let i = 0; i <= 6; i++) keys.push({ t: r3((dur * i) / 6), ease: 'linear', bones: Object.fromEntries(R.tail.map((tb, j) => [tb.name, { rot: { yaw: r3(amp * (1 + 0.3 * j) * Math.sin(Math.PI * (i / 6) * 2 - j * 0.6) * (i === 0 || i === 6 ? 0 : 1)) } }])) });
+    }
+    return { name: String(opts.name || kind), duration: r3(A.duration / speed), loop: A.loop, ...(A.ground ? { ground: A.ground } : {}), keys, preset: { kind, speed, arms: amt } };
+  }
   need(R.L.thigh || R.L.upper || R.spine.length, 'This rig has no limbs or spine MeshForge recognises; name bones like thighL, upper_armR, spine');
   const x = (k, d = 1) => Math.max(0, Math.min(3, opts[k] == null ? d : +opts[k]));
   const speed = Math.max(0.25, Math.min(4, +opts.speed || 1));

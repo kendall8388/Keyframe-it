@@ -105,6 +105,7 @@ export async function saveModel(opts = {}) {
   S.dirty = false;
   await refreshJobs();
   buildJobBar(jobsById[job.id] || job);
+  try { (await import('./inspect.js')).refreshCounts(root, blob.size); } catch { /* stats are a nicety */ }
   return job;
 }
 

@@ -16,7 +16,7 @@ import { SHOT_VIEWS, contactSheet, png, renderShots } from './shots.js';
 import { loadStageAO } from './sprite-render.js';
 import { exportCurrentGlb, saveModel } from './persist.js';
 import {
-  TEMPLATES, addJoint, draftGrid, withPropTint, addPropBone, bindRig, cancelRig, checkWeights, draftProp, fixWeights, getDraft, jointList, paintWeights, removeJoint, setJoints, startRig, weightSummary,
+  TEMPLATES, addJoint, draftGrid, withPropTint, addPropBone, bindRig, cancelRig, checkWeights, draftProp, fixWeights, getDraft, jointList, jointsFromMarkers, paintWeights, removeJoint, setJoints, smoothSpot, startRig, stretchReport, weightSummary,
 } from './rig.js';
 import { PRESETS, clipFrom, flexSpec, presetSpec } from './motions.js';
 import { countTriangles } from './simplify.js';
@@ -211,6 +211,9 @@ const api = {
   async getRigJoints() { return { ok: true, ...jointList() }; },
   async setRigJoints(moves, opts = {}) { return { ok: true, ...setJoints(moves, opts) }; },
   async addRigJoint(opts) { return { ok: true, ...addJoint(opts) }; },
+  async setRigMarkers(markers) { return { ok: true, ...jointsFromMarkers({ ...markers }) }; },
+  async stretchCheck(name, opts = {}) { model(); return { ok: true, ...stretchReport(findClip(name), opts.samples || 16) }; },
+  async smoothWeightsAt(opts) { model(); return smoothSpot(opts); },
   async removeRigJoint(name) { return { ok: true, ...removeJoint(name) }; },
   async addDraftProp(opts) { return draftProp(opts); },
   async renderRig(opts = {}) {
@@ -252,10 +255,23 @@ const api = {
   async reduceModel(opts = {}) {
     model();
     const { reduceModel } = await import('./simplify.js');
-    const r = await reduceModel({ triangles: opts.triangles || 40000 });
+    const r = await reduceModel({ triangles: opts.triangles === 0 ? 0 : opts.triangles || 40000, maxTexture: opts.maxTexture || 0 });
+    r.commit();
     (await import('./viewer.js')).applyLighting();
     (await import('./inspect.js')).refreshCounts(S.currentModel);
-    return { ...r, next: 'saveProject({name, asNew:true}) keeps it (the original stays in the library)' };
+    const { undo, commit, ...out } = r;
+    return { ...out, next: 'saveProject({name, asNew:true}) keeps it (the original stays in the library)' };
+  },
+  async remeshModel(opts = {}) {
+    model();
+    const { remeshModel } = await import('./retopo.js');
+    const r = await remeshModel({ triangles: opts.triangles || 30000, texSize: opts.texSize || 2048 });
+    r.commit();
+    (await import('./viewer.js')).applyLighting();
+    (await import('./inspect.js')).refreshCounts(S.currentModel);
+    const { refreshAnimSel: ras } = await import('./editor.js'); ras(-1);
+    const { undo, commit, ...out } = r;
+    return { ...out, next: 'renderFrame() to look, then saveProject({name, asNew:true}); rig it again with startRig' };
   },
   async cancelRig() { cancelRig(); return { ok: true }; },
   async addPropBone(opts) { model(); return addPropBone(opts); },
@@ -297,12 +313,15 @@ const METHODS = [
   ['rigTemplates / startRig', '() / ({template, facing})', 'Rig an unrigged model (or re-rig): humanoid, humanoid_tail, quadruped or chain; facing +z/-z/+x/-x. Joints are fitted to the mesh.'],
   ['renderRig', '({views, size, select})', 'The model with the draft joints and a measuring grid (front and side). Prop parts show purple; pass select (same shapes as addDraftProp) to preview a selection in orange before using it.'],
   ['getRigJoints / setRigJoints / addRigJoint / removeRigJoint', '() / ({name:[x,y,z]}, {mirror}) / ({name, parent, at, tip}) / (name)', 'Edit the draft. mirror (default true) moves the left/right twin too.'],
+  ['setRigMarkers', '({chin:[x,y], groin:[x,y], elbowR, wristR, kneeR, (…L), tailTip})', 'Place every joint from a few front-view points (character x, y; depth is found from the model). One side is mirrored.'],
+  ['stretchCheck / smoothWeightsAt', '(animation, {samples}) / ({center, radius, passes})', 'Where an animation stretches the skin most (spots with the bones involved) / smooth the weights in one spot.'],
   ['addDraftProp', '({name, parent, select})', 'Draft: a prop bone (axe, shield) under a joint; the selected part moves rigidly with it.'],
   ['bindRig', '({method})', 'Build bones and automatic skin weights from the draft: method "heat" (bone heat, as Blender; default) or "nearest". Existing animations are retargeted where possible. Returns a weight check.'],
   ['checkWeights / fixWeights', '() / ()', 'Find skin that follows the wrong limb (a hand moving part of a foot) / hand it to the bone it sits by.'],
   ['flexTest', '()', 'A clip bending each limb, the spine, head and tail in turn (not saved). The quickest way to see bad weights.'],
-  ['motionPresets / buildPresetAnimation', '() / ({kind: walk|run|idle, speed, stride, arms, bounce, tail, name})', 'Free ready-made cycles fitted to this rig (bipeds, four-legged rigs, tails).'],
-  ['reduceModel', '({triangles})', 'Free polygon reduction in the browser; UVs, textures, weights and animations carry over. Then saveProject({asNew:true}).'],
+  ['motionPresets / buildPresetAnimation', '() / ({kind, speed, stride, arms, bounce, tail, name})', 'Free ready-made motion fitted to this rig: walk, run, idle (bipeds, four-legged rigs, tails) and punch, swipe, kick, hit, jump, death, taunt (two-legged rigs).'],
+  ['reduceModel', '({triangles, maxTexture})', 'Free polygon reduction in the browser (and optional texture downsizing); UVs, textures, weights and animations carry over. Then saveProject({asNew:true}).'],
+  ['remeshModel', '({triangles, texSize})', 'Free remesh: one clean, even mesh with fresh UVs and the texture baked across (drops any rig). Then saveProject({asNew:true}).'],
   ['addProp', '({name, parent, select, grow})', 'A rigid prop bone (axe, sword, shield) under parent: on the rig draft if one is open, else on the bound rig.'],
   ['addPropBone', '({name, parent, select})', 'On a rigged model (MeshForge or Meshy): add a rigid prop bone. select: {box:{min,max}} | {sphere:{center,radius}} | {capsule:{a,b,radius}} | {piece:[x,y,z]}, optional minus.'],
   ['paintWeights / weightSummary', '({bone, center, radius, amount, mode}) / ()', 'Fix skinning by hand: add/remove a bone\'s influence in a sphere, or smooth.'],
