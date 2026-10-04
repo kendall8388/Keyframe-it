@@ -216,6 +216,22 @@ const api = {
   async smoothWeightsAt(opts) { model(); return smoothSpot(opts); },
   async removeRigJoint(name) { return { ok: true, ...removeJoint(name) }; },
   async addDraftProp(opts = {}) { const r = draftProp(opts); if (r.moved) await reshade(); return r; },
+  async addPart(opts = {}) { model(); const P = await import('./parts.js'); const r = await P.addPart(opts); return { ...r, ...P.partInfo(P.findPart(r.part)) }; },
+  async listParts() { model(); const P = await import('./parts.js'); return { ok: true, parts: P.partsOf().map(P.partInfo), slots: Object.fromEntries(Object.entries(P.SLOTS).map(([k, d]) => [k, d.label])) }; },
+  async adjustPart(name, change = {}) { model(); const P = await import('./parts.js'); const p = P.findPart(name); need(p, `No part "${name}" (listParts() names them)`); if (change.slot) P.moveToSlot(p, change.slot); P.adjustPart(p, change); return { ok: true, ...P.partInfo(p) }; },
+  async splitObjects(opts = {}) {
+    model();
+    const X = await import('./split.js');
+    const found = X.findObjects(undefined, opts.gap || 'close');
+    const objects = found.objects.map(({ min, max, ...o }) => o);
+    if (!opts.save) return { count: objects.length, objects, note: objects.length < 2 ? 'One connected piece: nothing to split' : 'Pass save:true (and names) to save them as library models under this one' };
+    need(objects.length > 1, 'This model is one connected piece, so there is nothing to split');
+    const which = opts.objects?.length ? opts.objects : objects.map(o => o.index);
+    const picks = which.map((i, k) => { need(objects[i], `No object ${i} (there are ${objects.length})`); return { index: i, name: opts.names?.[k] }; });
+    const jobs = await X.saveObjects(found, picks);
+    return { count: objects.length, saved: jobs.map(j => ({ id: j.id, name: j.name || j.original_name })) };
+  },
+  async removePart(name) { model(); const P = await import('./parts.js'); const p = P.findPart(name); need(p, `No part "${name}"`); P.removePart(p); return { ok: true, removed: p.name }; },
   async freeArm(opts = {}) { model(); const r = freeArm(opts); if (r.cut) await reshade(); return r; },
   async restoreArm(opts = {}) { const r = restoreArm(opts); await reshade(); return r; },
   async renderRig(opts = {}) {
@@ -267,7 +283,7 @@ const api = {
   async remeshModel(opts = {}) {
     model();
     const { remeshModel } = await import('./retopo.js');
-    const r = await remeshModel({ triangles: opts.triangles || 30000, texSize: opts.texSize || 2048 });
+    const r = await remeshModel({ triangles: opts.triangles || 30000, quads: opts.quads || 0, texSize: opts.texSize || 2048 });
     r.commit();
     (await import('./viewer.js')).applyLighting();
     (await import('./inspect.js')).refreshCounts(S.currentModel);
@@ -290,7 +306,15 @@ const api = {
   async exportFile(opts = {}) {
     model();
     const fmt = opts.format || 'glb';
-    need(fmt === 'glb', 'format: glb (with every animation). Sprite sheets: the 🎞 Sprite sheet dialog.');
+    need(fmt === 'glb' || fmt === 'obj-quads', 'format: glb (with every animation) or obj-quads (the surface as quads, for Blender). Sprite sheets: the 🎞 Sprite sheet dialog.');
+    if (fmt === 'obj-quads') {
+      const { objQuads, bakedModel } = await import('./export.js');
+      const r = objQuads(bakedModel());
+      const j = jobsById[S.shownJobId];
+      const name = `${(j?.name || j?.original_name || 'model').replace(/\.(glb|png|jpe?g|webp)$/i, '').replace(/[^\w. -]/g, '_')}-quads.obj`;
+      const dataUrl = 'data:text/plain;base64,' + btoa(unescape(encodeURIComponent(r.text)));
+      return { ok: true, artifact: { name, mimeType: 'text/plain', dataUrl }, detail: { quads: r.quads, triangles: r.tris } };
+    }
     const blob = await exportCurrentGlb();
     const dataUrl = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
     const j = jobsById[S.shownJobId];
@@ -320,6 +344,8 @@ const METHODS = [
   ['getRigJoints / setRigJoints / addRigJoint / removeRigJoint', '() / ({name:[x,y,z]}, {mirror}) / ({name, parent, at, tip}) / (name)', 'Edit the draft. mirror (default true) moves the left/right twin too.'],
   ['setRigMarkers', '({chin:[x,y], groin:[x,y], elbowR, wristR, kneeR, (…L), tailTip})', 'Place every joint from a few front-view points (character x, y; depth is found from the model). One side is mirrored.'],
   ['stretchCheck / smoothWeightsAt', '(animation, {samples}) / ({center, radius, passes})', 'Where an animation stretches the skin most (spots with the bones involved) / smooth the weights in one spot.'],
+  ['splitObjects', '({save?, gap?, objects?, names?})', 'Find the separate objects in the open model (a generation of several props in one mesh). Without save: lists them left to right as seen from the front (index, triangles, center, size). save:true saves each (or just the indices in objects) as its own library model filed under this one; names are their names in the same order. gap: touching | close (default) | loose — how near loose pieces must be to count as one object.'],
+  ['addPart / listParts / adjustPart / removePart', '({model, slot, size}) / () / (name, {slot, move, turn, scale}) / (name)', 'Put another library model on the open one: slot hand_r | hand_l | back | head | hip (rides that joint in every animation) or free (beside it; the only choice on an unrigged model). size small | auto | large or a share of the height. adjustPart: move [x,y,z] in model units, turn [x,y,z] degrees, scale ×. Saved with the model (saveProject).'],
   ['freeArm / restoreArm', '({side:"L"|"R", from}) / ({side})', 'Draft, before binding: cut an arm the model has fused to its body (sleeve grown into a robe, arm resting on the side) free along the crease, from the armpit down, closing both sides — so the arm can be raised without dragging the body. from: where the cut starts, as a fraction down the upper arm (0.35).'],
   ['addDraftProp', '({name, parent, select, hold, holdAt})', 'Draft: a prop bone (axe, shield, lantern) under a joint; the selected part moves rigidly with it. hold:"hang" first moves the prop into the hand (its top into the fist, hanging below: a lantern, a bag); holdAt:[x,y,z] picks the point of the prop to put in the fist instead.'],
   ['bindRig', '({method})', 'Build bones and automatic skin weights from the draft: method "heat" (bone heat, as Blender; default) or "nearest". Existing animations are retargeted where possible. Returns a weight check.'],
@@ -327,12 +353,12 @@ const METHODS = [
   ['flexTest', '()', 'A clip bending each limb, the spine, head and tail in turn (not saved). The quickest way to see bad weights.'],
   ['motionPresets / buildPresetAnimation', '() / ({kind, speed, stride, arms, bounce, tail, name})', 'Free ready-made motion fitted to this rig: walk, run, idle (bipeds, four-legged rigs, tails) and punch, swipe, kick, hit, jump, death, taunt (two-legged rigs).'],
   ['reduceModel', '({triangles, maxTexture})', 'Free polygon reduction in the browser (and optional texture downsizing); UVs, textures, weights and animations carry over. Then saveProject({asNew:true}).'],
-  ['remeshModel', '({triangles, texSize})', 'Free remesh: one clean, even mesh with fresh UVs and the texture baked across (drops any rig). Then saveProject({asNew:true}).'],
+  ['remeshModel', '({triangles, quads, texSize})', 'Free remesh: one clean, even mesh with fresh UVs and the texture baked across (drops any rig). quads (e.g. 12000) lays quads that follow the shape instead (Instant Meshes; edge loops around limbs, better bends; exportFile OBJ quads recovers them); else triangles. Then saveProject({asNew:true}).'],
   ['addProp', '({name, parent, select, grow, hold, holdAt})', 'A rigid prop bone (axe, sword, shield, lantern) under parent: on the rig draft if one is open (where hold/holdAt can move it into the hand first), else on the bound rig.'],
   ['addPropBone', '({name, parent, select})', 'On a rigged model (MeshForge or Meshy): add a rigid prop bone. select: {box:{min,max}} | {sphere:{center,radius}} | {capsule:{a,b,radius}} | {piece:[x,y,z]}, optional minus.'],
   ['paintWeights / weightSummary', '({bone, center, radius, amount, mode}) / ()', 'Fix skinning by hand: add/remove a bone\'s influence in a sphere, or smooth.'],
   ['saveProject', '({name, asNew})', 'Save the model with its rig and animations to the library (a model saved from MeshForge is updated; others get a new entry).'],
-  ['exportFile', '({format:"glb"})', 'The model with every animation as a GLB file.'],
+  ['exportFile', '({format:"glb"|"obj-quads"})', 'The model with every animation as a GLB file, or obj-quads: the surface as an OBJ with quads (exact quads after a quad remesh).'],
   ['help', '()', 'This list.'],
 ];
 const RECIPES = [

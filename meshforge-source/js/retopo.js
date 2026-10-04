@@ -29,9 +29,10 @@ function imageData(tex) {
 
 /**
  * Remesh the open model in place (preview). opts: { triangles (default 30000), texSize (1024|2048|4096),
- * detail (voxel density ×, 1.25), onProgress }. Returns { before, after, texSize, wasRigged, undo(), commit() }.
+ * detail (voxel density ×), quads (a quad count: lay quads that follow the shape instead, with Instant
+ * Meshes), onProgress }. Returns { before, after, quads?, texSize, wasRigged, undo(), commit() }.
  */
-export async function remeshModel({ triangles = 30000, texSize = 2048, detail = 1.25, onProgress = null } = {}) {
+export async function remeshModel({ triangles = 30000, texSize = 2048, detail, quads = 0, onProgress = null } = {}) {
   const root = S.currentModel;
   need(root, 'No model is open');
   const geo = gatherGeometry(root);  // rest-pose positions in root space, skinned or not
@@ -61,7 +62,10 @@ export async function remeshModel({ triangles = 30000, texSize = 2048, detail = 
     return [c.r, c.g, c.b, m?.opacity ?? 1];
   });
   const transfer = [P.buffer, UV.buffer, I.buffer, M.buffer, ...textures.filter(Boolean).map(t => t.data.buffer)];
-  const r = await run('retopo', { P, I, UV: hasUV ? UV : null, M, textures, colors, targetTris: triangles, texSize, detail }, { onProgress, transfer });
+  const data = { P, I, UV: hasUV ? UV : null, M, textures, colors, texSize, detail };
+  const r = quads
+    ? await run('quadRetopo', { ...data, targetQuads: quads }, { onProgress, transfer })
+    : await run('retopo', { ...data, targetTris: triangles }, { onProgress, transfer });
 
   // the new mesh
   const g = new THREE.BufferGeometry();
@@ -85,7 +89,8 @@ export async function remeshModel({ triangles = 30000, texSize = 2048, detail = 
   });
   mat.name = 'remeshed';
   const mesh = new THREE.Mesh(g, mat);
-  mesh.name = 'remeshed';
+  // "_quads": its triangles come in quad pairs (2k, 2k+1), which OBJ — quads turns back into the quads
+  mesh.name = r.quads ? 'remeshed_quads' : 'remeshed';
   mesh.castShadow = true; mesh.receiveShadow = true;
 
   // swap it in, keeping everything needed to put the original back
@@ -101,6 +106,7 @@ export async function remeshModel({ triangles = 30000, texSize = 2048, detail = 
   S.dirty = true;
   return {
     ok: true, before, after: r.triangles, vertices: r.vertices, texSize: r.tex.w, wasRigged,
+    ...(r.quads ? { quads: r.quads, regular: Math.round(r.regular * 1000) / 1000 } : {}),
     undo() {
       root.remove(mesh);
       for (const k of old.kids) root.add(k);

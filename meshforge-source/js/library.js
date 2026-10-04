@@ -302,6 +302,8 @@ function buildJobBar(j) {
   bar.appendChild(wrap);
   const acts = [
     ['🦴 Rig it', async () => (await import('./rigui.js')).openRigPanel()],
+    ['🧩 Add part', async () => (await import('./parts.js')).openPartsDialog()],
+    ['✂ Split objects', async () => (await import('./split.js')).openSplitPanel()],
     ['✨ AI animate', async () => (await import('./aianim.js')).openAiPanel()],
     ['☁ Meshy rig', openRigModal],
     ['🔧 Remesh', openRemeshModal],
@@ -357,4 +359,11 @@ async function captureThumbnail(jobId) {
   if (res.ok) refreshJobs();
 }
 
-export { buildJobBar, downloadName, fileBase, jobsById, refreshJobs };
+/** Show the versions filed under a model (e.g. after saving new ones under it). */
+function unfoldGroup(id) {
+  let r = jobsById[id], guard = 0;
+  while (r?.source_job && jobsById[r.source_job] && guard++ < 50) r = jobsById[r.source_job];
+  if (r) { openGroups.add(r.id); refreshJobs._sig = null; }
+}
+
+export { buildJobBar, downloadName, fileBase, jobsById, refreshJobs, unfoldGroup };

@@ -1,11 +1,11 @@
 // MeshForge's heavy mesh work, off the main thread so the page never freezes: polygon reduction,
-// bone-heat weights, and the free remesh (even topology + new UVs + the texture baked across).
+// bone-heat weights, and the free remeshes (even triangles or quads + new UVs + the texture baked across).
 // Plain module worker: no three.js, no DOM. Talks to js/work.js:
 //   in:  { id, job, data }      out: { id, progress: 0..1, label } … then { id, ok, result } or { id, error }
 import { MeshoptSimplifier as MS } from '../vendor/jsm/libs/meshopt_simplifier.module.js';
 import { boneHeat, laplacian } from './heat.js';
 
-const jobs = { simplify, heat, retopo };
+const jobs = { simplify, heat, retopo, quadRetopo };
 
 self.onmessage = async e => {
   const { id, job, data } = e.data;
@@ -167,7 +167,7 @@ function sampleTex(tex, u, v, out) {
  */
 async function retopo(data, progress) {
   await MS.ready;
-  const { P: P0, I: I0, UV: UV0, M, textures, colors } = data;
+  const { P: P0, I: I0 } = data;
   const targetTris = Math.max(1000, Math.min(100000, data.targetTris | 0));
   const texSize = [512, 1024, 2048, 4096].includes(data.texSize) ? data.texSize : 2048;
   // 1. an even, closed surface from voxels; resolution follows the triangle budget
@@ -189,9 +189,20 @@ async function retopo(data, progress) {
   xa.destroyAtlas();
   const V = am.vertex.vertices, UV = am.vertex.coords1, IX = Uint32Array.from(am.index);
   const N = vertexNormals(V, IX);
-  // 3. bake: every texel of the new atlas takes the colour of the nearest point on the original
-  progress(0.4, 'Baking the texture');
-  const size = texSize, img = new Uint8ClampedArray(size * size * 4);
+  const img = bake(data, V, N, UV, IX, texSize, progress, 0.4, 0.9);
+  progress(1, 'Done');
+  return {
+    result: { P: V, N, UV, I: IX, tex: { w: texSize, h: texSize, data: img }, triangles: IX.length / 3, vertices: V.length / 3 },
+    transfer: [V.buffer, N.buffer, UV.buffer, IX.buffer, img.buffer],
+  };
+}
+
+// 3. bake: every texel of the new atlas (V, N, UV, IX) takes the colour of the nearest point on the
+// original surface (data: P, I, UV, M, textures, colors). Progress runs from p0 to p1.
+function bake(data, V, N, UV, IX, size, progress, p0, p1) {
+  const { P: P0, I: I0, UV: UV0, M, textures, colors } = data;
+  progress(p0, 'Baking the texture');
+  const img = new Uint8ClampedArray(size * size * 4);
   const hasTex = !!UV0;
   const G = triGrid(P0, I0);
   const FN = new Float32Array(I0.length);  // original face normals
@@ -255,10 +266,10 @@ async function retopo(data, progress) {
       img[o] = col[0]; img[o + 1] = col[1]; img[o + 2] = col[2]; img[o + 3] = 255;
       filled[y * size + x] = 1;
     }
-    if ((t & 1023) === 0) progress(0.4 + 0.5 * (t / triCount), 'Baking the texture');
+    if ((t & 1023) === 0) progress(p0 + (p1 - p0) * (t / triCount), 'Baking the texture');
   }
   // 4. bleed colour a few texels past each island, so filtering never reads the empty background
-  progress(0.92, 'Padding the texture');
+  progress(p1 + 0.02, 'Padding the texture');
   for (let pass = 0; pass < 8; pass++) {
     const add = [];
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
@@ -273,9 +284,82 @@ async function retopo(data, progress) {
     }
     for (const [p, r, g, b] of add) { img[p * 4] = r; img[p * 4 + 1] = g; img[p * 4 + 2] = b; img[p * 4 + 3] = 255; filled[p] = 1; }
   }
+  return img;
+}
+
+// ---------- free quad remesh ----------
+let quadApi = null;
+async function quadMesher() {
+  if (!quadApi) {
+    quadApi = (async () => {
+      const { loadQuadMesh } = await import('./quadmesh.js');
+      const res = await fetch(new URL('../vendor/quadmesh/quadmesh.wasm', import.meta.url));
+      if (!res.ok) throw new Error(`Couldn't load the quad remesher (${res.status})`);
+      return loadQuadMesh(await res.arrayBuffer());
+    })();
+    quadApi.catch(() => { quadApi = null; });
+  }
+  return quadApi;
+}
+
+/**
+ * The free quad remesh: a clean closed surface (voxel remesh, as retopo), then Instant Meshes lays
+ * quads along the shape's flow, xatlas unwraps them (each quad kept whole in one UV island) and the
+ * original colours are baked across. The triangles come in quad pairs (2k, 2k+1) for the OBJ export.
+ * data: as retopo, with targetQuads instead of targetTris.
+ */
+async function quadRetopo(data, progress) {
+  await MS.ready;
+  const { P: P0, I: I0 } = data;
+  const targetQuads = Math.max(500, Math.min(60000, data.targetQuads | 0));
+  const texSize = [512, 1024, 2048, 4096].includes(data.texSize) ? data.texSize : 2048;
+  progress(0.02, 'Rebuilding the surface');
+  // finer voxels than the quads need: thin parts (a handle, a brim) survive, and the quads smooth the rest
+  const res = Math.max(256, Math.min(448, Math.round(Math.sqrt(targetQuads * 2) * (data.detail || 2.5))));
+  const soup = MS.remesh(I0, P0, 3, res, ['Solve']);
+  const w = weldSoup(soup);
+  const dense = Math.min(w.I.length - w.I.length % 3, Math.max(targetQuads * 6, 40000) * 3);
+  const [r] = MS.simplify(w.I, w.P, 3, dense, 0.01, ['Regularize']);
+  const clean = compact(w.P, r);
+  progress(0.12, 'Laying out quads');
+  const qm = await quadMesher();
+  const STAGE = ['Laying out quads', 'Aligning the quad flow', 'Placing the quads', 'Building the quads', 'Building the quads'];
+  // pure-quad output splits every face of the field's mesh into four: ask for a quarter
+  const q = qm.remesh(clean.P, clean.I, {
+    faces: Math.max(64, Math.round(targetQuads / 4)), crease: -1, pureQuad: true, smooth: 2,
+    onProgress: (st, f) => progress(0.12 + 0.18 * Math.min(1, (st + Math.max(0, Math.min(1, f))) / 4), STAGE[st] || STAGE[0]),
+  });
+  if (q.faces < 8) throw new Error("Couldn't lay quads over this shape; try the triangle remesh");
+  // quads -> triangle pairs, keeping each quad's two triangles next to each other
+  const tris = new Uint32Array(q.faces * 6);
+  const Q = q.quads, QP = q.positions;
+  const d2 = (a, b) => (QP[a * 3] - QP[b * 3]) ** 2 + (QP[a * 3 + 1] - QP[b * 3 + 1]) ** 2 + (QP[a * 3 + 2] - QP[b * 3 + 2]) ** 2;
+  for (let f = 0; f < q.faces; f++) {
+    const a = Q[f * 4], b = Q[f * 4 + 1], c = Q[f * 4 + 2], d = Q[f * 4 + 3];
+    const o = f * 6;
+    if (d2(a, c) <= d2(b, d)) tris.set([a, b, c, a, c, d], o); else tris.set([a, b, d, b, c, d], o);
+  }
+  if (QP.length / 3 > 4e6) throw new Error('Too many vertices; pick fewer quads');
+  // smooth normals on the welded quad mesh (so UV seams don't show as shading seams)
+  const Nw = vertexNormals(QP, tris);
+  progress(0.32, 'Unwrapping UVs');
+  const u = qm.unwrap(QP, tris, { resolution: texSize, padding: 4, pairs: true });
+  const n = u.xref.length;
+  const V = new Float32Array(n * 3), N = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const s = u.xref[i];
+    V[i * 3] = QP[s * 3]; V[i * 3 + 1] = QP[s * 3 + 1]; V[i * 3 + 2] = QP[s * 3 + 2];
+    N[i * 3] = Nw[s * 3]; N[i * 3 + 1] = Nw[s * 3 + 1]; N[i * 3 + 2] = Nw[s * 3 + 2];
+  }
+  const UV = u.uv, IX = u.index;
+  const img = bake(data, V, N, UV, IX, texSize, progress, 0.4, 0.92);
+  // valence check: share of vertices with four quads around them (interior)
+  const val = new Uint16Array(QP.length / 3);
+  for (const v of Q) val[v]++;
+  let reg = 0; for (const x of val) if (x === 4) reg++;
   progress(1, 'Done');
   return {
-    result: { P: V, N, UV, I: IX, tex: { w: size, h: size, data: img }, triangles: IX.length / 3, vertices: V.length / 3 },
+    result: { P: V, N, UV, I: IX, tex: { w: texSize, h: texSize, data: img }, triangles: IX.length / 3, quads: q.faces, vertices: V.length / 3, regular: reg / (val.length || 1) },
     transfer: [V.buffer, N.buffer, UV.buffer, IX.buffer, img.buffer],
   };
 }

@@ -116,6 +116,19 @@ function objQuads(group) {
         pairs.push([1 - worst + dot(n1, n2) * 0.25, t, o, [a, d, b, c]]);
       }
     }
+    // a quad remesh stores each quad as triangles 2k, 2k+1: those pairs come first, exactly
+    if (/_quads$/.test(m.name || '')) {
+      for (let t = 0; t + 1 < T; t += 2) {
+        const v = tri(t), ov = tri(t + 1);
+        for (let k = 0; k < 3; k++) {
+          const a = v[k], b = v[(k + 1) % 3];
+          if (!ov.includes(a) || !ov.includes(b)) continue;
+          const d = ov.find(x => x !== a && x !== b);
+          if (d !== undefined) pairs.push([10, t, t + 1, [a, d, b, v[(k + 2) % 3]]]);
+          break;
+        }
+      }
+    }
     pairs.sort((x, y) => y[0] - x[0]);
     const used = new Uint8Array(T), f = i => { const v = weld[i] + vBase; return UV && N ? `${v}/${i + tBase}/${i + nBase}` : UV ? `${v}/${i + tBase}` : N ? `${v}//${i + nBase}` : `${v}`; };
     for (const [, t, o, q] of pairs) {

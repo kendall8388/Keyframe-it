@@ -815,3 +815,45 @@ select.vbtn { width: auto; padding: 8px 10px; }
   .studio-switch .studio-label, #balanceBtn .lbl { display: none; }
   .vbtn, #dlBar a, #dlBar button { padding: 8px 10px; font-size: 12px; }
 }
+
+/* ---------- parts: another library model put on this one (js/parts.js) ---------- */
+#partDlg { position: fixed; inset: 0; z-index: 60; background: var(--scrim); display: grid; place-items: center; padding: 12px; }
+#partDlg .ptBox { width: min(620px, 100%); max-height: min(86dvh, 760px); overflow-y: auto; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 14px; padding: 16px; box-shadow: 0 20px 60px -20px #000; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+#partDlg .ptHead { display: flex; justify-content: space-between; align-items: center; font-size: 15px; }
+#partDlg .ptX { background: none; border: 0; color: var(--muted); font-size: 16px; cursor: pointer; padding: 4px 8px; }
+#partDlg .ptHint { color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+#partDlg .ptSec { font-size: 10.5px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-top: 4px; }
+#partDlg .ptGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+#partDlg .ptItem { display: flex; flex-direction: column; gap: 4px; align-items: stretch; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel2); color: var(--text); cursor: pointer; font: inherit; font-size: 12px; text-align: left; }
+#partDlg .ptItem img { width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 6px; background: var(--bg); }
+#partDlg .ptItem span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#partDlg .ptItem.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+#partDlg .ptOpts { display: flex; flex-wrap: wrap; gap: 10px 16px; }
+#partDlg .ptOpts label { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+#partDlg select { background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; font: inherit; }
+#partDlg .ptRow { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
+#partDlg .ptRow span:first-child { flex: 1; font-weight: 600; }
+#partDlg .ptOn { color: var(--muted); font-size: 12px; }
+#partDlg .ptBtns { display: flex; justify-content: flex-end; gap: 8px; }
+#partDlg button:not(.ptItem):not(.ptX) { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel2); color: var(--text); cursor: pointer; font: inherit; }
+#partDlg button.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+#partDlg button:disabled { opacity: .5; cursor: not-allowed; }
+#partBar { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 31; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; width: min(720px, calc(100% - 24px)); box-sizing: border-box; padding: 10px 12px; border-radius: 12px; background: var(--panel); color: var(--text); border: 1px solid var(--border); box-shadow: 0 10px 30px -12px rgba(0,0,0,.7); font-size: 12.5px; }
+#partBar .pbText { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; flex-wrap: wrap; }
+#partBar .pbText label { color: var(--muted); display: flex; align-items: center; gap: 6px; }
+#partBar select { background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 5px 6px; font: inherit; }
+#partBar .pbBtns { display: flex; gap: 6px; flex-wrap: wrap; }
+#partBar button { padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel2); color: var(--text); cursor: pointer; font: inherit; }
+#partBar button.on { border-color: var(--accent); color: var(--accent); }
+#partBar button.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+@media (max-width: 900px) { #partBar { bottom: 112px; } #partDlg .ptBox { max-height: calc(100dvh - 24px); } }
+/* split a model into its separate objects */
+@media (min-width: 901px) { #splitPanel { width: 290px; } }
+#splitPanel .slList { display: flex; flex-direction: column; gap: 5px; }
+#splitPanel .slRow { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 7px; padding: 5px 7px; border: 1px solid var(--border); border-radius: 8px; cursor: default; }
+#splitPanel .slRow:hover, #splitPanel .slRow:focus-within { border-color: var(--accent); }
+#splitPanel .slRow i { width: 12px; height: 12px; border-radius: 3px; }
+#splitPanel .slRow input[type=text] { min-width: 0; }
+#splitPanel .slRow small { color: var(--muted); font-size: 10.5px; white-space: nowrap; }
+#splitPanel .slNote:empty { display: none; }
+#splitPanel .slNote { color: var(--err); }
