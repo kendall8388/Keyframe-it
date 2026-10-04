@@ -53,6 +53,7 @@ async function heat({ n, P, T, source, dist, B, skip, nearest }, progress) {
 }
 
 // ---------- free remesh ----------
+const VOXEL_MAX = 256;  // meshoptimizer's remesh refuses a finer grid ("Assertion failed")
 let atlasApi = null;
 async function xatlas() {
   if (!atlasApi) {
@@ -172,7 +173,7 @@ async function retopo(data, progress) {
   const texSize = [512, 1024, 2048, 4096].includes(data.texSize) ? data.texSize : 2048;
   // 1. an even, closed surface from voxels; resolution follows the triangle budget
   progress(0.02, 'Rebuilding the surface');
-  const res = Math.max(96, Math.min(400, Math.round(Math.sqrt(targetTris) * (data.detail || 1.25))));
+  const res = Math.max(96, Math.min(VOXEL_MAX, Math.round(Math.sqrt(targetTris) * (data.detail || 1.25))));
   const soup = MS.remesh(I0, P0, 3, res, ['Solve']);
   const w = weldSoup(soup);
   progress(0.15, 'Evening out the triangles');
@@ -314,8 +315,8 @@ async function quadRetopo(data, progress) {
   const targetQuads = Math.max(500, Math.min(60000, data.targetQuads | 0));
   const texSize = [512, 1024, 2048, 4096].includes(data.texSize) ? data.texSize : 2048;
   progress(0.02, 'Rebuilding the surface');
-  // finer voxels than the quads need: thin parts (a handle, a brim) survive, and the quads smooth the rest
-  const res = Math.max(256, Math.min(448, Math.round(Math.sqrt(targetQuads * 2) * (data.detail || 2.5))));
+  // the finest voxel grid meshoptimizer allows: thin parts (a handle, a brim) survive, and the quads smooth the rest
+  const res = VOXEL_MAX;
   const soup = MS.remesh(I0, P0, 3, res, ['Solve']);
   const w = weldSoup(soup);
   const dense = Math.min(w.I.length - w.I.length % 3, Math.max(targetQuads * 6, 40000) * 3);
