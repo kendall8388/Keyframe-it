@@ -15,7 +15,7 @@ import {
 } from './sprite-opts.js';
 import {
   aim, clearMeasureCache, disposeObjects, disposeStage, drawCell, frameTimes, framesFor, getStage, makePoser,
-  normalPass, renderDir, rootBone, spinDeg, splitObjects, superSample, swapTo,
+  normalPass, renderDir, rootBone, spinDeg, splitObjects, superSample, swapTo, loadStageAO,
 } from './sprite-render.js';
 import {
   applyBackground, cellOutline, convexHull, maskNormals, packRects, postProcess, recolor, rowOutline, trimRect,
@@ -175,6 +175,7 @@ function buildForm() {
   $('spPad').value = o.pad;
   $('spPadVal').textContent = `${o.pad}%`;
   $('spShadow').checked = o.shadow;
+  $('spAO').checked = o.ao !== false;
   $('spLayout').value = o.layout;
   $('spNormals').checked = o.normals;
   $('spCollision').checked = o.collision;
@@ -201,6 +202,7 @@ function readForm() {
   o.outline = $('spOutline').checked;
   o.pad = +$('spPad').value;
   o.shadow = $('spShadow').checked;
+  o.ao = $('spAO').checked;
   o.layout = $('spLayout').value;
   o.normals = $('spNormals').checked;
   o.collision = $('spCollision').checked;
@@ -614,6 +616,7 @@ async function renderAll(sink = null) {
   $('spGo').disabled = true;
   $('spCancel').textContent = 'Stop';
   const status = text => { $('spProgText').textContent = text; };
+  await loadStageAO();  // every frame of the sheet with ambient occlusion, not just the later ones
   const files = {}, st = getStage(), poser = makePoser(o.inPlace);
   try {
     const godotRoot = ($('spGodotPath').value.trim() || `res://sprites/${name}/`).replace(/\/?$/, '/');
@@ -907,7 +910,7 @@ $('spPitchHint').addEventListener('click', e => {
 });
 $('spPad').oninput = () => { $('spPadVal').textContent = `${$('spPad').value}%`; readForm(); schedulePreview(); };
 $('spCrop').oninput = () => { $('spCropVal').textContent = `${$('spCrop').value}%`; readForm(); schedulePreview(); };
-for (const id of ['spDirs', 'spFacing', 'spFrames', 'spInPlace', 'spShade', 'spPixel', 'spPalette', 'spOutline', 'spShadow',
+for (const id of ['spDirs', 'spFacing', 'spFrames', 'spInPlace', 'spShade', 'spPixel', 'spPalette', 'spOutline', 'spShadow', 'spAO',
   'spLayout', 'spNormals', 'spCollision', 'spPrevImg', 'spBg', 'spBgColor', 'spSpin', 'spSpinSecs'])
   $(id).addEventListener('change', () => {
     readForm();

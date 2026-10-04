@@ -236,4 +236,18 @@ function applyPBRExtras(job) {
   mapInf = {};
 }
 
-export { applyPBRExtras, buildMapsPanel, updateStats };
+/** After the geometry changed in place (the free reducer): refresh the triangle and vertex rows. */
+function refreshCounts(root) {
+  let tris = 0, verts = 0;
+  root.traverse(o => {
+    if (!o.isMesh || o.userData.helper) return;
+    const g = o.userData.origGeo || o.geometry, pos = g.attributes.position;
+    if (pos) verts += pos.count;
+    tris += Math.round((g.index ? g.index.count : pos ? pos.count : 0) / 3);
+  });
+  const ks = [...document.querySelectorAll('#statsPanel .k')];
+  const set = (k, v) => { const e = ks.find(x => x.textContent === k); if (e?.nextElementSibling) e.nextElementSibling.textContent = v.toLocaleString('en-US'); };
+  set('Triangles', tris); set('Vertices', verts);
+}
+
+export { applyPBRExtras, buildMapsPanel, refreshCounts, updateStats };

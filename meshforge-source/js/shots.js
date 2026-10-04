@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { S } from './state.js';
 import { L, renderer } from './viewer.js';
-import { getStage } from './sprite-render.js';
+import { getStage, stageRender } from './sprite-render.js';
 import { rigInfo } from './pose.js';
 
 const DEG = Math.PI / 180;
@@ -118,7 +118,7 @@ export function renderShots(opts = {}) {
       st.amb.intensity = 0.25 + L.fill;
       for (const t of times) {
         P.at(t);
-        st.r.render(st.scene, cam);
+        stageRender(st, cam, radius * 0.1, true);
         const c = document.createElement('canvas'); c.width = c.height = size;
         const x = c.getContext('2d');
         x.drawImage(st.r.domElement, 0, 0);

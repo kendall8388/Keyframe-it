@@ -124,6 +124,7 @@ const L_DEFAULTS = {
   key: 1.2, keyAz: 55, keyEl: 55, keyColor: '#ffffff',
   fill: 0.25, bg: 'auto', grid: true, spin: false,
   shading: 'original', shadows: true, tonemap: 'aces',
+  ao: true, aoStrength: 1.0,  // ambient occlusion (ao.js): contact shadows in creases, like Eevee
   view: 'shaded',        // 'shaded' | 'overlay' (wires over the model) | 'wire' (wires only, x-ray)
   wireLast: 'overlay',   // what the ▦ button turns on
   wireOpacity: 0.35,
@@ -240,9 +241,29 @@ function bgKey() {
 const BG_STOPS = { space: ['#141a28', '#0a0d13'], charcoal: ['#15181e', '#15181e'], light: ['#f2f4f8', '#c9ced8'], black: ['#000', '#000'] };
 const bgStops = () => BG_STOPS[bgKey()] || BG_STOPS.space;
 
+// ambient occlusion for the plain shaded view: loaded the first time it's needed
+let ao = null, aoState = 'off';  // off | loading | ready | failed
+function viewerAO() {
+  if (!L.ao || aoState === 'failed') return null;
+  if (aoState === 'off') {
+    aoState = 'loading';
+    import('./ao.js').then(m => {
+      ao = m.createAO(renderer, scene, camera, { quality: 'Medium', halfRes: true, smaa: true });
+      aoState = 'ready'; resize();
+    }).catch(e => { console.warn('Ambient occlusion unavailable:', e); aoState = 'failed'; });
+  }
+  return aoState === 'ready' ? ao : null;
+}
 function renderView() {
   const surf = S.currentModel && surfaceMats[L.surface];
-  if ((L.view === 'shaded' && !surf) || !S.currentModel) { renderer.render(scene, camera); return; }
+  if ((L.view === 'shaded' && !surf) || !S.currentModel) {
+    const a = S.currentModel && viewerAO();
+    if (a) {
+      try { a.render({ radius: 0.09, intensity: 3.2 * L.aoStrength }); return; } catch (e) { console.warn('AO render failed:', e); aoState = 'failed'; }
+    }
+    renderer.render(scene, camera);
+    return;
+  }
   const wireOnly = L.view === 'wire';
   // pass 1: the normal scene (without the model in wires-only mode). The model
   // stays in for other modes so its shadow is still cast.
@@ -316,6 +337,7 @@ function resize() {
   const w = canvas.parentElement.clientWidth, h = canvas.parentElement.clientHeight;
   renderer.setSize(w, h, false); renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   camera.aspect = w / h; camera.updateProjectionMatrix();
+  ao?.setSize(w, h, renderer.getPixelRatio());
 }
 new ResizeObserver(resize).observe(canvas.parentElement);
 resize();

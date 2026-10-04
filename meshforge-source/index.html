@@ -210,6 +210,8 @@
         <option value="+z">the front of the grid (+Z)</option><option value="-z">the back (−Z)</option>
         <option value="+x">the right (+X)</option><option value="-x">the left (−X)</option></select></div>
       <div class="epHint2">Works best on a character standing in a T- or A-pose.</div>
+      <div id="rgPolyHint" class="epHint2 rgWarn" hidden></div>
+      <button class="epBtn" id="rgPolyGo" hidden>Reduce to 40k triangles first (free)</button>
       <button class="epBtn" id="rgPlace">Place skeleton</button>
     </div>
     <div id="rgJointsSec" hidden>
@@ -227,12 +229,26 @@
       <button class="epBtn" id="rgDPropMake">Make prop bone of the picked joint</button>
       <div class="epSec">Brush</div>
       <div class="lrow"><span>Size</span><input type="range" id="rgBrushR" min="0.005" max="0.25" step="0.005" value="0.04"></div>
+      <div class="lrow"><span>Weights</span><select id="rgMethod">
+        <option value="heat">Bone heat (like Blender)</option><option value="nearest">Nearest bone (quicker)</option></select></div>
       <button class="epBtn accent" id="rgBind">✓ Bind skin (automatic weights)</button>
       <button class="epBtn" id="rgRestart">Start over</button>
     </div>
     <div id="rgSkinSec" hidden>
       <div class="epHint2" id="rgSummary"></div>
-      <button class="epBtn" id="rgTest">▶ Test pose (arms, legs, spine)</button>
+      <button class="epBtn" id="rgTest">▶ Flex test (bends each limb in turn)</button>
+      <div class="epSec">Weight check</div>
+      <div class="epHint2" id="rgCheck"></div>
+      <div class="epRow"><button class="epBtn" id="rgCheckBtn">Check again</button><button class="epBtn accent" id="rgFix" hidden>Fix stray weights</button></div>
+      <div class="epSec">Animate <span class="epHint">free, made for this rig</span></div>
+      <div class="lrow"><span>Motion</span><select id="rgMotion"><option value="walk">Walk</option><option value="run">Run</option><option value="idle">Idle</option></select></div>
+      <div class="lrow"><span>Speed</span><input type="range" id="rgMvSpeed" min="0.5" max="2" step="0.05" value="1"></div>
+      <div class="lrow"><span>Stride</span><input type="range" id="rgMvStride" min="0.3" max="1.6" step="0.05" value="1"></div>
+      <div class="lrow"><span>Arm swing</span><input type="range" id="rgMvArms" min="0" max="2" step="0.05" value="1"></div>
+      <div class="lrow"><span>Bounce</span><input type="range" id="rgMvBounce" min="0" max="2" step="0.05" value="1"></div>
+      <div class="lrow" id="rgMvTailRow"><span>Tail sway</span><input type="range" id="rgMvTail" min="0" max="2.5" step="0.05" value="1"></div>
+      <button class="epBtn" id="rgMotionGo">＋ Add this animation</button>
+      <div class="epHint2">Sliders update the animation live once it's added. It's an ordinary clip: trim it, retime it, or refine it with ✨ AI animate.</div>
       <div class="epSec">Weights</div>
       <div class="lrow"><span>Bone</span><select id="rgWBone"></select></div>
       <label class="opt"><input type="checkbox" id="rgWView"> Show this bone's weights</label>
@@ -344,7 +360,9 @@
       <label><input type="checkbox" id="lp_grid" checked> Grid</label>
       <label><input type="checkbox" id="lp_spin"> Spin</label>
       <label><input type="checkbox" id="lp_shadows" checked> Shadows</label>
+      <label title="Soft contact shadows in creases and under armour, as Blender's Eevee renders them"><input type="checkbox" id="lp_ao" checked> Ambient occlusion</label>
     </div>
+    <div class="lrow"><span>AO strength</span><input type="range" id="lp_aoStrength" min="0" max="2" step="0.05" value="1"></div>
     <button id="lp_reset">Reset lighting</button>
   </div>
 </div>
@@ -427,6 +445,7 @@
         </div>
         <div class="spRow"><span>Padding</span><input type="range" id="spPad" min="0" max="20" step="1" value="6"><output id="spPadVal"></output></div>
         <label class="opt"><input type="checkbox" id="spShadow"> Ground shadow</label>
+        <label class="opt" title="Soft contact shadows in creases and under armour (lit shading; follows Lighting ▸ AO strength)"><input type="checkbox" id="spAO" checked> Ambient occlusion</label>
         <div class="spRow"><span>Layout</span>
           <select id="spLayout"><option value="grid">Grid sheets — one per sheet</option><option value="atlas">Packed atlas — trimmed, fewer textures</option></select>
         </div>

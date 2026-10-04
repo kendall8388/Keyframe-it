@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { S } from './state.js';
 import { describe, fitClip, rememberRest, usableClips } from './anim-import.js';
 import { forgetRig, rigInfo } from './pose.js';
+import { boneHeat, components, laplacian, spreadAlongSurface } from './heat.js';
 
 const need = (ok, msg) => { if (!ok) throw new Error(msg); };
 const r3 = x => Math.round(x * 1000) / 1000;
@@ -23,6 +24,17 @@ export const TEMPLATES = {
     label: 'Humanoid (biped)',
     joints: [
       ['hips', null], ['spine', 'hips'], ['spine1', 'spine'], ['spine2', 'spine1'], ['neck', 'spine2'], ['head', 'neck'], ['head_end', 'head', true],
+      ...['L', 'R'].flatMap(s => SIDE([
+        ['shoulder#', 'spine2'], ['upper_arm#', 'shoulder#'], ['forearm#', 'upper_arm#'], ['hand#', 'forearm#'], ['hand#_end', 'hand#', true],
+        ['thigh#', 'hips'], ['shin#', 'thigh#'], ['foot#', 'shin#'], ['toe#', 'foot#'], ['toe#_end', 'toe#', true],
+      ], s)),
+    ],
+  },
+  humanoid_tail: {
+    label: 'Humanoid with a tail (lizard, shark, dragon folk)',
+    joints: [
+      ['hips', null], ['spine', 'hips'], ['spine1', 'spine'], ['spine2', 'spine1'], ['neck', 'spine2'], ['head', 'neck'], ['head_end', 'head', true],
+      ['tail', 'hips'], ['tail1', 'tail'], ['tail2', 'tail1'], ['tail_end', 'tail2', true],
       ...['L', 'R'].flatMap(s => SIDE([
         ['shoulder#', 'spine2'], ['upper_arm#', 'shoulder#'], ['forearm#', 'upper_arm#'], ['hand#', 'forearm#'], ['hand#_end', 'hand#', true],
         ['thigh#', 'hips'], ['shin#', 'thigh#'], ['foot#', 'shin#'], ['toe#', 'foot#'], ['toe#_end', 'toe#', true],
@@ -179,9 +191,14 @@ function fitHumanoid(pts, H) {
   };
   // crotch: lowest height where the centre line has BODY (something with depth: a loincloth or
   // skirt hanging between the legs is thin front-to-back and doesn't count), above the feet
+  // Only the front half: a tail or a cape hanging behind (or between) the legs fills the centre
+  // line too, but from behind.
   let crotch = 0.45 * H;
   for (let y = 0.12 * H; y < 0.62 * H; y += 0.01 * H) {
-    const idx = band(y, y + 0.012 * H);
+    const idx0 = band(y, y + 0.012 * H);
+    const legs = idx0.filter(i => Math.abs(X[i] - cx) > 0.05 * H);
+    const zb = legs.length > 8 ? quantile(legs.map(i => Z[i]), 0.5) : -Infinity;  // the front half
+    const idx = idx0.filter(i => Z[i] >= zb);
     const mid = idx.filter(i => Math.abs(X[i] - cx) < 0.015 * H);
     if (mid.length < 3) continue;
     const zs = mid.map(i => Z[i]), all = idx.map(i => Z[i]);
@@ -251,6 +268,38 @@ function fitHumanoid(pts, H) {
   return P;
 }
 
+// a tail behind a biped: the part of the model behind the small of the back, below the waist;
+// its tip is the point furthest from the base, the middle joints follow its curve
+function fitTail(pts, H, P) {
+  const n = pts.length / 3, step = Math.max(1, Math.floor(n / 80000));
+  const [cx, hy, hz] = P.hips;
+  // the seat beside the tail's root (the root itself sticks out of the middle)
+  const back = [];
+  for (let i = 0; i < n; i += step) {
+    const lat = Math.abs(pts[i * 3] - cx);
+    if (Math.abs(pts[i * 3 + 1] - hy) < 0.04 * H && lat > 0.04 * H && lat < 0.12 * H) back.push(pts[i * 3 + 2]);
+  }
+  const zBack = back.length ? quantile(back, 0.03) : hz - 0.08 * H;
+  const base = new THREE.Vector3(cx, hy - 0.01 * H, Math.min(hz, zBack + 0.04 * H));
+  const cand = [];
+  for (let i = 0; i < n; i += step) {
+    const x = pts[i * 3], y = pts[i * 3 + 1], z = pts[i * 3 + 2];
+    if (z < zBack - 0.02 * H && y < hy + 0.15 * H && Math.abs(x - cx) < 0.45 * H) cand.push(new THREE.Vector3(x, y, z));
+  }
+  let tip = null;
+  if (cand.length >= 20) { let far = -1; for (const c of cand) { const d = c.distanceTo(base); if (d > far) { far = d; tip = c; } } }
+  if (!tip || tip.distanceTo(base) < 0.08 * H) tip = base.clone().add(new THREE.Vector3(0, -0.12 * H, -0.22 * H));  // none found: a short tail down and back
+  tip = base.clone().lerp(tip, 0.97);
+  const axis = tip.clone().sub(base), len2 = axis.lengthSq();
+  const along = f => {
+    const acc = new THREE.Vector3(); let k = 0;
+    for (const c of cand) { const t = c.clone().sub(base).dot(axis) / len2; if (Math.abs(t - f) < 0.08 && c.distanceTo(base.clone().addScaledVector(axis, f)) < 0.35 * Math.sqrt(len2)) { acc.add(c); k++; } }
+    return k >= 5 ? acc.multiplyScalar(1 / k) : base.clone().addScaledVector(axis, f);
+  };
+  P.tail = base.toArray(); P.tail1 = along(1 / 3).toArray(); P.tail2 = along(2 / 3).toArray(); P.tail_end = tip.toArray();
+  return P;
+}
+
 function fitQuadruped(pts, H) {
   const n = pts.length / 3;
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -292,6 +341,7 @@ export function startRig({ template = 'humanoid', facing = '+z' } = {}) {
   }
   let P;
   if (template === 'humanoid') P = fitHumanoid(pts, H);
+  else if (template === 'humanoid_tail') P = fitTail(pts, H, fitHumanoid(pts, H));
   else if (template === 'quadruped') P = fitQuadruped(pts, H);
   else {
     let cx = 0, cz = 0; for (let i = 0; i < geo.W; i++) { cx += pts[i * 3]; cz += pts[i * 3 + 2]; }
@@ -404,6 +454,7 @@ const segDist = (p, a, b) => {
   return { d: p.distanceTo(a.clone().addScaledVector(ab, t)), t };
 };
 const kindOf = name => {
+  if (/^tail/i.test(name)) return 'tail';
   const n = name.toLowerCase().replace(/[lr]$/, '');
   if (/^(upper_arm|forearm|hand)/.test(n)) return 'arm';
   if (/^(thigh|shin|foot|toe)/.test(n)) return 'leg';
@@ -412,11 +463,180 @@ const kindOf = name => {
 const sideOf = name => (/R$|R_end$/.test(name) ? 1 : /L$|L_end$/.test(name) ? -1 : 0);
 
 /**
- * Weights for every welded vertex: { idx: Int16Array(W*4), w: Float32Array(W*4) } over the
- * draft's bones (joints that aren't tips). Rigid nearest-bone first, with masks so arms don't
- * take the torso and legs don't take each other, then soft blends across each joint.
+ * Which bones may own a vertex at all: arms and legs stay on their own side, legs below the hips,
+ * arms no lower than a little under their own finger tips (so a hand hanging beside a leg can't
+ * take the foot), and a tail only behind the hips.
  */
-function autoWeights(bones, pts, H, cx, hipsY, propOwner, tris) {
+function weightRules(bones, H, cx, hips, pts = null) {
+  const low = { 1: Infinity, '-1': Infinity };
+  for (const b of bones) {
+    const s = sideOf(b.name);
+    if (s && kindOf(b.name) === 'arm') low[s] = Math.min(low[s], b.head.y, b.tail.y);
+  }
+  const kinds = bones.map(b => kindOf(b.name)), sides = bones.map(b => sideOf(b.name));
+  // Arms hanging against the body (generated characters are often fused there): an arm bone only
+  // takes skin from its own surface outward. Each arm bone's thickness is measured on its OUTER
+  // half, which nothing else touches; skin further in than its inner surface is the body's.
+  const radius = new Float32Array(bones.length).fill(Infinity);
+  if (pts) {
+    const n = pts.length / 3, step = Math.max(1, Math.floor(n / 60000)), p = new THREE.Vector3();
+    const arms = bones.map((b, i) => (kinds[i] === 'arm' && sides[i] ? i : -1)).filter(i => i >= 0);
+    const ds = arms.map(() => []);
+    for (let v = 0; v < n; v += step) {
+      p.set(pts[v * 3], pts[v * 3 + 1], pts[v * 3 + 2]);
+      let best = -1, bd = Infinity;
+      for (let b = 0; b < bones.length; b++) { if (bones[b].prop) continue; const d = segDist(p, bones[b].head, bones[b].tail).d; if (d < bd) { bd = d; best = b; } }
+      const k = arms.indexOf(best);
+      if (k < 0) continue;
+      const bone = bones[best], { t } = segDist(p, bone.head, bone.tail);
+      const bx = bone.head.x + t * (bone.tail.x - bone.head.x);
+      if ((p.x - bx) * sides[best] > 0) ds[k].push(bd);
+    }
+    arms.forEach((b, k) => { if (ds[k].length >= 12) radius[b] = quantile(ds[k], 0.6) * 1.15 + 0.01 * H; });
+  }
+  return (b, x, y, z) => {
+    if (bones[b].prop) return false;
+    const s = sides[b], k = kinds[b];
+    if (s && (x - cx) * s < -0.02 * H) return false;                 // wrong side of the body
+    if (k === 'leg' && y > hips.y + 0.04 * H) return false;          // legs stay below the hips
+    if (k === 'arm' && s && y < low[s] - 0.05 * H) return false;      // nothing well below the finger tips
+    if (k === 'tail' && z > hips.z + 0.03 * H) return false;         // a tail stays behind
+    if (k === 'arm' && s && radius[b] < Infinity) {                  // not the body's side beside a hanging arm
+      const bone = bones[b], ab = bone.tail.clone().sub(bone.head);
+      const t = Math.max(0, Math.min(1, ((x - bone.head.x) * ab.x + (y - bone.head.y) * ab.y + (z - bone.head.z) * ab.z) / Math.max(1e-12, ab.lengthSq())));
+      const bx = bone.head.x + t * ab.x;
+      if ((x - cx) * s < (bx - cx) * s - radius[b]) return false;
+    }
+    return true;
+  };
+}
+
+/**
+ * Each vertex's nearest bone it can SEE from inside the body (the straight line from the vertex to
+ * the bone doesn't cross the surface — Baran & Popović's visibility test), among the bones the
+ * rules allow; -1 where it sees none. Also the nearest allowed bone ignoring sight, as a fallback.
+ * P, T: flat points and triangles (character space). Returns { source, dist, nearest }.
+ */
+function boneSources(bones, P, T, H, rules, propOwner = null) {
+  const n = P.length / 3, B = bones.length;
+  const source = new Int16Array(n).fill(-1), nearest = new Int16Array(n).fill(0), dist = new Float32Array(n);
+  const cast = rayCaster(P, T, H);
+  const p = new THREE.Vector3(), q = new THREE.Vector3();
+  const d = new Float32Array(B), order = [];
+  for (let v = 0; v < n; v++) {
+    if (propOwner?.has(v)) { source[v] = -1; nearest[v] = propOwner.get(v); continue; }
+    p.set(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
+    order.length = 0;
+    for (let b = 0; b < B; b++) { d[b] = segDist(p, bones[b].head, bones[b].tail).d; if (rules(b, p.x, p.y, p.z)) order.push(b); }
+    if (!order.length) { let a = 0; for (let b = 1; b < B; b++) if (d[b] < d[a] && !bones[b].prop) a = b; nearest[v] = a; continue; }
+    order.sort((a, b) => d[a] - d[b]);
+    nearest[v] = order[0];
+    for (let k = 0; k < Math.min(4, order.length); k++) {
+      const bone = bones[order[k]];
+      const ab = bone.tail.clone().sub(bone.head);
+      const t = Math.max(0, Math.min(1, p.clone().sub(bone.head).dot(ab) / Math.max(1e-12, ab.lengthSq())));
+      q.copy(bone.head).addScaledVector(ab, t);
+      if (!cast(p, q, v)) { source[v] = order[k]; dist[v] = d[order[k]]; break; }
+    }
+  }
+  return { source, dist, nearest };
+}
+
+const HEAT_MAX = 40000;  // vertices solved directly; denser meshes are solved on a lighter copy of themselves
+
+/**
+ * Bone heat weights (Blender's automatic weights) for every welded vertex:
+ * { idx: Int16Array(W*4), w: Float32Array(W*4) } over `bones`.
+ */
+async function heatAutoWeights(bones, geo, pts, H, cx, hips, propOwner) {
+  const W = pts.length / 3, B = bones.length;
+  const rules = weightRules(bones, H, cx, hips, pts);
+  const skip = new Set(bones.map((b, i) => (b.prop ? i : -1)).filter(i => i >= 0));
+  let P = pts, T = geo.tris, kept = null, props = propOwner;
+  if (W > HEAT_MAX) {
+    // a lighter copy of the surface: its vertices are a subset of the real ones
+    const { MeshoptSimplifier: MS } = await import('three/addons/libs/meshopt_simplifier.module.js');
+    await MS.ready;
+    const want = Math.max(300, Math.floor((geo.tris.length / 3) * (HEAT_MAX / W))) * 3;
+    const [res] = MS.simplify(Uint32Array.from(geo.tris), Float32Array.from(pts), 3, Math.min(want, geo.tris.length - geo.tris.length % 3), 0.05, []);
+    const map = new Int32Array(W).fill(-1);
+    kept = [];
+    for (const v of res) if (map[v] < 0) { map[v] = kept.length; kept.push(v); }
+    P = new Float32Array(kept.length * 3);
+    kept.forEach((v, i) => { P[i * 3] = pts[v * 3]; P[i * 3 + 1] = pts[v * 3 + 1]; P[i * 3 + 2] = pts[v * 3 + 2]; });
+    T = Int32Array.from(res, v => map[v]);
+    if (propOwner?.size) { props = new Map(); kept.forEach((v, i) => { if (propOwner.has(v)) props.set(i, propOwner.get(v)); }); }
+  }
+  const n = P.length / 3;
+  const src = boneSources(bones, P, T, H, rules, props);
+  // a separate piece of mesh that sees no bone at all (a buckle, an eye) heats from its nearest one
+  const comp = components(n, T), lit = new Set();
+  for (let v = 0; v < n; v++) if (src.source[v] >= 0) lit.add(comp[v]);
+  const pp = new THREE.Vector3();
+  for (let v = 0; v < n; v++) {
+    if (lit.has(comp[v]) || props?.has(v)) continue;
+    src.source[v] = src.nearest[v];
+    src.dist[v] = segDist(pp.set(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]), bones[src.nearest[v]].head, bones[src.nearest[v]].tail).d;
+  }
+  const L = laplacian(n, P, T);
+  let sk = boneHeat(L, src.source, src.dist, B, skip, src.nearest);
+  // heat leaks through skin that's fused together (an arm resting on the body); the same rules
+  // that choose the sources trim what leaked across them
+  for (let v = 0; v < n; v++) {
+    let s = 0;
+    for (let k = 0; k < 4; k++) {
+      const b = sk.idx[v * 4 + k];
+      if (sk.w[v * 4 + k] > 0 && b !== src.source[v] && !rules(b, P[v * 3], P[v * 3 + 1], P[v * 3 + 2])) sk.w[v * 4 + k] = 0;
+      s += sk.w[v * 4 + k];
+    }
+    if (s > 1e-6) for (let k = 0; k < 4; k++) sk.w[v * 4 + k] /= s;
+    else { sk.idx[v * 4] = src.source[v] >= 0 ? src.source[v] : src.nearest[v]; sk.w[v * 4] = 1; for (let k = 1; k < 4; k++) sk.w[v * 4 + k] = 0; }
+  }
+  if (kept) {
+    const spread = spreadAlongSurface(W, pts, geo.nbr, kept, sk);
+    // the few vertices no kept vertex reaches (tiny loose pieces): their nearest allowed bone
+    const p = new THREE.Vector3();
+    for (let v = 0; v < W; v++) {
+      if (spread.reached[v]) continue;
+      p.set(pts[v * 3], pts[v * 3 + 1], pts[v * 3 + 2]);
+      let best = -1, bd = Infinity;
+      for (let b = 0; b < B; b++) { if (!rules(b, p.x, p.y, p.z)) continue; const dd = segDist(p, bones[b].head, bones[b].tail).d; if (dd < bd) { bd = dd; best = b; } }
+      spread.idx[v * 4] = Math.max(0, best); spread.w[v * 4] = 1;
+    }
+    sk = { idx: spread.idx, w: spread.w };
+  }
+  // loose pieces (a helmet, a pauldron, a shield standing apart): one blend of weights for the
+  // whole piece, so it moves as the solid thing it is instead of bending with the skin under it
+  {
+    const comp = components(W, geo.tris), size = new Map();
+    for (let v = 0; v < W; v++) size.set(comp[v], (size.get(comp[v]) || 0) + 1);
+    const avg = new Map();
+    for (let v = 0; v < W; v++) {
+      const c = comp[v];
+      if (size.get(c) >= 0.15 * W || size.get(c) < 4 || propOwner?.has(v)) continue;
+      let m = avg.get(c); if (!m) avg.set(c, m = new Map());
+      for (let k = 0; k < 4; k++) { const x = sk.w[v * 4 + k]; if (x > 0) m.set(sk.idx[v * 4 + k], (m.get(sk.idx[v * 4 + k]) || 0) + x); }
+    }
+    const top = new Map([...avg].map(([c, m]) => {
+      const t = [...m].sort((a, b) => b[1] - a[1]).slice(0, 4), s2 = t.reduce((a, [, x]) => a + x, 0) || 1;
+      return [c, t.map(([b, x]) => [b, x / s2])];
+    }));
+    for (let v = 0; v < W; v++) {
+      const t = top.get(comp[v]);
+      if (!t || propOwner?.has(v)) continue;
+      for (let k = 0; k < 4; k++) { sk.idx[v * 4 + k] = t[k] ? t[k][0] : 0; sk.w[v * 4 + k] = t[k] ? t[k][1] : 0; }
+    }
+  }
+  // props ride rigidly on their own bone
+  if (propOwner) for (const [v, bi] of propOwner) { for (let k = 0; k < 4; k++) { sk.idx[v * 4 + k] = k ? 0 : bi; sk.w[v * 4 + k] = k ? 0 : 1; } }
+  return sk;
+}
+
+/**
+ * The older, quicker method: { idx, w } with each vertex owned rigidly by its nearest visible bone,
+ * then soft blends across each joint. bindRig({method: 'nearest'}).
+ */
+function autoWeights(bones, pts, H, cx, hipsY, propOwner, tris, hipsZ = 0) {
   const W = pts.length / 3, B = bones.length;
   const idx = new Int16Array(W * 4), w = new Float32Array(W * 4);
   const p = new THREE.Vector3();
@@ -426,14 +646,8 @@ function autoWeights(bones, pts, H, cx, hipsY, propOwner, tris) {
     p.set(pts[v * 3], pts[v * 3 + 1], pts[v * 3 + 2]);
     for (let b = 0; b < B; b++) eu[b][v] = segDist(p, bones[b].head, bones[b].tail).d;
   }
-  const allowed = (b, v) => {
-    const bone = bones[b];
-    if (bone.prop) return false;
-    const s = sideOf(bone.name), lat = pts[v * 3] - cx;
-    if (s && lat * s < -0.02 * H) return false;                                     // wrong side of the body
-    if (kindOf(bone.name) === 'leg' && pts[v * 3 + 1] > hipsY + 0.04 * H) return false;  // legs stay below the hips
-    return true;
-  };
+  const rule = weightRules(bones, H, cx, { y: hipsY, z: hipsZ }, pts);
+  const allowed = (b, v) => rule(b, pts[v * 3], pts[v * 3 + 1], pts[v * 3 + 2]);
   // 2. each vertex to the nearest bone it can SEE from inside the body: the straight line from the
   //    vertex to the bone must not cross the surface. That keeps an arm hanging beside a wide belly,
   //    or a fist resting on a thigh, from taking the skin it touches (Baran & Popović's visibility test).
@@ -688,7 +902,7 @@ export function draftProp({ name = 'prop', parent, select, grow = true }) {
 // ---------- binding: build the skinned model ----------
 /** Build bones and skin weights from the draft; replaces the model's meshes and skeleton.
  * Existing animations are retargeted to the new skeleton where its bones can be matched. */
-export function bindRig({ smooth = 2 } = {}) {
+export async function bindRig({ smooth = 2, method = 'heat' } = {}) {
   need(draft, 'No rig in progress. Start one with startRig({template}).');
   const root = draft.root;
   need(root === S.currentModel, 'The model changed since the rig was started; start again');
@@ -708,7 +922,7 @@ export function bindRig({ smooth = 2 } = {}) {
   };
   const weighted = order.filter(j => !j.end);
   const centre = draft.joints.find(j => !j.parent);
-  const hipsY = (byName.get('hips') || centre).p.y;
+  const hipsJ = (byName.get('hips') || centre).p, hipsY = hipsJ.y;
   const bonesW = weighted.map(j => {
     const c = childOf(j);
     const tail = c ? c.p.clone() : j.p.clone().add(new THREE.Vector3(0, draft.H * 0.05, 0));
@@ -717,8 +931,13 @@ export function bindRig({ smooth = 2 } = {}) {
   bonesW.forEach((b, i) => { const pj = byName.get(weighted[i].parent); b.parentBone = pj ? bonesW.find(x => x.name === pj.name) || null : null; });
   const propOwner = new Map();
   for (const pr of draft.props) { const bi = bonesW.findIndex(b => b.name === pr.bone); for (const v of pr.verts) propOwner.set(v, bi); }
-  const sk = autoWeights(bonesW, draft.pts, draft.H, centre.p.x, hipsY, propOwner, geo.tris);
-  smoothWeights(sk, geo.nbr, smooth, new Set(propOwner.keys()));
+  need(['heat', 'nearest'].includes(method), 'method: "heat" (bone heat, like Blender) or "nearest"');
+  let sk;
+  if (method === 'nearest') {
+    sk = autoWeights(bonesW, draft.pts, draft.H, centre.p.x, hipsY, propOwner, geo.tris, hipsJ.z);
+    smoothWeights(sk, geo.nbr, smooth, new Set(propOwner.keys()));
+  } else sk = await heatAutoWeights(bonesW, geo, draft.pts, draft.H, centre.p.x, hipsJ, propOwner);
+  need(draft && draft.root === root, 'The rig was cancelled while binding');
 
   // keep the old skeleton and clips aside to retarget from
   const oldClips = usableClips(S.animClips || []);
@@ -785,7 +1004,7 @@ export function bindRig({ smooth = 2 } = {}) {
     }
   }
   const summary = {
-    ok: true, bones: skinBones.length, meshes: meshes.length, vertices: geo.W,
+    ok: true, method, bones: skinBones.length, meshes: meshes.length, vertices: geo.W,
     props: draft.props.map(p => ({ bone: p.bone, vertices: p.verts.size })),
     animationsKept: clips.map(c => c.name), animationsDropped: dropped,
   };
@@ -870,6 +1089,16 @@ export function paintWeights({ bone, center, radius, amount = 0.5, mode = 'add',
   const c = center ? new THREE.Vector3(...center) : null;
   const sel = ids ? new Set(ids) : selectVerts(geo, CF, { sphere: { center, radius } });
   let touched = 0;
+  // taking a bone away from skin that only it moved: that skin goes to the nearest other bone
+  // (a bone with a child, so not a tip), or it would be left with no bone at all
+  const inSkel = new Set(I.bones);
+  const segs = I.bones.filter(x => x !== b).flatMap(x => {
+    const kids = x.children.filter(k => inSkel.has(k));
+    if (!kids.length) return [];
+    const a = CF.toChar(I.rest.get(x).p.clone());
+    return kids.map(k => [x, a, CF.toChar(I.rest.get(k).p.clone())]);
+  });
+  const nearestOther = p => { let best = null, bd = Infinity; for (const [x, a, e] of segs) { const d = segDist(p, a, e).d; if (d < bd) { bd = d; best = x; } } return best; };
   for (const m of meshes) {
     const part = geo.parts.find(p => p.mesh === m);
     const bi = b ? m.skeleton.bones.indexOf(b) : -1;
@@ -892,7 +1121,13 @@ export function paintWeights({ bone, center, radius, amount = 0.5, mode = 'add',
           for (let k = 0; k < 4; k++) { const x = sw.getComponent(j, k); if (x > 0) acc.set(si.getComponent(j, k), (acc.get(si.getComponent(j, k)) || 0) + x * 0.25 * fall); }
         }
       } else {
-        acc.set(bi, Math.max(0, (acc.get(bi) || 0) + amount * fall));
+        const had = acc.get(bi) || 0, now = Math.max(0, had + amount * fall);
+        acc.set(bi, now);
+        let rest = 0; for (const [j, x] of acc) if (j !== bi) rest += x;
+        if (amount < 0 && had > now && rest < 1e-4) {
+          const o = nearestOther(p), oi = o ? m.skeleton.bones.indexOf(o) : -1;
+          if (oi >= 0) acc.set(oi, (acc.get(oi) || 0) + (had - now));
+        }
       }
       const top = [...acc].filter(([, x]) => x > 1e-4).sort((x, y) => y[1] - x[1]).slice(0, 4);
       const sum = top.reduce((s, [, x]) => s + x, 0);
@@ -937,6 +1172,103 @@ export function weightColors(mesh, boneName) {
     col.set([c.r, c.g, c.b], i * 3);
   }
   return col;
+}
+
+// ---------- checking weights: skin that follows a limb it isn't part of ----------
+/**
+ * For each skinned vertex, compare the bones moving it with the bone it actually sits by. A vertex
+ * pulled by a limb (an arm, a leg, a tail) while it sits much closer to a different limb is a
+ * stray: the right hand moving part of the right foot, say. Works on any rig.
+ */
+function strayScan(root) {
+  const I = rigInfo(root, S.animClips);
+  const CORE = new Set(['hips', 'spine', 'neck', 'head']);
+  const inSkel = new Set(I.bones);
+  const isCore = b => CORE.has(I.role(b)) || /shoulder/.test(I.role(b) || '') || !inSkel.has(b.parent);  // collarbones carry capes and pauldrons
+  const limbOf = new Map();
+  for (const b of I.bones) {
+    let x = b;
+    if (isCore(x)) { limbOf.set(b, 'core'); continue; }
+    while (inSkel.has(x.parent) && !isCore(x.parent)) x = x.parent;
+    limbOf.set(b, x.name);
+  }
+  const kids = b => b.children.filter(c => inSkel.has(c));
+  const out = [];
+  for (const m of skinnedMeshes(root)) {
+    const sk = m.skeleton, si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight, pos = m.geometry.attributes.position;
+    const bw = sk.bones.map((b, k) => new THREE.Vector3().setFromMatrixPosition(sk.boneInverses[k].clone().invert()));
+    const segs = sk.bones.map((b, k) => {
+      const ch = kids(b).map(c => sk.bones.indexOf(c)).filter(j => j >= 0);
+      return ch.length ? ch.map(j => [bw[k], bw[j]]) : [[bw[k], bw[k]]];
+    });
+    const dist = (k, p) => { let d = Infinity; for (const [a, b] of segs[k]) d = Math.min(d, a.equals(b) ? p.distanceTo(a) : segDist(p, a, b).d); return d; };
+    const limb = sk.bones.map(b => limbOf.get(b) || 'core');
+    const live = sk.bones.map(b => inSkel.has(b));
+    const bm = m.bindMatrix;
+    let lo = Infinity, hi = -Infinity;
+    const p = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i += Math.max(1, pos.count >> 12)) { p.fromBufferAttribute(pos, i).applyMatrix4(bm); lo = Math.min(lo, p.y); hi = Math.max(hi, p.y); }
+    const Hb = Math.max(1e-6, hi - lo);
+    const d = new Float32Array(sk.bones.length);
+    for (let i = 0; i < pos.count; i++) {
+      let suspect = false;
+      for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) >= 0.15 && limb[si.getComponent(i, k)] !== 'core') { suspect = true; break; }
+      if (!suspect) continue;
+      p.fromBufferAttribute(pos, i).applyMatrix4(bm);
+      let nb = -1;
+      for (let b = 0; b < d.length; b++) { d[b] = live[b] ? dist(b, p) : Infinity; if (nb < 0 || d[b] < d[nb]) nb = b; }
+      for (let k = 0; k < 4; k++) {
+        const w = sw.getComponent(i, k), b = si.getComponent(i, k);
+        // limb against a DIFFERENT limb only: limbs blending into the body (hips, shoulders) is normal
+        if (w < 0.15 || limb[b] === 'core' || limb[nb] === 'core' || limb[b] === limb[nb]) continue;
+        if (d[b] > 2 * d[nb] + 0.03 * Hb) out.push({ m, i, k, bone: b, near: nb });
+      }
+    }
+  }
+  return { I, out };
+}
+
+/** Stray skin: [{ bone, near, vertices }] — "handR moves 605 vertices that sit by footR". */
+export function checkWeights() {
+  const root = S.currentModel;
+  need(root, 'No model is open');
+  need(skinnedMeshes(root).length, 'This model is not rigged');
+  const { out } = strayScan(root);
+  const groups = new Map();
+  for (const s of out) {
+    const key = `${s.m.skeleton.bones[s.bone].name}|${s.m.skeleton.bones[s.near].name}`;
+    groups.set(key, (groups.get(key) || 0) + 1);
+  }
+  const issues = [...groups].map(([k, n]) => { const [bone, near] = k.split('|'); return { bone, near, vertices: n }; }).sort((a, b) => b.vertices - a.vertices);
+  return { ok: true, stray: out.length, issues };
+}
+
+/** Hand every stray influence to the bone the vertex actually sits by (its parent if that's a tip). */
+export function fixWeights() {
+  const root = S.currentModel;
+  need(root, 'No model is open');
+  const { I, out } = strayScan(root);
+  const inSkel = new Set(I.bones);
+  const touched = new Set();
+  for (const s of out) {
+    const bones = s.m.skeleton.bones;
+    let to = bones[s.near];
+    if (!to.children.some(c => inSkel.has(c)) && inSkel.has(to.parent)) to = to.parent;  // tips carry no skin
+    const ti = bones.indexOf(to);
+    const si = s.m.geometry.attributes.skinIndex, sw = s.m.geometry.attributes.skinWeight;
+    const acc = new Map();
+    for (let k = 0; k < 4; k++) { const x = sw.getComponent(s.i, k); if (x > 0) acc.set(si.getComponent(s.i, k), (acc.get(si.getComponent(s.i, k)) || 0) + x); }
+    const moved = acc.get(s.bone) || 0;
+    acc.delete(s.bone);
+    acc.set(ti, (acc.get(ti) || 0) + moved);
+    const top = [...acc].filter(([, x]) => x > 1e-4).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const sum = top.reduce((t, [, x]) => t + x, 0) || 1;
+    for (let k = 0; k < 4; k++) { si.setComponent(s.i, k, top[k] ? top[k][0] : 0); sw.setComponent(s.i, k, top[k] ? top[k][1] / sum : 0); }
+    touched.add(s.m);
+  }
+  for (const m of touched) { m.geometry.attributes.skinIndex.needsUpdate = true; m.geometry.attributes.skinWeight.needsUpdate = true; }
+  if (out.length) S.dirty = true;
+  return { ok: true, fixed: out.length, after: checkWeights() };
 }
 
 export { describe, selectVerts, gatherGeometry, charFrame, liveFrame };

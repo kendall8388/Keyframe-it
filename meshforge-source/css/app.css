@@ -684,3 +684,7 @@ select.vbtn { width: auto; padding: 8px 10px; }
 @container (max-width: 520px) { .sidePanel { top: 108px; } }
 .sidePanel #aiChips { flex-direction: row !important; flex-wrap: wrap; }
 .sidePanel #aiChips button { flex: 0 0 auto; }
+/* rig panel: notices that need a decision (heavy mesh, stray weights) */
+.epHint2.rgWarn { color: var(--text); background: color-mix(in srgb, #f5a524 14%, transparent); border: 1px solid color-mix(in srgb, #f5a524 45%, transparent); border-radius: 8px; padding: 7px 9px; }
+.epHint2.rgOk { color: var(--text); background: color-mix(in srgb, #3ccf7a 12%, transparent); border: 1px solid color-mix(in srgb, #3ccf7a 40%, transparent); border-radius: 8px; padding: 7px 9px; }
+#rmCustomRow[hidden], #rmFree[hidden], #rmMeshy[hidden], #rgPolyHint[hidden], #rgPolyGo[hidden], #rgFix[hidden], #rgMvTailRow[hidden] { display: none; }

@@ -53,7 +53,7 @@ export function exportCurrentGlb() {
       unpose(); restore();
       resolve(new Blob([result], { type: 'model/gltf-binary' }));
     }, err => { unmark(); unpose(); restore(); reject(err instanceof Error ? err : new Error(String(err))); },
-    { binary: true, animations: S.animClips.filter(c => c.tracks.length) });
+    { binary: true, animations: S.animClips.filter(c => c.tracks.length && !c.userData?.temporary) });  // the flex test stays out
   });
 }
 

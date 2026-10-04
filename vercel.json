@@ -58,7 +58,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.fal.media https://cdn.meshy.ai; font-src 'self'; connect-src 'self' data: blob: https://api.anthropic.com https://queue.fal.run https://fal.run https://rest.fal.ai https://*.fal.media https://*.fal.ai https://storage.googleapis.com; media-src 'self' blob: data: https://cdn.meshy.ai; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.fal.media https://cdn.meshy.ai; font-src 'self'; connect-src 'self' data: blob: https://api.anthropic.com https://queue.fal.run https://fal.run https://rest.fal.ai https://*.fal.media https://*.fal.ai https://storage.googleapis.com; media-src 'self' blob: data: https://cdn.meshy.ai; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         },
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },

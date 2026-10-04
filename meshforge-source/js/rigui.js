@@ -8,11 +8,14 @@ import { camera, canvas, controls, scene } from './viewer.js';
 import { refreshAnimSel, resetEditor } from './editor.js';
 import { playClip } from './anim.js';
 import {
-  TEMPLATES, addJoint, addPropBone, bindRig, cancelRig, draftProp, gatherGeometry, getDraft, liveFrame, onDraftChange,
+  TEMPLATES, addJoint, addPropBone, bindRig, cancelRig, checkWeights, draftProp, fixWeights, gatherGeometry, getDraft, liveFrame, onDraftChange,
   paintWeights, removeJoint, setJoints, startRig, weightColors, weightSummary,
 } from './rig.js';
-import { buildClip, rigInfo } from './pose.js';
+import { rigInfo } from './pose.js';
 import { saveModel } from './persist.js';
+import { clipFrom, flexSpec, presetSpec } from './motions.js';
+import { countTriangles } from './simplify.js';
+import { jobsById } from './library.js';
 
 const panel = () => $('rigPanel');
 let helpers = null;      // Group of joint dots + bone lines (on the model, so they follow it)
@@ -207,7 +210,28 @@ window.addEventListener('pointerup', () => { if (painting) { painting = false; c
 /* ---------- the panel ---------- */
 function show(section) {
   for (const id of ['rgStart', 'rgJointsSec', 'rgSkinSec']) $(id).hidden = id !== section;
+  if (section === 'rgStart') polyHint();
 }
+// a heavy mesh: offer the free reducer before rigging (binding, painting and saving all scale with it)
+const HEAVY = 150000;
+function polyHint() {
+  const n = countTriangles();
+  const heavy = n > HEAVY;
+  $('rgPolyHint').hidden = !heavy; $('rgPolyGo').hidden = !heavy;
+  if (heavy) $('rgPolyHint').textContent = `This model has ${n.toLocaleString('en-US')} triangles. Reducing it to about 40,000 first (free, keeps the texture) makes binding several times faster and the weights cleaner; it looks the same once rendered. Saved as a copy.`;
+}
+$('rgPolyGo').onclick = async () => {
+  const j = jobsById[S.shownJobId];
+  if (!j) return toast('Open a model from the library first');
+  const b = $('rgPolyGo');
+  b.disabled = true; b.textContent = 'Reducing…';
+  try {
+    const { reduceAndSave } = await import('./actions.js');
+    const r = await reduceAndSave(j, 40000);
+    toast(`${r.before.toLocaleString('en-US')} → ${r.after.toLocaleString('en-US')} triangles · saved as "${r.job.name}"`, 'ok');
+  } catch (e) { toast('Reduce failed: ' + e.message); }
+  finally { b.disabled = false; b.textContent = 'Reduce to 40k triangles first (free)'; polyHint(); }
+};
 function isRigged() { let r = false; S.currentModel?.traverse(o => { if (o.isSkinnedMesh) r = true; }); return r; }
 export function openRigPanel() {
   if (!S.currentModel) return toast('Open a model first');
@@ -229,10 +253,13 @@ function closePanel() {
 function enterSkin() {
   show('rgSkinSec');
   const I = rigInfo(S.currentModel, S.animClips);
+  $('rgMvTailRow').hidden = !I.bones.some(b => /tail/i.test(b.name));
+  runCheck();
   $('rgWBone').innerHTML = I.bones.map(b => `<option>${esc(b.name)}</option>`).join('');
   const hand = I.d.byRole.get('r_hand') || I.d.byRole.get('l_hand');
   if (hand) $('rgWBone').value = hand.name;
-  $('rgSummary').textContent = `${I.bones.length} bones · ${S.animClips.length} animation${S.animClips.length === 1 ? '' : 's'}`;
+  const kept = S.animClips.filter(c => !c.userData?.temporary).length;
+  $('rgSummary').textContent = `${I.bones.length} bones · ${kept} animation${kept === 1 ? '' : 's'}`;
   geoCache = null;
 }
 function setMode(m) {
@@ -285,17 +312,68 @@ $('rgDPropMake').onclick = () => {
 };
 $('rgBind').onclick = async () => {
   try {
-    $('rgBind').disabled = true; $('rgBind').textContent = 'Binding…';
+    $('rgBind').disabled = true; $('rgBind').textContent = $('rgMethod').value === 'heat' ? 'Binding: spreading bone heat…' : 'Binding…';
     await new Promise(r => setTimeout(r, 30));
     setMode(null);
-    const { summary, clips } = bindRig();
+    const t0 = performance.now();
+    const { summary, clips } = await bindRig({ method: $('rgMethod').value });
     clearHelpers(); holdRest(false);
     applyNewRig(clips);
     enterSkin();
-    toast(`Rigged: ${summary.bones} bones${summary.animationsKept.length ? ` · kept ${summary.animationsKept.length} animation(s)` : ''}. Try "Test pose", then save.`, 'ok');
+    playFlex();
+    const secs = ((performance.now() - t0) / 1000).toFixed(1);
+    toast(`Rigged in ${secs}s: ${summary.bones} bones${summary.animationsKept.length ? ` · kept ${summary.animationsKept.length} animation(s)` : ''}. Playing the flex test; check the weights, then save.`, 'ok');
   } catch (e) { toast('Bind failed: ' + e.message); }
   finally { $('rgBind').disabled = false; $('rgBind').textContent = '✓ Bind skin (automatic weights)'; }
 };
+// weight check: skin that follows a limb it isn't part of
+function runCheck() {
+  try {
+    const r = checkWeights();
+    const box = $('rgCheck');
+    box.classList.toggle('rgWarn', r.stray > 0); box.classList.toggle('rgOk', r.stray === 0);
+    box.textContent = r.stray
+      ? `${r.stray.toLocaleString('en-US')} vertices follow the wrong limb: ${r.issues.slice(0, 3).map(i => `${i.bone} moves ${i.vertices} by ${i.near}`).join('; ')}.`
+      : 'Every limb moves only its own skin.';
+    $('rgFix').hidden = !r.stray;
+  } catch (e) { $('rgCheck').textContent = e.message; $('rgFix').hidden = true; }
+}
+$('rgCheckBtn').onclick = runCheck;
+$('rgFix').onclick = () => {
+  try { const r = fixWeights(); toast(`Moved ${r.fixed} stray influences to the bones they sit by`, 'ok'); runCheck(); refreshOverlay(); } catch (e) { toast(e.message); }
+};
+// ready-made motion
+function playClipNamed(clip) {
+  const i = S.animClips.findIndex(c => c.name === clip.name);
+  if (i >= 0) { S.mixer.stopAllAction(); S.mixer.uncacheClip(S.animClips[i]); S.animClips[i] = clip; } else S.animClips.push(clip);
+  S.mixer.stopAllAction();
+  refreshAnimSel(S.animClips.indexOf(clip)); playClip(S.animClips.indexOf(clip));
+  $('animBar').hidden = false;
+  const kept = S.animClips.filter(c => !c.userData?.temporary).length;
+  $('rgSummary').textContent = `${rigInfo(S.currentModel, S.animClips).bones.length} bones · ${kept} animation${kept === 1 ? '' : 's'}`;
+}
+function playFlex() {
+  try { holdRest(false); const { clip } = clipFrom(flexSpec(), { temporary: true }); playClipNamed(clip); } catch (e) { toast(e.message); }
+}
+let motionLive = null;  // the clip the sliders are editing
+function motionOpts() {
+  return { kind: $('rgMotion').value, speed: +$('rgMvSpeed').value, stride: +$('rgMvStride').value, arms: +$('rgMvArms').value, bounce: +$('rgMvBounce').value, tail: +$('rgMvTail').value };
+}
+function buildMotion() {
+  holdRest(false);
+  const { clip, warnings } = clipFrom(presetSpec(motionOpts()));
+  playClipNamed(clip);
+  S.dirty = true;
+  motionLive = clip.name;
+  return warnings;
+}
+$('rgMotionGo').onclick = () => {
+  try { const w = buildMotion(); toast(w.length ? w.join(' · ') : `Added "${motionLive}" — tune it with the sliders, then save`, w.length ? 'info' : 'ok'); } catch (e) { toast(e.message); }
+};
+$('rgMotion').onchange = () => { motionLive = null; };
+for (const id of ['rgMvSpeed', 'rgMvStride', 'rgMvArms', 'rgMvBounce', 'rgMvTail']) {
+  $(id).oninput = () => { if (motionLive === $('rgMotion').value && S.animClips.some(c => c.name === motionLive)) { try { buildMotion(); } catch (e) { toast(e.message); } } };
+}
 // weights
 for (const [id, m] of [['rgPaintAdd', 'add'], ['rgPaintSub', 'sub'], ['rgPaintSmooth', 'smooth']]) $(id).onclick = () => setMode(mode === m ? null : m);
 $('rgWView').onchange = () => { holdRest($('rgWView').checked || !!mode); refreshOverlay(); };
@@ -312,17 +390,7 @@ $('rgPropMake').onclick = () => {
     toast(`Prop bone ${r.bone} added under ${r.parent}: ${r.vertices} vertices now move with it rigidly`, 'ok');
   } catch (e) { toast(e.message); }
 };
-$('rgTest').onclick = () => {
-  try {
-    holdRest(false);
-    const { clip, warnings } = buildClip(S.currentModel, S.animClips, testSpec());
-    const i = S.animClips.findIndex(c => c.name === clip.name);
-    if (i >= 0) S.animClips[i] = clip; else S.animClips.push(clip);
-    S.mixer.stopAllAction();
-    refreshAnimSel(S.animClips.indexOf(clip)); playClip(S.animClips.indexOf(clip));
-    if (warnings.length) toast(warnings.join(' · '), 'info');
-  } catch (e) { toast(e.message); }
-};
+$('rgTest').onclick = playFlex;
 $('rgSave').onclick = async () => {
   try {
     setMode(null); holdRest(false); hideOverlay();
@@ -334,26 +402,6 @@ $('rgRedo').onclick = () => { setMode(null); hideOverlay(); show('rgStart'); };
 $('rgSummaryBtn').onclick = () => {
   try { const s = weightSummary(); $('rgSummary').textContent = Object.entries(s).slice(0, 12).map(([k, v]) => `${k} ${v}`).join(' · '); } catch (e) { toast(e.message); }
 };
-
-/** A quick range-of-motion clip from whatever limbs the rig has: arms up and forward, knees, spine, head. */
-function testSpec() {
-  const I = rigInfo(S.currentModel, S.animClips);
-  const B = r => I.d.byRole.get(r)?.name;
-  const k = (t, bones, root) => ({ t, bones: Object.fromEntries(Object.entries(bones).filter(([n]) => n && n !== 'undefined')), ...(root ? { root } : {}) });
-  const arms = (l, r) => ({ [B('l_upperarm')]: { aim: l }, [B('r_upperarm')]: { aim: r } });
-  const spine = I.d.spine[Math.floor(I.d.spine.length / 2)]?.name;
-  const used = [B('l_upperarm'), B('r_upperarm'), B('l_forearm'), B('r_forearm'), B('head'), spine, B('l_thigh'), B('l_calf'), B('r_thigh'), B('r_calf')].filter(Boolean);
-  return {
-    name: 'Rig test', duration: 4, loop: true,
-    keys: [
-      k(0, Object.fromEntries(used.map(n => [n, { rest: true }]))),
-      k(0.8, { ...arms([-1, 0, 0], [1, 0, 0]), [B('l_forearm')]: { aim: [-1, 0, 0] }, [B('r_forearm')]: { aim: [1, 0, 0] } }),
-      k(1.6, { ...arms([0, 1, 0], [0, 1, 0]), [B('l_forearm')]: { aim: [0, 1, 0] }, [B('r_forearm')]: { aim: [0, 1, 0] }, [B('head')]: { rot: { pitch: -20 } } }),
-      k(2.4, { ...arms([0, 0, 1], [0, 0, 1]), [B('l_forearm')]: { aim: [0, 1, 1] }, [B('r_forearm')]: { aim: [0, 1, 1] }, [spine]: { rot: { yaw: 30 } } }),
-      k(3.2, { [B('l_thigh')]: { aim: [0, -0.5, 1] }, [B('l_calf')]: { aim: [0, -1, -0.3] }, [B('r_thigh')]: { aim: [0, -0.5, 1] }, [B('r_calf')]: { aim: [0, -1, -0.3] }, [spine]: { rot: { pitch: 15 } } }),
-    ],
-  };
-}
 
 $('rgAiFit').onclick = async () => {
   const b = $('rgAiFit');

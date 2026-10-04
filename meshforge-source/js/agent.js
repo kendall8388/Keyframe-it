@@ -13,10 +13,13 @@ import { refreshAnimSel } from './editor.js';
 import { playClip } from './anim.js';
 import { buildClip, inspectClip, rigInfo, skeletonGuide } from './pose.js';
 import { SHOT_VIEWS, contactSheet, png, renderShots } from './shots.js';
+import { loadStageAO } from './sprite-render.js';
 import { exportCurrentGlb, saveModel } from './persist.js';
 import {
-  TEMPLATES, addJoint, draftGrid, withPropTint, addPropBone, bindRig, cancelRig, draftProp, getDraft, jointList, paintWeights, removeJoint, setJoints, startRig, weightSummary,
+  TEMPLATES, addJoint, draftGrid, withPropTint, addPropBone, bindRig, cancelRig, checkWeights, draftProp, fixWeights, getDraft, jointList, paintWeights, removeJoint, setJoints, startRig, weightSummary,
 } from './rig.js';
+import { PRESETS, clipFrom, flexSpec, presetSpec } from './motions.js';
+import { countTriangles } from './simplify.js';
 import { applyNewRig } from './rigui.js';
 import { ANIMATION_BRIEF } from './aianim.js';
 import * as M from './model.js';
@@ -66,7 +69,7 @@ function state() {
   const I = S.currentModel ? rigged() : null;
   return {
     ok: true,
-    model: S.currentModel ? { id: S.shownJobId, name: j ? j.name || j.original_name : null, label: j?.model_label || null, rigged: !!I, bones: I ? I.bones.length : 0, height: I ? r3(I.height) : null } : null,
+    model: S.currentModel ? { id: S.shownJobId, name: j ? j.name || j.original_name : null, label: j?.model_label || null, rigged: !!I, bones: I ? I.bones.length : 0, height: I ? r3(I.height) : null, triangles: countTriangles() } : null,
     animations: S.animClips.map(c => ({ name: c.name, duration: r3(c.duration) })),
     playing: S.activeAction ? { name: S.activeAction.getClip().name, time: r3(S.activeAction.time), paused: !!S.animPaused } : null,
     rigDraft: getDraft() ? { template: getDraft().template, joints: getDraft().joints.length } : null,
@@ -185,6 +188,7 @@ const api = {
   async inspectAnimation(name, opts = {}) { model(); return { ok: true, ...inspectClip(S.currentModel, S.animClips, findClip(name), opts.samples || 24) }; },
   async renderFrame(opts = {}) {
     model();
+    await loadStageAO();
     const clip = opts.animation ? findClip(opts.animation) : null;
     const view = opts.view || 'threeQuarter';
     const [[c]] = renderShots({ clip, times: [+opts.time || 0], views: [view], size: opts.size || 512 });
@@ -192,6 +196,7 @@ const api = {
   },
   async renderContactSheet(opts = {}) {
     model();
+    await loadStageAO();
     const clip = findClip(opts.animation);
     const n = Math.max(2, Math.min(16, Math.round(+opts.samples || 8)));
     const views = opts.views?.length ? opts.views : ['front', 'side'];
@@ -211,6 +216,7 @@ const api = {
   async renderRig(opts = {}) {
     // the model with its joints, from the front and the side (joints are drawn over the mesh)
     model();
+    await loadStageAO();
     need(getDraft(), 'No rig in progress: startRig() first (a bound rig shows in renderFrame)');
     const views = opts.views?.length ? opts.views : ['front', 'side'];
     const d = getDraft();
@@ -221,9 +227,35 @@ const api = {
   },
   async bindRig(opts = {}) {
     model();
-    const { summary, clips } = bindRig(opts);
+    const { summary, clips } = await bindRig(opts);
     applyNewRig(clips);
-    return { ...summary, next: 'getSkeleton(), then test with buildAnimation and renderContactSheet' };
+    let weights = null;
+    try { weights = checkWeights(); } catch { /* no limbs to check */ }
+    return { ...summary, weights, next: weights?.stray ? 'fixWeights() moves the stray skin to the bones it sits by; then flexTest()' : 'flexTest() bends each limb in turn; renderContactSheet({animation:"Flex test"}) shows it' };
+  },
+  async checkWeights() { model(); return checkWeights(); },
+  async fixWeights() { model(); return fixWeights(); },
+  async flexTest() {
+    model();
+    const { clip } = clipFrom(flexSpec(), { temporary: true });
+    addOrReplace(clip, true);
+    return { ok: true, name: clip.name, duration: r3(clip.duration), note: 'Not saved with the model. renderContactSheet({animation:"Flex test", samples:12}) to look at it.' };
+  },
+  async motionPresets() { return { ok: true, presets: PRESETS, options: { speed: '× (0.25–4, 1)', stride: '× (0–3, 1)', arms: '× arm swing', bounce: '× bounce / breathing', tail: '× tail sway' } }; },
+  async buildPresetAnimation(opts = {}) {
+    model();
+    const spec = presetSpec(opts);
+    const { clip, warnings } = clipFrom(spec);
+    addOrReplace(clip, opts.replace !== false);
+    return { ok: true, name: clip.name, duration: r3(clip.duration), warnings, inspect: inspectClip(S.currentModel, S.animClips, clip, 24), spec };
+  },
+  async reduceModel(opts = {}) {
+    model();
+    const { reduceModel } = await import('./simplify.js');
+    const r = await reduceModel({ triangles: opts.triangles || 40000 });
+    (await import('./viewer.js')).applyLighting();
+    (await import('./inspect.js')).refreshCounts(S.currentModel);
+    return { ...r, next: 'saveProject({name, asNew:true}) keeps it (the original stays in the library)' };
   },
   async cancelRig() { cancelRig(); return { ok: true }; },
   async addPropBone(opts) { model(); return addPropBone(opts); },
@@ -262,11 +294,15 @@ const METHODS = [
   ['renderFrame', '({animation, time, view, size})', 'One picture of the model.'],
   ['inspectAnimation', '(name, {samples})', 'Numbers: feet to floor, foot sliding, loop gap, which bones move, hips travel.'],
   ['listAnimations / playAnimation / deleteAnimation / renameAnimation', '…', 'Manage the open model\'s animations.'],
-  ['rigTemplates / startRig', '() / ({template, facing})', 'Rig an unrigged model (or re-rig): humanoid, quadruped or chain; facing +z/-z/+x/-x. Joints are fitted to the mesh.'],
+  ['rigTemplates / startRig', '() / ({template, facing})', 'Rig an unrigged model (or re-rig): humanoid, humanoid_tail, quadruped or chain; facing +z/-z/+x/-x. Joints are fitted to the mesh.'],
   ['renderRig', '({views, size, select})', 'The model with the draft joints and a measuring grid (front and side). Prop parts show purple; pass select (same shapes as addDraftProp) to preview a selection in orange before using it.'],
   ['getRigJoints / setRigJoints / addRigJoint / removeRigJoint', '() / ({name:[x,y,z]}, {mirror}) / ({name, parent, at, tip}) / (name)', 'Edit the draft. mirror (default true) moves the left/right twin too.'],
   ['addDraftProp', '({name, parent, select})', 'Draft: a prop bone (axe, shield) under a joint; the selected part moves rigidly with it.'],
-  ['bindRig', '({smooth})', 'Build bones and automatic skin weights from the draft; existing animations are retargeted where possible.'],
+  ['bindRig', '({method})', 'Build bones and automatic skin weights from the draft: method "heat" (bone heat, as Blender; default) or "nearest". Existing animations are retargeted where possible. Returns a weight check.'],
+  ['checkWeights / fixWeights', '() / ()', 'Find skin that follows the wrong limb (a hand moving part of a foot) / hand it to the bone it sits by.'],
+  ['flexTest', '()', 'A clip bending each limb, the spine, head and tail in turn (not saved). The quickest way to see bad weights.'],
+  ['motionPresets / buildPresetAnimation', '() / ({kind: walk|run|idle, speed, stride, arms, bounce, tail, name})', 'Free ready-made cycles fitted to this rig (bipeds, four-legged rigs, tails).'],
+  ['reduceModel', '({triangles})', 'Free polygon reduction in the browser; UVs, textures, weights and animations carry over. Then saveProject({asNew:true}).'],
   ['addProp', '({name, parent, select, grow})', 'A rigid prop bone (axe, sword, shield) under parent: on the rig draft if one is open, else on the bound rig.'],
   ['addPropBone', '({name, parent, select})', 'On a rigged model (MeshForge or Meshy): add a rigid prop bone. select: {box:{min,max}} | {sphere:{center,radius}} | {capsule:{a,b,radius}} | {piece:[x,y,z]}, optional minus.'],
   ['paintWeights / weightSummary', '({bone, center, radius, amount, mode}) / ()', 'Fix skinning by hand: add/remove a bone\'s influence in a sphere, or smooth.'],
@@ -277,7 +313,7 @@ const METHODS = [
 const RECIPES = [
   'Look: getState() → listModels() → openModel(id) → getSkeleton() → renderFrame({view:"threeQuarter"}).',
   'Animate: animationGuide() → buildAnimation({name:"chop", duration:1, keys:[…]}) → renderContactSheet({animation:"chop"}) → fix → buildAnimation(spec, {replace:true}) → saveProject().',
-  'Rig: startRig({template:"humanoid"}) → renderRig() → setRigJoints({elbowL…}) → (addDraftProp({name:"axe", parent:"handR", select:{box:…}})) → bindRig() → buildAnimation(test) → saveProject({name:"Hero rigged"}).',
+  'Rig: (getState().model.triangles > 150000? reduceModel({triangles:40000}) → saveProject({asNew:true})) → startRig({template:"humanoid"}) → renderRig() → setRigJoints({elbowL…}) → (addDraftProp({name:"axe", parent:"handR", select:{box:…}})) → bindRig() → fixWeights() if it reports strays → flexTest() → buildPresetAnimation({kind:"walk"}) → saveProject({name:"Hero rigged"}).',
   'Weapon on a Meshy rig: getSkeleton() (find the hand) → addPropBone({name:"sword", parent:"RightHand", select:{capsule:{a:[…], b:[…], radius:0.06}}}) → renderContactSheet of an attack → saveProject().',
 ];
 

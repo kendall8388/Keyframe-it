@@ -80,7 +80,7 @@ export const DEFAULTS = {
   dirs: { side: '1', top: '4', iso: '8', icon: 'q', portrait: 'f' },
   pitch: { side: 0, top: 50, iso: 30, icon: 25, portrait: 5 },
   facing: 0, frames: 8, inPlace: true, sizes: [128], shade: 'lit', pixel: false, palette: 0,
-  outline: false, pad: 6, shadow: false,
+  outline: false, pad: 6, shadow: false, ao: true,
   split: 'objects', scaleMode: 'shared',  // static models with several props
   pack: [],                                // views in the zip; 0-1 ticked = the view being edited
   layout: 'grid',                          // 'grid' sheets or a trimmed, packed 'atlas'
