@@ -7,6 +7,7 @@ import { S } from './state.js';
 import { $, esc, store, toast } from './util.js';
 import { loader } from './viewer.js';
 import { modelLoading } from './model.js';
+import { rigInfo } from './pose.js';
 import { fileBase, jobsById, refreshJobs } from './library.js';
 import { refreshAnimSel } from './editor.js';
 import { clipFromSaved, clipLabel, fitClip, fitSavedClip, loadAnimationSource, rememberRest, usableClips } from './anim-import.js';
@@ -192,6 +193,7 @@ function buildForm() {
 function readForm() {
   o.dirs[o.view] = $('spDirs').value;
   o.pitch[o.view] = +$('spPitch').value;
+  if (+$('spFacing').value !== o.facing && S.shownJobId) o.facingBy[S.shownJobId] = +$('spFacing').value;
   o.facing = +$('spFacing').value;
   o.frames = +$('spFrames').value;
   o.inPlace = $('spInPlace').checked;
@@ -855,10 +857,23 @@ async function renderAll(sink = null) {
 }
 
 // ---------- open / close ----------
+function facingOf(jobId, root) {
+  const set = jobId && o.facingBy?.[jobId];
+  if (set != null) return +set;
+  try {
+    // turn so the rig's front points at +Z: a front along +X needs 270°
+    const { fwd } = rigInfo(root, S.animClips || []);
+    const deg = Math.round(((-Math.atan2(fwd.x, fwd.z) * 180) / Math.PI) / 45) * 45;
+    return ((deg % 360) + 360) % 360;
+  } catch { return 0; }  // not rigged: as generated
+}
 function openSpriteDialog() {
   if (modelLoading) { toast('Wait for the model to finish loading, then open the sprite sheet.', 'info'); return; }
   if (!S.currentModel) { toast('Open a model from the library first'); return; }
   loadPrefs();
+  // which way the model faces belongs to the model, not to the dialog: one turned for an earlier
+  // model would turn every model after it (a rigged model knows its own front)
+  o.facing = facingOf(S.shownJobId, S.currentModel);
   const live = models[0];
   if (live && live.root === S.currentModel) {
     // same model: pick up clips added in the editor since last time

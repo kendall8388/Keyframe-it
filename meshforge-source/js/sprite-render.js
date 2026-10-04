@@ -295,9 +295,10 @@ function stageRender(st, cam, radius, lit = o.ao !== false && o.shade === 'lit')
   const want = L.ao && lit && st.r.outputColorSpace === THREE.SRGBColorSpace;
   if (want && aoMod && typeof aoMod === 'object' && !(aoMod instanceof Promise)) {
     try {
-      if (!st.ao || st.aoCam !== cam) { st.ao?.dispose(); st.ao = aoMod.createAO(st.r, st.scene, cam, { quality: 'High' }); st.aoCam = cam; st.aoW = 0; }
+      if (!st.ao || st.aoCam !== cam) { st.ao?.dispose(); st.ao = aoMod.createAO(st.r, st.scene, cam, { quality: 'High' }); st.aoCam = cam; st.aoW = 0; st.aoH = 0; }
       const w = st.r.domElement.width;
-      if (st.aoW !== w) { st.ao.setSize(w, st.r.domElement.height, 1); st.aoW = w; }
+      const h = st.r.domElement.height;
+      if (st.aoW !== w || st.aoH !== h) { st.ao.setSize(w, h, 1); st.aoW = w; st.aoH = h; }
       st.ao.render({ radius, intensity: 3.2 * (L.aoStrength ?? 1) });
       return;
     } catch (e) { console.warn('AO render failed:', e); }
@@ -464,7 +465,7 @@ function renderDir(st, subj, yaw, px) {
   st.pivot.add(subj);
   subj.position.copy(prev.pos).sub(st.frame.pivotWorld);
   st.pivot.rotation.y = (yaw + +o.facing) * DEG;
-  if (st.r.domElement.width !== px) st.r.setSize(px, px, false);
+  if (st.r.domElement.width !== px || st.r.domElement.height !== px) st.r.setSize(px, px, false);
   try {
     stageRender(st, st.cam, st.frame.side * 0.05);
   } finally {

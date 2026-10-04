@@ -92,7 +92,7 @@ export function renderShots(opts = {}) {
     st.r.toneMapping = renderer.toneMapping;
     st.r.toneMappingExposure = L.exposure;
     st.r.outputColorSpace = THREE.SRGBColorSpace;
-    if (st.r.domElement.width !== size) st.r.setSize(size, size, false);
+    if (st.r.domElement.width !== size || st.r.domElement.height !== size) st.r.setSize(size, size, false);  // a new canvas is 300×150
     views.forEach((view, vi) => {
       const dir = viewDir(view, fwd, right, up, opts.elevation ?? 12);
       const cam = st.cam, D = radius * 6;
