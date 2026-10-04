@@ -274,13 +274,13 @@ export default function App() {
         <ProjectTabs />
         <FileChip />
         <button className="mini" aria-expanded={quickStartOpen} aria-controls="quick-start-guide" onClick={() => useStore.getState().setQuickStartOpen(!quickStartOpen)}>Quick start</button>
-        <select value={presetSel} onChange={(e) => onPreset(e.target.value)} title="Switch workspace layout (panel arrangement — not your project)">
+        <select className="layout-select" value={presetSel} onChange={(e) => onPreset(e.target.value)} title="Switch workspace layout (panel arrangement — not your project)">
           <option value="">Layout…</option>
           <option value="__default__">Default</option>
           {Object.keys(presets).map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
-        <button className="mini" onClick={saveCurrentPreset} title="Save the current PANEL LAYOUT as a workspace preset. This does NOT save your project — projects autosave, and files export from the 💾 menu.">＋ save layout</button>
-        {presetSel && presets[presetSel] && <button className="mini danger" onClick={deletePreset} title="Delete this layout preset">✕</button>}
+        <button className="mini layout-save" onClick={saveCurrentPreset} title="Save the current PANEL LAYOUT as a workspace preset. This does NOT save your project — projects autosave, and files export from the 💾 menu.">＋ save layout</button>
+        {presetSel && presets[presetSel] && <button className="mini danger layout-save" onClick={deletePreset} title="Delete this layout preset">✕</button>}
       </div>
       <nav className="compact-panels" aria-label="Editor panels">
         {(['canvas','left','right','bottom'] as const).filter(zone => zone === 'canvas' || (zone === 'bottom' ? showBottom : dock[zone].length > 0)).map(zone => <button key={zone} aria-pressed={compactPanel === zone} onClick={() => setCompactPanel(zone)}>{({canvas:'Canvas',left:'Hierarchy',right:'Inspector',bottom:'Timeline'})[zone]}</button>)}

@@ -1,5 +1,6 @@
 // The stage: draws the result (and the original, to compare) at whole-pixel zooms, pans and zooms,
 // and turns pointer input into pixel coordinates for the touch-up tools.
+import { touchGestures } from './touch.js';
 const ZOOMS = [0.125, 0.25, 0.5, 1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 64, 80, 96, 128];
 const GAP = 24;  // device px between the two panes of "side by side"
 
@@ -125,6 +126,24 @@ export class Viewer {
     c.addEventListener('pointercancel', end);
     c.addEventListener('pointerleave', () => this.hooks.hover(null, null));
     c.addEventListener('contextmenu', (e) => e.preventDefault());
+    // two fingers: pan, and pinch to step the zoom (one finger keeps the tools)
+    let pinch = null;
+    touchGestures(c, {
+      start: (g) => { pinch = { ...g, ox: this.ox, oy: this.oy }; },
+      move: (g) => {
+        if (!pinch || !this.hooks.frame()) return;
+        const ratio = g.d / pinch.d;
+        if (ratio > 1.3 || ratio < 1 / 1.3) {
+          const r = c.getBoundingClientRect();
+          this.zoomStep(ratio > 1 ? 1 : -1, (g.x - r.left) * this.dpr, (g.y - r.top) * this.dpr);
+          pinch = { ...g, ox: this.ox, oy: this.oy };
+          return;
+        }
+        this.ox = pinch.ox + Math.round((g.x - pinch.x) * this.dpr); this.oy = pinch.oy + Math.round((g.y - pinch.y) * this.dpr);
+        this.draw();
+      },
+      end: () => { pinch = null; this.hooks.changed?.(); },
+    });
     c.addEventListener('wheel', (e) => {
       if (!this.hooks.frame()) return;
       e.preventDefault();

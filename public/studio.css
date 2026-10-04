@@ -75,3 +75,4 @@
 .studio-t-pp { --studio-tool: var(--studio-pp); }
 .studio-t-mf { --studio-tool: var(--studio-mf); }
 .studio-t-px { --studio-tool: var(--studio-px); }
+@media (max-width: 600px) { .studio-switch .studio-label { display: none; } .studio-switch { gap: 5px; padding: 0 8px; } .studio-menu { max-width: calc(100vw - 16px); } }

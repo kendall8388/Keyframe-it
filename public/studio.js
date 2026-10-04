@@ -82,7 +82,7 @@
     el.title = el.title || 'Keyframe.it Studio: switch tools, docs and FAQ';
     var compact = el.hasAttribute('data-studio-compact');  // dots + caret only, for a full toolbar
     if (compact) el.classList.add('studio-switch-compact');
-    el.innerHTML = '<span class="studio-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>' + (compact ? '' : '<span>Keyframe.it Studio</span>') + '<span class="studio-caret" aria-hidden="true">▾</span>';
+    el.innerHTML = '<span class="studio-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>' + (compact ? '' : '<span class="studio-label">Keyframe.it Studio</span>') + '<span class="studio-caret" aria-hidden="true">▾</span>';
     el.addEventListener('click', function (e) {
       e.preventDefault(); e.stopPropagation();
       if (menu && !menu.hidden && owner === el) close(false); else open(el);

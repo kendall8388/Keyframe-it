@@ -2961,6 +2961,82 @@ export function Viewport() {
     }
   }
 
+  // ---- touch: one finger works the current tool, two fingers pan and pinch-zoom the view ----
+  // A first finger waits a moment before it starts the tool, so a second finger landing right after
+  // makes a pan/zoom instead of a stray edit. After a pinch, a finger still down is ignored until
+  // it lifts.
+  const touches = useRef(new Map<number, { x: number; y: number; e: React.PointerEvent }>())
+  const pendingTouch = useRef<{ e: React.PointerEvent; x: number; y: number; timer: number } | null>(null)
+  const pinch = useRef<{ d: number; mx: number; my: number; zoom: number; panX: number; panY: number } | null>(null)
+  const touchLocked = useRef(false)
+  const toolTouch = useRef<number | null>(null)
+  function commitPendingTouch() {
+    const p = pendingTouch.current
+    if (!p) return
+    window.clearTimeout(p.timer)
+    pendingTouch.current = null
+    toolTouch.current = p.e.pointerId
+    onPointerDown(p.e)
+  }
+  function pinchFrame() {
+    const [a, b] = [...touches.current.values()]
+    const r = canvasRef.current!.getBoundingClientRect()
+    return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2 - r.left, my: (a.y + b.y) / 2 - r.top }
+  }
+  function handlePointerDown(e: React.PointerEvent) {
+    if (e.pointerType !== 'touch') return onPointerDown(e)
+    touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY, e })
+    try { canvasRef.current!.setPointerCapture(e.pointerId) } catch { /* inactive pointer */ }
+    if (touches.current.size === 1) {
+      touchLocked.current = false
+      pendingTouch.current = { e, x: e.clientX, y: e.clientY, timer: window.setTimeout(commitPendingTouch, 90) }
+      return
+    }
+    if (touches.current.size === 2) {
+      if (pendingTouch.current) { window.clearTimeout(pendingTouch.current.timer); pendingTouch.current = null }
+      else if (toolTouch.current !== null) {
+        // a tool drag had already begun: finish it where it is
+        const t = touches.current.get(toolTouch.current)
+        if (t) onPointerUp(t.e)
+      }
+      toolTouch.current = null
+      const s = getState(), f = pinchFrame()
+      pinch.current = { ...f, zoom: s.view.zoom, panX: s.view.panX, panY: s.view.panY }
+    }
+  }
+  function handlePointerMove(e: React.PointerEvent) {
+    if (e.pointerType !== 'touch') return onPointerMove(e)
+    const t = touches.current.get(e.pointerId)
+    if (!t) return
+    touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY, e })
+    if (pinch.current) {
+      if (touches.current.size < 2) return
+      const p = pinch.current, f = pinchFrame()
+      const zoom = Math.max(0.1, Math.min(8, (p.zoom * f.d) / p.d))
+      // the point under the fingers when the pinch began stays under them
+      const wx = (p.mx - p.panX) / p.zoom, wy = (p.my - p.panY) / p.zoom
+      getState().setView({ zoom, panX: f.mx - wx * zoom, panY: f.my - wy * zoom })
+      return
+    }
+    if (touchLocked.current) return
+    const pt = pendingTouch.current
+    if (pt) {
+      if (Math.hypot(e.clientX - pt.x, e.clientY - pt.y) < 6) return
+      commitPendingTouch()
+    }
+    if (toolTouch.current === e.pointerId) onPointerMove(e)
+  }
+  function handlePointerUp(e: React.PointerEvent) {
+    if (e.pointerType !== 'touch') return onPointerUp(e)
+    if (!touches.current.delete(e.pointerId)) return
+    if (pinch.current) {
+      if (touches.current.size < 2) { pinch.current = null; touchLocked.current = touches.current.size > 0 }
+      return
+    }
+    if (pendingTouch.current?.e.pointerId === e.pointerId) commitPendingTouch()  // a tap: start and finish
+    if (toolTouch.current === e.pointerId) { toolTouch.current = null; onPointerUp(e) }
+  }
+
   function onWheel(e: React.WheelEvent) {
     const canvas = canvasRef.current!
     const r = canvas.getBoundingClientRect()
@@ -2985,9 +3061,10 @@ export function Viewport() {
         ref={canvasRef}
         id="kf-stage"
         className="viewport"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
         onContextMenu={onContextMenu}
         onPointerLeave={() => {
           if (paintCursor.current.on) {

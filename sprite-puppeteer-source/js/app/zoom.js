@@ -50,6 +50,19 @@ function zoomFollow() {
   return x0 !== ZOOM.tx || y0 !== ZOOM.ty;
 }
 const canvasXY = e => { const r = view.getBoundingClientRect(), k = view.width / r.width; return [(e.clientX - r.left) * k, (e.clientY - r.top) * k]; };
+/* two fingers on a touch screen: pan, and pinch to step the zoom (one finger keeps the tools) */
+let pinchAt = null;
+if (window.touchGestures) touchGestures(view, {
+  start: g => { pinchAt = { ...g, tx: ZOOM.tx, ty: ZOOM.ty }; },
+  move: g => {
+    const p = pinchAt; if (!p || !APP.S || !APP.dims) return;
+    const k = view.width / view.getBoundingClientRect().width, ratio = g.d / p.d;
+    if (ratio > 1.25 || ratio < 0.8) { zoomStep(ratio > 1 ? 1 : -1, APP.mode === 'play' ? null : canvasXY({ clientX: g.x, clientY: g.y })); pinchAt = { ...g, tx: ZOOM.tx, ty: ZOOM.ty }; return; }
+    if (ZOOM.z <= 1.001 || APP.mode === 'play') return;
+    ZOOM.tx = p.tx + (g.x - p.x) * k; ZOOM.ty = p.ty + (g.y - p.y) * k; zoomClamp(); studio.dirty = true;
+  },
+  end: () => { pinchAt = null; },
+});
 /* can this press pan the view? (joints, painting and pixel fixes keep their drags) */
 function panAllowed(e) {
   if (ZOOM.z <= 1.001 || APP.mode === 'play') return false;

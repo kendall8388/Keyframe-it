@@ -297,6 +297,7 @@ button.example:hover:not(:disabled) {
   display: block;
   cursor: crosshair;
   min-width: 0;
+  touch-action: none; /* one finger drives the tool, two pan and zoom (Viewport.tsx), not the page */
 }
 
 /* ---- drag & drop hint ---- */
@@ -4444,3 +4445,24 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .help-online { margin-left: auto; margin-right: 12px; font-size: 12px; color: var(--accent); text-decoration: none; }
 .help-online:hover { text-decoration: underline; }
 .toolbar .studio-switch { flex: none; }
+
+/* Tablets (and narrow desktop windows): nothing may be wider than the screen — the toolbar scrolls
+   sideways, the timeline's controls wrap — or a tablet browser zooms the whole editor out. */
+.app{overflow-x:clip}
+.timeline-head{flex-wrap:wrap;row-gap:4px}
+@media(max-width:1366px){
+ .toolbar{overflow-x:auto;scrollbar-width:thin}.toolbar>*,.toolbar .group{flex-shrink:0}
+ .toolbar .support-pop,.toolbar .problems-pop{position:fixed;top:64px;right:8px;left:auto;max-width:calc(100vw - 16px);max-height:calc(100dvh - 80px);overflow:auto}
+}
+/* touch screens: bigger targets for the panel tabs, timeline rows and inputs */
+@media(pointer:coarse){
+ .dock-tab{min-height:34px}.compact-panels button{min-height:40px}
+ .toolbar .icon-btn,.toolbar .menu-btn{min-width:38px;min-height:38px}
+ .panel input[type=range]{min-height:28px}
+}
+/* phones: the layout-preset controls are for arranging desktop panels; the compact tabs replace them */
+@media(max-width:850px){
+ .layout-presets .layout-select,.layout-presets .layout-save{display:none}
+ .layout-presets{padding:4px 8px}
+ input,select,textarea{font-size:16px}
+}

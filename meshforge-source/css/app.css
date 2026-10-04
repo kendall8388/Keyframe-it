@@ -563,7 +563,7 @@ select.vbtn { width: auto; padding: 8px 10px; }
 .spBar { flex: 1; max-width: 260px; height: 6px; border-radius: 3px; background: var(--panel2); overflow: hidden; }
 #spBarFill { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .1s; }
 @media (max-width: 760px) {
-  .spBody { grid-template-columns: 1fr; overflow-y: auto; }
+  .spBody { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
   .spForm { border-right: none; overflow: visible; }
 }
 .spPreset { background: var(--panel2); border: 1px solid var(--border); color: var(--text); border-radius: 5px; padding: 1px 6px; font-size: 11px; cursor: pointer; }
@@ -744,3 +744,74 @@ select.vbtn { width: auto; padding: 8px 10px; }
 #rgSteps li.now { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 #rgSteps li.now::before { background: var(--accent); color: #fff; }
 #rgSteps li.skip { opacity: .55; }
+
+/* ---------- tablets and phones ---------- */
+/* tablets in landscape: slimmer side columns so the viewer keeps its room */
+@media (max-width: 1100px) and (min-width: 901px) {
+  body { grid-template-columns: 270px minmax(0, 1fr) 230px; }
+  #left { padding: 14px; }
+  #right { padding: 10px; }
+}
+/* narrower: one column at a time, picked from a tab bar at the bottom (js/mobile.js) —
+   Make (input + model), View (the 3D viewer and its tools) and Library */
+#mTabs { display: none; }
+@media (max-width: 900px) {
+  body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+  header { grid-column: 1; padding: 6px 10px; gap: 8px; min-height: 52px; overflow-x: auto; scrollbar-width: none; }
+  header::-webkit-scrollbar { display: none; }
+  header .tag { display: none; }
+  header .logo { white-space: nowrap; }
+  #headRight { gap: 6px; }
+  #mockBadge { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #left, #viewerWrap, #right { grid-column: 1; grid-row: 2; border: 0; min-height: 0; }
+  /* the viewer stays laid out under the other tabs, so three.js keeps its size */
+  #left, #right { z-index: 20; }
+  body:not([data-mtab="make"]) #left, body:not([data-mtab="lib"]) #right { display: none; }
+  #left { padding: 14px 14px 24px; }
+  #right { padding: 12px; }
+  #mTabs {
+    display: flex; grid-column: 1; grid-row: 3; border-top: 1px solid var(--border); background: var(--panel);
+    padding-bottom: env(safe-area-inset-bottom); z-index: 30;
+  }
+  #mTabs button {
+    flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 4px 8px;
+    background: none; border: 0; color: var(--muted); font: inherit; font-size: 11.5px; cursor: pointer; position: relative;
+  }
+  #mTabs button b { font-size: 18px; line-height: 1.1; font-weight: 400; }
+  #mTabs button.on { color: var(--accent); }
+  #mTabs button.on::before { content: ''; position: absolute; top: 0; left: 25%; right: 25%; height: 2px; border-radius: 2px; background: var(--accent); }
+  #mTabs button .dot { position: absolute; top: 6px; left: calc(50% + 10px); width: 7px; height: 7px; border-radius: 50%; background: var(--accent2); }
+  /* viewer: the toolbar scrolls in one row along the top, the bottom bars along the bottom */
+  #vtools { left: 8px; right: 8px; top: 8px; max-width: none; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
+  #vtools::-webkit-scrollbar, #dlBar::-webkit-scrollbar, #animBar::-webkit-scrollbar { display: none; }
+  .vbtn, #dlBar a, #dlBar button { flex: none; white-space: nowrap; padding: 9px 12px; }
+  #bottomBar { left: 8px; right: 8px; bottom: 8px; gap: 6px; }
+  #dlBar { margin-left: 0; flex: 1 1 100%; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
+  #dlMenuWrap { position: static; }
+  #dlMenu { position: fixed; left: 8px; right: 8px; bottom: 120px; min-width: 0; max-height: 55dvh; }
+  #animBar { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  #animBar input[type=range] { min-width: 90px; flex: 1; }
+  #statsPanel, #mapsPanel { top: 56px !important; left: 8px; right: auto; max-width: calc(100% - 16px); }
+  #lightPanel { top: 56px; right: 8px; left: 8px; width: auto; max-height: calc(100% - 140px); overflow-y: auto; }
+  /* side panels (rig, animation editor, AI animator) become sheets along the bottom of the viewer */
+  .sidePanel, #editPanel {
+    top: auto !important; bottom: 0; left: 0; right: 0; width: auto; max-height: 58%;
+    border-radius: 14px 14px 0 0; padding: 12px 14px 16px; z-index: 12; font-size: 13px;
+  }
+  .sidePanel .lrow { grid-template-columns: 96px 1fr; }
+  .sidePanel button, #editPanel button { min-height: 36px; }
+  /* dialogs fill the screen width */
+  #modal.side { background: var(--scrim); pointer-events: auto; justify-content: center; }
+  #modal.side #modalBox, #modalBox { margin: 0; width: calc(100vw - 16px); max-width: none; max-height: calc(100dvh - 24px); }
+  #spriteBox { width: 100vw; max-height: 100dvh; height: 100dvh; border-radius: 0; }
+  #markerDlg { padding: 6px; }
+  #markerDlg .mkPic canvas { width: min(640px, calc(100vw - 40px)); }
+  #markerDlg .mkSide { width: 100%; }
+  #previewBar { bottom: 10px; }
+  input, select, textarea { font-size: 16px; }  /* no zoom-in on focus (iOS) */
+}
+@media (max-width: 480px) {
+  header .logo { font-size: 15px; }
+  .studio-switch .studio-label, #balanceBtn .lbl { display: none; }
+  .vbtn, #dlBar a, #dlBar button { padding: 8px 10px; font-size: 12px; }
+}
