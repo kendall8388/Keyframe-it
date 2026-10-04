@@ -4,11 +4,11 @@ import * as THREE from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { S } from './state.js';
 import { $, esc, toast } from './util.js';
-import { camera, canvas, controls, scene } from './viewer.js';
+import { applyLighting, camera, canvas, controls, scene } from './viewer.js';
 import { refreshAnimSel, resetEditor } from './editor.js';
 import { playClip } from './anim.js';
 import {
-  TEMPLATES, addJoint, addPropBone, bindRig, cancelRig, checkWeights, draftProp, fixWeights, gatherGeometry, getDraft, liveFrame, onDraftChange,
+  TEMPLATES, addJoint, addPropBone, bindRig, cancelRig, checkWeights, draftProp, fixWeights, freeArm, restoreArm, gatherGeometry, getDraft, liveFrame, onDraftChange,
   paintWeights, removeJoint, setJoints, smoothSpot, startRig, stretchReport, weightColors, weightSummary,
 } from './rig.js';
 import { rigInfo } from './pose.js';
@@ -268,7 +268,7 @@ export function openRigPanel() {
   $('editPanel').hidden = true; $('statsPanel').hidden = true;
   panel().hidden = false;
   $('rgTemplate').innerHTML = Object.entries(TEMPLATES).map(([k, t]) => `<option value="${k}">${esc(t.label)}</option>`).join('');
-  if (getDraft()) { show('rgJointsSec'); fillJointSelect(); drawHelpers(); }
+  if (getDraft()) { show('rgJointsSec'); fillJointSelect(); drawHelpers(); syncFree(); }
   else if (isRigged()) enterSkin();
   else show('rgStart');
 }
@@ -307,7 +307,7 @@ $('rgPlace').onclick = () => {
     holdRest(true);
     startRig({ template: $('rgTemplate').value, facing: $('rgFacing').value });
     onDraftChange(() => { drawHelpers(); });
-    show('rgJointsSec'); fillJointSelect(); drawHelpers();
+    show('rgJointsSec'); fillJointSelect(); drawHelpers(); syncFree();
     toast('Skeleton placed — drag the dots to the right spots (mirroring keeps both sides even)', 'info');
   } catch (e) { toast(e.message); }
 };
@@ -335,11 +335,47 @@ $('rgDPropMake').onclick = () => {
   if (!selJoint) return toast('Pick the joint that holds the prop (a hand)');
   if (selection.size < 3) return toast('Paint over the prop first');
   try {
-    const r = draftProp({ name: $('rgDPropName').value.trim() || 'prop', parent: selJoint.name, select: { ids: [...selection] } });
+    const r = draftProp({ name: $('rgDPropName').value.trim() || 'prop', parent: selJoint.name, select: { ids: [...selection] }, hold: $('rgDPropHold').value || null });
     selection.clear(); setMode(null); fillJointSelect(); drawHelpers();
-    toast(`Prop bone ${r.bone}: ${r.vertices} vertices ride on ${selJoint.name}`, 'ok');
+    if (r.moved) { geoCache = null; applyLighting(); refreshOverlay(); }
+    toast(`Prop bone ${r.bone}: ${r.vertices} vertices ride on ${selJoint.name}${r.moved ? ' (moved into the hand)' : ''}`, 'ok');
   } catch (e) { toast(e.message); }
 };
+// arms fused to the body: cut free along the crease (undo with the same button)
+function syncFree() {
+  const cut = getDraft()?.slices || [];
+  for (const side of ['R', 'L']) {
+    const on = cut.some(x => x.side === side), word = side === 'R' ? 'right' : 'left';
+    $(`rgFree${side}`).textContent = on ? `↶ Undo ${word} arm cut` : `✂ Free ${word} arm`;
+    $(`rgFree${side}`).classList.toggle('on', on);
+  }
+  if (!cut.length) $('rgFreeNote').textContent = '';
+}
+for (const side of ['R', 'L']) {
+  const btn = $(`rgFree${side}`), word = side === 'R' ? 'right' : 'left';
+  btn.onclick = async () => {
+    const d = getDraft();
+    if (!d) return;
+    const { busy } = await import('./busy.js');
+    const pill = busy(`Cutting the ${word} arm free`);
+    await new Promise(r => setTimeout(r, 40));  // let the pill show: the cut runs on the page
+    try {
+      if (d.slices?.some(x => x.side === side)) {
+        restoreArm({ side });
+        btn.textContent = `✂ Free ${word} arm`; btn.classList.remove('on');
+        $('rgFreeNote').textContent = '';
+      } else {
+        const r = freeArm({ side });
+        if (!r.cut) { toast(r.note); $('rgFreeNote').textContent = r.note; return; }
+        btn.textContent = `↶ Undo ${word} arm cut`; btn.classList.add('on');
+        $('rgFreeNote').textContent = `${word[0].toUpperCase() + word.slice(1)} arm cut free (${r.glued}). Bind, then try the flex test.`;
+        toast(`The ${word} arm is free of the body`, 'ok');
+      }
+      geoCache = null; selection.clear(); $('rgDSelCount').textContent = '';
+      applyLighting(); refreshOverlay(); drawHelpers();
+    } catch (e) { toast(e.message); } finally { pill.done(); }
+  };
+}
 $('rgBind').onclick = async () => {
   try {
     $('rgBind').disabled = true; $('rgBind').textContent = $('rgMethod').value === 'heat' ? 'Binding: spreading bone heat…' : 'Binding…';

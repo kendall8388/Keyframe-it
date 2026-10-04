@@ -226,9 +226,15 @@
       <label class="opt"><input type="checkbox" id="rgMirror" checked> Mirror left ↔ right</label>
       <select id="rgJoint"></select>
       <div class="epRow"><button class="epBtn" id="rgAddBone">+ Child bone</button><button class="epBtn" id="rgDelBone">Delete</button></div>
-      <div class="epSec">Prop <span class="epHint">weapon, shield, staff…</span></div>
+      <div class="epSec">Arm stuck to the body? <span class="epHint">sleeve grown into a robe</span></div>
+      <div class="epHint2">Cuts the arm free along the crease, from the armpit down, and closes both sides — so it can be raised without dragging the body with it. Place the joints first.</div>
+      <div class="epRow"><button class="epBtn" id="rgFreeR" title="The character's right arm (on your left, seen from the front)">✂ Free right arm</button><button class="epBtn" id="rgFreeL" title="The character's left arm (on your right, seen from the front)">✂ Free left arm</button></div>
+      <div class="epHint2" id="rgFreeNote"></div>
+      <div class="epSec">Prop <span class="epHint">weapon, shield, lantern…</span></div>
       <div class="epHint2">Pick the joint that holds it (a hand), paint over the prop, then make it a bone. It will move rigidly with the hand.</div>
       <div class="lrow"><span>Name</span><input type="text" id="rgDPropName" value="axe" spellcheck="false"></div>
+      <div class="lrow"><span>Place</span><select id="rgDPropHold">
+        <option value="">Where it is (already in the hand)</option><option value="hang">Move into the hand, hanging (lantern, bag)</option></select></div>
       <div class="epRow"><button class="epBtn" id="rgDPropSel">🖌 Paint prop</button><button class="epBtn" id="rgDPropClear">Clear</button></div>
       <div id="rgDSelBox" hidden><div class="epHint2">Drag on the model to paint · Alt+drag erases · Shift+drag orbits <span id="rgDSelCount"></span></div></div>
       <button class="epBtn" id="rgDPropMake">Make prop bone of the picked joint</button>

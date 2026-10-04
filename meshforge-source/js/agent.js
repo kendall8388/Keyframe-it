@@ -16,7 +16,7 @@ import { SHOT_VIEWS, contactSheet, png, renderShots } from './shots.js';
 import { loadStageAO } from './sprite-render.js';
 import { exportCurrentGlb, saveModel } from './persist.js';
 import {
-  TEMPLATES, addJoint, draftGrid, withPropTint, addPropBone, bindRig, cancelRig, checkWeights, draftProp, fixWeights, getDraft, jointList, jointsFromMarkers, paintWeights, removeJoint, setJoints, smoothSpot, startRig, stretchReport, weightSummary,
+  TEMPLATES, addJoint, draftGrid, withPropTint, addPropBone, bindRig, cancelRig, checkWeights, draftProp, fixWeights, freeArm, restoreArm, getDraft, jointList, jointsFromMarkers, paintWeights, removeJoint, setJoints, smoothSpot, startRig, stretchReport, weightSummary,
 } from './rig.js';
 import { PRESETS, clipFrom, flexSpec, presetSpec } from './motions.js';
 import { countTriangles } from './simplify.js';
@@ -215,7 +215,9 @@ const api = {
   async stretchCheck(name, opts = {}) { model(); return { ok: true, ...stretchReport(findClip(name), opts.samples || 16) }; },
   async smoothWeightsAt(opts) { model(); return smoothSpot(opts); },
   async removeRigJoint(name) { return { ok: true, ...removeJoint(name) }; },
-  async addDraftProp(opts) { return draftProp(opts); },
+  async addDraftProp(opts = {}) { const r = draftProp(opts); if (r.moved) await reshade(); return r; },
+  async freeArm(opts = {}) { model(); const r = freeArm(opts); if (r.cut) await reshade(); return r; },
+  async restoreArm(opts = {}) { const r = restoreArm(opts); await reshade(); return r; },
   async renderRig(opts = {}) {
     // the model with its joints, from the front and the side (joints are drawn over the mesh)
     model();
@@ -275,7 +277,7 @@ const api = {
   },
   async cancelRig() { cancelRig(); return { ok: true }; },
   async addPropBone(opts) { model(); return addPropBone(opts); },
-  async addProp(opts = {}) { model(); return getDraft() ? draftProp(opts) : addPropBone(opts); },
+  async addProp(opts = {}) { model(); if (!getDraft()) return addPropBone(opts); const r = draftProp(opts); if (r.moved) await reshade(); return r; },
   async paintWeights(opts) { model(); return paintWeights(opts); },
   async weightSummary() { model(); return { ok: true, share: weightSummary() }; },
 
@@ -297,6 +299,9 @@ const api = {
   },
 };
 
+// the viewer's shading copies follow an edited mesh
+async function reshade() { (await import('./viewer.js')).applyLighting(); (await import('./inspect.js')).refreshCounts(S.currentModel); }
+
 const METHODS = [
   ['getState', '()', 'The open model (rigged? bones, height), its animations, what is playing, unsaved changes. Start here.'],
   ['listModels / openModel', '() / (id or name)', 'The library (this browser) and opening a model in the viewer. A first visit has the example orc.'],
@@ -315,14 +320,15 @@ const METHODS = [
   ['getRigJoints / setRigJoints / addRigJoint / removeRigJoint', '() / ({name:[x,y,z]}, {mirror}) / ({name, parent, at, tip}) / (name)', 'Edit the draft. mirror (default true) moves the left/right twin too.'],
   ['setRigMarkers', '({chin:[x,y], groin:[x,y], elbowR, wristR, kneeR, (…L), tailTip})', 'Place every joint from a few front-view points (character x, y; depth is found from the model). One side is mirrored.'],
   ['stretchCheck / smoothWeightsAt', '(animation, {samples}) / ({center, radius, passes})', 'Where an animation stretches the skin most (spots with the bones involved) / smooth the weights in one spot.'],
-  ['addDraftProp', '({name, parent, select})', 'Draft: a prop bone (axe, shield) under a joint; the selected part moves rigidly with it.'],
+  ['freeArm / restoreArm', '({side:"L"|"R", from}) / ({side})', 'Draft, before binding: cut an arm the model has fused to its body (sleeve grown into a robe, arm resting on the side) free along the crease, from the armpit down, closing both sides — so the arm can be raised without dragging the body. from: where the cut starts, as a fraction down the upper arm (0.35).'],
+  ['addDraftProp', '({name, parent, select, hold, holdAt})', 'Draft: a prop bone (axe, shield, lantern) under a joint; the selected part moves rigidly with it. hold:"hang" first moves the prop into the hand (its top into the fist, hanging below: a lantern, a bag); holdAt:[x,y,z] picks the point of the prop to put in the fist instead.'],
   ['bindRig', '({method})', 'Build bones and automatic skin weights from the draft: method "heat" (bone heat, as Blender; default) or "nearest". Existing animations are retargeted where possible. Returns a weight check.'],
   ['checkWeights / fixWeights', '() / ()', 'Find skin that follows the wrong limb (a hand moving part of a foot) / hand it to the bone it sits by.'],
   ['flexTest', '()', 'A clip bending each limb, the spine, head and tail in turn (not saved). The quickest way to see bad weights.'],
   ['motionPresets / buildPresetAnimation', '() / ({kind, speed, stride, arms, bounce, tail, name})', 'Free ready-made motion fitted to this rig: walk, run, idle (bipeds, four-legged rigs, tails) and punch, swipe, kick, hit, jump, death, taunt (two-legged rigs).'],
   ['reduceModel', '({triangles, maxTexture})', 'Free polygon reduction in the browser (and optional texture downsizing); UVs, textures, weights and animations carry over. Then saveProject({asNew:true}).'],
   ['remeshModel', '({triangles, texSize})', 'Free remesh: one clean, even mesh with fresh UVs and the texture baked across (drops any rig). Then saveProject({asNew:true}).'],
-  ['addProp', '({name, parent, select, grow})', 'A rigid prop bone (axe, sword, shield) under parent: on the rig draft if one is open, else on the bound rig.'],
+  ['addProp', '({name, parent, select, grow, hold, holdAt})', 'A rigid prop bone (axe, sword, shield, lantern) under parent: on the rig draft if one is open (where hold/holdAt can move it into the hand first), else on the bound rig.'],
   ['addPropBone', '({name, parent, select})', 'On a rigged model (MeshForge or Meshy): add a rigid prop bone. select: {box:{min,max}} | {sphere:{center,radius}} | {capsule:{a,b,radius}} | {piece:[x,y,z]}, optional minus.'],
   ['paintWeights / weightSummary', '({bone, center, radius, amount, mode}) / ()', 'Fix skinning by hand: add/remove a bone\'s influence in a sphere, or smooth.'],
   ['saveProject', '({name, asNew})', 'Save the model with its rig and animations to the library (a model saved from MeshForge is updated; others get a new entry).'],
@@ -332,7 +338,7 @@ const METHODS = [
 const RECIPES = [
   'Look: getState() → listModels() → openModel(id) → getSkeleton() → renderFrame({view:"threeQuarter"}).',
   'Animate: animationGuide() → buildAnimation({name:"chop", duration:1, keys:[…]}) → renderContactSheet({animation:"chop"}) → fix → buildAnimation(spec, {replace:true}) → saveProject().',
-  'Rig: (getState().model.triangles > 150000? reduceModel({triangles:40000}) → saveProject({asNew:true})) → startRig({template:"humanoid"}) → renderRig() → setRigJoints({elbowL…}) → (addDraftProp({name:"axe", parent:"handR", select:{box:…}})) → bindRig() → fixWeights() if it reports strays → flexTest() → buildPresetAnimation({kind:"walk"}) → saveProject({name:"Hero rigged"}).',
+  'Rig: (getState().model.triangles > 150000? reduceModel({triangles:40000}) → saveProject({asNew:true})) → startRig({template:"humanoid"}) → renderRig() → setRigJoints({elbowL…}) → (freeArm({side:"R"}) if an arm is fused to the body) → (addDraftProp({name:"axe", parent:"handR", select:{box:…}}) — or {name:"lantern", parent:"handL", select:{piece:[x,y,z]}, hold:"hang"} for something standing apart) → bindRig() → fixWeights() if it reports strays → flexTest() → buildPresetAnimation({kind:"walk"}) → saveProject({name:"Hero rigged"}).',
   'Weapon on a Meshy rig: getSkeleton() (find the hand) → addPropBone({name:"sword", parent:"RightHand", select:{capsule:{a:[…], b:[…], radius:0.06}}}) → renderContactSheet of an attack → saveProject().',
 ];
 

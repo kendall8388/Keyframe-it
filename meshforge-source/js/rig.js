@@ -11,6 +11,7 @@ import { describe, fitClip, rememberRest, usableClips } from './anim-import.js';
 import { forgetRig, rigInfo } from './pose.js';
 import { boneHeat, components, laplacian, spreadAlongSurface } from './heat.js';
 import { run } from './work.js';
+import { sliceGeometry } from './slice.js';
 
 const need = (ok, msg) => { if (!ok) throw new Error(msg); };
 const r3 = x => Math.round(x * 1000) / 1000;
@@ -178,9 +179,9 @@ function quantile(arr, q) { if (!arr.length) return 0; const a = Float64Array.fr
  * Returns { depthAt(x, y, z), cell, points: thick voxel centres [x, y, z, depth] } or null for a
  * mesh that isn't closed enough to tell inside from outside.
  */
-function solidDepth(pts, tris, H) {
+function solidDepth(pts, tris, H, res = 72) {
   if (!tris?.length) return null;
-  const cell = H / 72;
+  const cell = H / res;
   const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < pts.length; i += 3) for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], pts[i + k]); mx[k] = Math.max(mx[k], pts[i + k]); }
   const o = mn.map(v => v - 2 * cell), D = [0, 1, 2].map(k => Math.ceil((mx[k] - mn[k]) / cell) + 5);
@@ -242,7 +243,29 @@ function fitHumanoid(pts, H, tris = null) {
   const n = pts.length / 3, step = Math.max(1, Math.floor(n / 60000));
   const X = [], Y = [], Z = [];
   for (let i = 0; i < n; i += step) { X.push(pts[i * 3]); Y.push(pts[i * 3 + 1]); Z.push(pts[i * 3 + 2]); }
-  const cx = (Math.min(...X) + Math.max(...X)) / 2;
+  // the centre line: the median of three guesses — the middle of the bounds (skewed by a shield
+  // or a weapon held out to one side), the middle of the top of the head (wrong under a raised
+  // weapon) and the middle of the feet (wrong beside a staff planted on the ground)
+  const clusters = (xs, gap) => {
+    xs.sort((a, b) => a - b);
+    const out = []; let lo = xs[0], prev = xs[0], n = 1;
+    for (let k = 1; k < xs.length; k++) { if (xs[k] - prev > gap) { out.push({ lo, hi: prev, n }); lo = xs[k]; n = 0; } prev = xs[k]; n++; }
+    if (xs.length) out.push({ lo, hi: prev, n });
+    return out;
+  };
+  const top = Math.max(...Y), guesses = [(Math.min(...X) + Math.max(...X)) / 2];
+  {
+    const hx = []; let topX = 0;
+    for (let i = 0; i < X.length; i++) if (Y[i] > top - 0.06 * H) { hx.push(X[i]); if (Y[i] === top) topX = X[i]; }
+    const c = clusters(hx, 0.03 * H).find(q => topX >= q.lo && topX <= q.hi);
+    if (c) guesses.push((c.lo + c.hi) / 2);
+    const fx = []; for (let i = 0; i < X.length; i++) if (Y[i] < 0.05 * H) fx.push(X[i]);
+    const feet = clusters(fx, 0.03 * H).sort((a, b) => b.n - a.n).slice(0, 2);
+    if (feet.length === 2) guesses.push(((feet[0].lo + feet[0].hi) / 2 + (feet[1].lo + feet[1].hi) / 2) / 2);
+    else if (feet.length === 1) guesses.push((feet[0].lo + feet[0].hi) / 2);
+  }
+  guesses.sort((a, b) => a - b);
+  const cx = guesses.length === 3 ? guesses[1] : guesses.reduce((a, b) => a + b, 0) / guesses.length;
   const band = (y0, y1) => { const o = []; for (let i = 0; i < X.length; i++) if (Y[i] >= y0 && Y[i] < y1) o.push(i); return o; };
   const zMid = idx => quantile(idx.map(i => Z[i]), 0.5);
   // the cluster of a slice that contains the centre line: its half-width
@@ -503,6 +526,35 @@ function fitQuadruped(pts, H) {
 }
 
 // ---------- the draft rig ----------
+// The body's welded vertices: everything but separate pieces lying wholly outside the biggest
+// piece's bounds (with a little margin). { keep: ids | null when nothing is apart, tris, box }
+function bodyPoints(geo) {
+  const { W, welded, tris } = geo;
+  const comp = components(W, tris), count = new Map();
+  for (let i = 0; i < W; i++) count.set(comp[i], (count.get(comp[i]) || 0) + 1);
+  const main = [...count].sort((a, b) => b[1] - a[1])[0][0];
+  const boxes = new Map();
+  for (let i = 0; i < W; i++) {
+    let b = boxes.get(comp[i]); if (!b) boxes.set(comp[i], b = new THREE.Box3());
+    b.expandByPoint(new THREE.Vector3(welded[i * 3], welded[i * 3 + 1], welded[i * 3 + 2]));
+  }
+  // grow the body from the biggest piece: every piece touching its bounds joins (armour plates,
+  // a separate head), until nothing more does; what's left stands apart
+  const body = new Set([main]), mb = boxes.get(main).clone();
+  for (let grew = true; grew;) {
+    grew = false;
+    const m = mb.clone().expandByVector(mb.getSize(new THREE.Vector3()).multiplyScalar(0.03));
+    for (const [c, b] of boxes) if (!body.has(c) && b.intersectsBox(m)) { body.add(c); mb.union(b); grew = true; }
+  }
+  const apart = new Set([...boxes.keys()].filter(c => !body.has(c)));
+  let apartCount = 0; for (const c of apart) apartCount += count.get(c);
+  if (!apart.size || apartCount > 0.3 * W) return { keep: null, tris, box: geo.box };
+  const keep = [], map = new Int32Array(W).fill(-1), box = new THREE.Box3();
+  for (let i = 0; i < W; i++) if (!apart.has(comp[i])) { map[i] = keep.length; keep.push(i); box.expandByPoint(new THREE.Vector3(welded[i * 3], welded[i * 3 + 1], welded[i * 3 + 2])); }
+  const t2 = [];
+  for (let t = 0; t < tris.length; t += 3) if (map[tris[t]] >= 0 && map[tris[t + 1]] >= 0 && map[tris[t + 2]] >= 0) t2.push(map[tris[t]], map[tris[t + 1]], map[tris[t + 2]]);
+  return { keep, tris: Int32Array.from(t2), box };
+}
 let draft = null;
 export const getDraft = () => draft;
 
@@ -513,7 +565,10 @@ export function startRig({ template = 'humanoid', facing = '+z' } = {}) {
   const T = TEMPLATES[template];
   need(T, `Unknown template "${template}". Templates: ${Object.keys(TEMPLATES).join(', ')}`);
   const geo = gatherGeometry(root);
-  const floor = geo.box.min.y, H = geo.box.max.y - geo.box.min.y;
+  // pieces standing apart from the body (a lantern on the ground, a sword leaning beside it) would
+  // pull the fit off centre: the skeleton is fitted to the body alone
+  const body = bodyPoints(geo);
+  const floor = body.box.min.y, H = body.box.max.y - body.box.min.y;
   const F = frameFor(root, facing), CF = charFrame(F, floor);
   // the welded points in character space
   const pts = new Float32Array(geo.W * 3), v = new THREE.Vector3();
@@ -521,13 +576,16 @@ export function startRig({ template = 'humanoid', facing = '+z' } = {}) {
     const c = CF.toChar(v.set(geo.welded[i * 3], geo.welded[i * 3 + 1], geo.welded[i * 3 + 2]));
     pts[i * 3] = c.x; pts[i * 3 + 1] = c.y; pts[i * 3 + 2] = c.z;
   }
+  const fp = body.keep ? Float32Array.from(body.keep.flatMap(i => [pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]])) : pts;
+  const ft = body.keep ? body.tris : geo.tris;
   let P;
-  if (template === 'humanoid') P = fitHumanoid(pts, H, geo.tris);
-  else if (template === 'humanoid_tail') P = fitTail(pts, H, fitHumanoid(pts, H, geo.tris));
-  else if (template === 'quadruped') P = fitQuadruped(pts, H);
+  if (template === 'humanoid') P = fitHumanoid(fp, H, ft);
+  else if (template === 'humanoid_tail') P = fitTail(fp, H, fitHumanoid(fp, H, ft));
+  else if (template === 'quadruped') P = fitQuadruped(fp, H);
   else {
-    let cx = 0, cz = 0; for (let i = 0; i < geo.W; i++) { cx += pts[i * 3]; cz += pts[i * 3 + 2]; }
-    cx /= geo.W; cz /= geo.W;
+    const n = fp.length / 3;
+    let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += fp[i * 3]; cz += fp[i * 3 + 2]; }
+    cx /= n; cz /= n;
     P = { root: [cx, 0, cz], bone1: [cx, H * 0.5, cz], bone1_end: [cx, H, cz] };
   }
   draft = {
@@ -755,9 +813,20 @@ function weightRules(bones, H, cx, hips, pts = null) {
     // a low quantile: fins, spikes and cuffs on the outer side would inflate a high one
     arms.forEach((b, k) => { if (ds[k].length >= 12) radius[b] = quantile(ds[k], 0.4) * 1.1 + 0.01 * H; });
   }
+  // freed arms (freeArm): beside the cut, the arm's side belongs to that arm alone and the body's
+  // side to anything but it — the cut is only worth making if the weights respect it
+  const cuts = draft?.slices || [];
   return (b, x, y, z) => {
     if (bones[b].prop) return false;
     const s = sides[b], k = kinds[b];
+    if (cuts.length) {
+      const q = H * 1e-6, key = `${Math.round(x / q)},${Math.round(y / q)},${Math.round(z / q)}`;
+      for (const c of cuts) {
+        const sd = c.sideOf.get(key);
+        if (sd === 1) return k === 'arm' && s === c.s;
+        if (sd === -1 && k === 'arm' && s === c.s) return false;
+      }
+    }
     if (s && (x - cx) * s < -0.02 * H) return false;                 // wrong side of the body
     if (k === 'leg' && y > hips.y + 0.04 * H) return false;          // legs stay below the hips
     if (k === 'arm' && s && y < low[s] - 0.05 * H) return false;      // nothing well below the finger tips
@@ -875,12 +944,22 @@ async function heatAutoWeights(bones, geo, pts, H, cx, hips, propOwner, onProgre
   // loose pieces (a helmet, a pauldron, a shield standing apart): one blend of weights for the
   // whole piece, so it moves as the solid thing it is instead of bending with the skin under it
   {
-    const comp = components(W, geo.tris), size = new Map();
-    for (let v = 0; v < W; v++) size.set(comp[v], (size.get(comp[v]) || 0) + 1);
+    const comp = components(W, geo.tris), size = new Map(), ext = new Map();
+    for (let v = 0; v < W; v++) {
+      size.set(comp[v], (size.get(comp[v]) || 0) + 1);
+      let e = ext.get(comp[v]); if (!e) ext.set(comp[v], e = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity]);
+      for (let k = 0; k < 3; k++) { e[k * 2] = Math.min(e[k * 2], pts[v * 3 + k]); e[k * 2 + 1] = Math.max(e[k * 2 + 1], pts[v * 3 + k]); }
+    }
+    // an arm that freeArm cut loose all the way round still bends at its joints
+    const long = new Set();
+    for (const c of draft?.slices || []) for (let v = 0; v < W; v++) {
+      if (c.sideOf.get(posKey(pts, v, H)) !== 1) continue;
+      const e = ext.get(comp[v]); if (Math.max(e[1] - e[0], e[3] - e[2], e[5] - e[4]) > 0.15 * H) long.add(comp[v]);
+    }
     const avg = new Map();
     for (let v = 0; v < W; v++) {
       const c = comp[v];
-      if (size.get(c) >= 0.15 * W || size.get(c) < 4 || propOwner?.has(v)) continue;
+      if (size.get(c) >= 0.15 * W || size.get(c) < 4 || propOwner?.has(v) || long.has(c)) continue;
       let m = avg.get(c); if (!m) avg.set(c, m = new Map());
       for (let k = 0; k < 4; k++) { const x = sk.w[v * 4 + k]; if (x > 0) m.set(sk.idx[v * 4 + k], (m.get(sk.idx[v * 4 + k]) || 0) + x); }
     }
@@ -1149,7 +1228,7 @@ function propAxis(geo, CF, verts, grip) {
 }
 
 /** In a draft rig: make a prop bone under `parent` that owns the selected vertices rigidly. */
-export function draftProp({ name = 'prop', parent, select, grow = true }) {
+export function draftProp({ name = 'prop', parent, select, grow = true, hold = null, holdAt = null }) {
   need(draft, 'No rig in progress. On a model that is already rigged, use addPropBone.');
   const par = joint(parent);
   need(!par.end, `${parent} is a tip; pick a bone (for a weapon, the hand)`);
@@ -1157,13 +1236,262 @@ export function draftProp({ name = 'prop', parent, select, grow = true }) {
   if (grow && verts.size >= 3) verts = growProp(draft.geo, draft.CF, verts);
   need(verts.size >= 3, 'The selection caught no part of the model; check the coordinates (character space)');
   need(verts.size < draft.geo.W * 0.6, `The selection caught ${Math.round(verts.size / draft.geo.W * 100)}% of the model — too much for a prop. If the prop is fused to the body, select it with a box, sphere or capsule instead of piece`);
-  const ax = propAxis(draft.geo, draft.CF, verts, par.p);
+  // put it in the hand first: a lantern or bag standing beside the character hangs from the fist
+  let grip = par.p, moved = null;
+  if (hold || holdAt) {
+    need(!hold || hold === 'hang', 'hold: "hang" (the top of the prop goes into the fist; it hangs below) — or give holdAt: [x,y,z], the point of the prop to put in the fist');
+    const tipJ = draft.joints.find(j => j.parent === par.name);
+    const fist = tipJ ? par.p.clone().lerp(tipJ.p, 0.45) : par.p.clone();
+    let grab;
+    if (Array.isArray(holdAt)) { need(holdAt.length === 3 && holdAt.every(Number.isFinite), 'holdAt must be [x, y, z]'); grab = new THREE.Vector3(...holdAt); }
+    else {
+      const P = [...verts].map(i => new THREE.Vector3(draft.pts[i * 3], draft.pts[i * 3 + 1], draft.pts[i * 3 + 2]));
+      const top = Math.max(...P.map(p => p.y)), bot = Math.min(...P.map(p => p.y));
+      const band = P.filter(p => p.y >= top - 0.06 * (top - bot));
+      grab = band.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / band.length);
+      grab.y = top - Math.min(0.012 * draft.H, 0.08 * (top - bot));  // the handle's top, just inside the fingers
+    }
+    const delta = fist.clone().sub(grab);
+    moveDraftVerts(verts, delta);
+    grip = fist; moved = delta.toArray().map(r3);
+  }
+  const ax = propAxis(draft.geo, draft.CF, verts, grip);
   const nm = draft.joints.some(j => j.name === name) ? `${name}${draft.joints.length}` : name;
   draft.joints.push({ name: nm, parent: par.name, end: false, p: ax.head, prop: true });
   draft.joints.push({ name: `${nm}_end`, parent: nm, end: true, p: ax.tail });
   draft.props.push({ bone: nm, verts });
   changed();
-  return { ok: true, bone: nm, vertices: verts.size, from: ax.head.toArray().map(r3), to: ax.tail.toArray().map(r3) };
+  return { ok: true, bone: nm, vertices: verts.size, from: ax.head.toArray().map(r3), to: ax.tail.toArray().map(r3), ...(moved ? { moved } : {}) };
+}
+
+// ---------- changing the mesh while rigging: freeing a fused arm, moving a prop into a hand ----------
+// Both edit the model's own meshes (the viewer shows the change at once), then re-read the draft's
+// geometry so binding sees the new surface. Props already made keep their vertices.
+function realGeo(m) { return m.userData.origGeo || m.geometry; }
+function setGeo(m, g) { m.geometry = g; m.userData.origGeo = g; delete m.userData.shadeCache; }
+function refreshDraftGeo() {
+  const q = draft.H * 1e-5, key = (a, i) => `${Math.round(a[i * 3] / q)},${Math.round(a[i * 3 + 1] / q)},${Math.round(a[i * 3 + 2] / q)}`;
+  const props = draft.props.map(pr => ({ ...pr, keys: new Set([...pr.verts].map(i => key(draft.geo.welded, i))) }));
+  const geo = gatherGeometry(draft.root);
+  const pts = new Float32Array(geo.W * 3), v = new THREE.Vector3();
+  for (let i = 0; i < geo.W; i++) {
+    const c = draft.CF.toChar(v.set(geo.welded[i * 3], geo.welded[i * 3 + 1], geo.welded[i * 3 + 2]));
+    pts[i * 3] = c.x; pts[i * 3 + 1] = c.y; pts[i * 3 + 2] = c.z;
+  }
+  draft.geo = geo; draft.pts = pts;
+  draft.props = props.map(({ keys, ...pr }) => { const verts = new Set(); for (let i = 0; i < geo.W; i++) if (keys.has(key(geo.welded, i))) verts.add(i); return { ...pr, verts }; });
+}
+const rootDir = c => draft.CF.toRoot(c).sub(draft.CF.toRoot(new THREE.Vector3()));  // a character-space direction in root space
+
+/**
+ * Free an arm that the model has fused to its body (a sleeve grown into the robe, an arm resting
+ * on the side): the surface is cut along the crease between them, from the armpit down, and both
+ * sides are closed, so the arm can be lifted without dragging the body's skin along. Run it on
+ * the draft, after the joints are in place and before binding. side: 'L' | 'R'; from: where the
+ * cut starts, as a fraction down the upper arm (0.35).
+ */
+export function freeArm({ side = 'R', from = 0.35 } = {}) {
+  need(draft, 'Place a skeleton first (startRig); free the arm before binding');
+  side = /^l/i.test(String(side)) ? 'L' : 'R';
+  const s = side === 'R' ? 1 : -1, sideName = side === 'R' ? 'right' : 'left';
+  const J = n => draft.joints.find(j => j.name === n)?.p;
+  const sh = J(`upper_arm${side}`), el = J(`forearm${side}`), wr = J(`hand${side}`), tip = J(`hand${side}_end`);
+  need(sh && el && wr && tip, `This skeleton has no ${sideName} arm (upper_arm${side} … hand${side}_end)`);
+  need(!draft.slices?.some(x => x.side === side), `The ${sideName} arm is already freed (undo it with restoreArm first)`);
+  need(!draft.geo.parts.some(p => p.skinned), 'Free the arm on the model before it is rigged (this one is already skinned)');
+  const { H } = draft;
+  const solid = solidDepth(draft.pts, draft.geo.tris, H, 140) || solidDepth(draft.pts, draft.geo.tris, H, 90);
+  need(solid, 'Couldn\'t tell the inside of this model from the outside (its surface has holes), so there is no crease to cut along');
+  const cell = solid.cell, cx = centreX();
+  // the solid's run along z through (x, y) around z: [lo, hi], or null where it's empty
+  const run = (x, y, z) => {
+    let z0 = z;
+    if (!solid.depthAt(x, y, z0)) { z0 = [z - cell, z + cell, z - 2 * cell, z + 2 * cell].find(t => solid.depthAt(x, y, t)); if (z0 === undefined) return null; }
+    let lo = z0, hi = z0;
+    while (solid.depthAt(x, y, lo - cell)) lo -= cell;
+    while (solid.depthAt(x, y, hi + cell)) hi += cell;
+    return [lo - cell / 2, hi + cell / 2];
+  };
+  // points down the arm, from where the cut starts to the finger tips
+  const start = sh.clone().lerp(el, Math.max(0, Math.min(0.9, from)));
+  const path = [start, el, wr, tip], lens = [0];
+  for (let k = 1; k < path.length; k++) lens.push(lens[k - 1] + path[k].distanceTo(path[k - 1]));
+  const along = f => { const t = f * lens[lens.length - 1]; let k = 1; while (k < lens.length - 1 && lens[k] < t) k++; return path[k - 1].clone().lerp(path[k], (t - lens[k - 1]) / Math.max(1e-9, lens[k] - lens[k - 1])); };
+  const d = tip.clone().sub(start).setZ(0).normalize();
+  const lat = new THREE.Vector3(d.y, -d.x, 0); if (lat.x * s < 0) lat.negate();
+  // at each point, walk from the arm's middle toward the body: the crease is where the solid is
+  // thinnest front-to-back (two round shapes meeting), or an empty gap if they don't touch there
+  const N = 18, samples = [];
+  for (let i = 0; i < N; i++) {
+    const Q = along(i / (N - 1));
+    const own = run(Q.x, Q.y, Q.z);
+    if (!own) continue;
+    const reach = Math.max(3 * cell, 0.85 * Math.abs(Q.x - cx));
+    const prof = [];
+    for (let c = cell / 2; c <= reach; c += cell / 2) { const r = run(Q.x - lat.x * c, Q.y - lat.y * c, Q.z); prof.push([c, r ? r[1] - r[0] : 0]); }
+    if (!prof.length) continue;
+    const gap = prof.findIndex(([, t]) => t === 0);
+    let crease, fused;
+    if (gap >= 0) {
+      let e = gap; while (e + 1 < prof.length && prof[e + 1][1] === 0) e++;
+      crease = (prof[gap][0] + prof[e][0]) / 2;
+      // a gap at the joint's depth, but the sleeve may still touch the body further front or back
+      const x = Q.x - lat.x * crease, y = Q.y - lat.y * crease;
+      fused = false;
+      for (let z = own[0]; z <= own[1]; z += cell / 2) if (solid.depthAt(x, y, z)) { fused = true; break; }
+    } else {
+      // the thinnest place, but not the arm's own outline next to its middle
+      let best = Infinity; for (const [c, t] of prof) if (c >= cell && t < best) best = t;
+      const at = prof.filter(([c, t]) => c >= cell && t <= best + cell * 0.5).map(([c]) => c);
+      crease = at.length ? at[Math.floor(at.length / 2)] : prof[prof.length - 1][0];
+      fused = true;  // no gap anywhere between the arm and the body's middle
+    }
+    samples.push({ Q, c: crease, fused, z: own, half: (own[1] - own[0]) / 2 });
+  }
+  const glued = samples.filter(x => x.fused);
+  if (!glued.length) return { ok: true, cut: false, side, note: `The ${sideName} arm is already clear of the body: nothing to cut` };
+  // a straight line through the crease points (front view), refitted without stragglers
+  const fit = list => {
+    const P = list.map(x => new THREE.Vector2(x.Q.x - lat.x * x.c, x.Q.y - lat.y * x.c));
+    const m = P.reduce((a, p) => a.add(p), new THREE.Vector2()).multiplyScalar(1 / P.length);
+    let sxx = 0, sxy = 0, syy = 0; for (const p of P) { const dx = p.x - m.x, dy = p.y - m.y; sxx += dx * dx; sxy += dx * dy; syy += dy * dy; }
+    const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+    let e = new THREE.Vector2(Math.cos(ang), Math.sin(ang));
+    if (P.length < 3 || e.x * d.x + e.y * d.y < 0.5) e = new THREE.Vector2(d.x, d.y);  // too few points, or a crooked fit: follow the arm
+    if (e.x * d.x + e.y * d.y < 0) e.negate();
+    const off = P.map(p => Math.abs((p.x - m.x) * -e.y + (p.y - m.y) * e.x));
+    return { m, e, off };
+  };
+  // (only where the arm touches: a wide gap's middle says little about where the crease runs)
+  const base = glued.length >= 3 ? glued : samples;
+  let F = fit(base);
+  const tol = 2 * cell + 0.3 * (quantile(glued.map(x => x.half), 0.5) || cell);
+  const kept = base.filter((x, i) => F.off[i] <= tol);
+  if (kept.length >= 3 && kept.length < base.length) F = fit(kept);
+  const U = new THREE.Vector3(F.e.x, F.e.y, 0).normalize();
+  const n = new THREE.Vector3(-U.y, U.x, 0); if (n.x * s < 0) n.negate();
+  const zMid = glued.reduce((a, x) => a + (x.z[0] + x.z[1]) / 2, 0) / glued.length;
+  const o = new THREE.Vector3(F.m.x, F.m.y, zMid);
+  const V = new THREE.Vector3(0, 0, 1);
+  const ua = start.clone().sub(o).dot(U);
+  const zs = glued.flatMap(x => x.z);
+  const vRange = [Math.min(...zs) - zMid - cell, Math.max(...zs) - zMid + cell];
+  // the cut runs on past the last touching point until the plane is clear of the model across
+  // the arm's whole depth — stopping inside it would leave the arm hinged there too
+  const clear = u => { for (let b = vRange[0]; b <= vRange[1]; b += cell / 2) { const p = o.clone().addScaledVector(U, u).addScaledVector(V, b); if (solid.depthAt(p.x, p.y, p.z)) return false; } return true; };
+  const uMax = tip.clone().sub(o).dot(U) + 0.03 * H;
+  let ub = glued[glued.length - 1].Q.clone().sub(o).dot(U) + cell / 2;
+  while (ub < uMax && !clear(ub)) ub += cell / 2;
+  ub = Math.min(ub + cell / 2, uMax);
+  const r = quantile(glued.map(x => x.half), 0.5) || 4 * cell;
+  // cut each mesh (in root space)
+  const cutRoot = { origin: draft.CF.toRoot(o), n: rootDir(n).normalize(), u: rootDir(U).normalize(), v: rootDir(V).normalize(), uRange: [ua, ub], vRange, gap: 0.0006 * H };
+  const undo = [], done = [];
+  let segments = 0, caps = 0;
+  const chains = [];
+  for (const part of draft.geo.parts) {
+    const m = part.mesh, g0 = realGeo(m);
+    const res = sliceGeometry(g0, part.M, cutRoot);
+    if (!res) continue;
+    const before = { geometry: m.geometry, origGeo: m.userData.origGeo, shade: m.userData.shadeCache };
+    setGeo(m, res.geometry);
+    undo.push(() => { res.geometry.dispose(); m.geometry = before.geometry; m.userData.origGeo = before.origGeo; m.userData.shadeCache = before.shade; });
+    done.push({ mesh: m, res });
+    segments += res.segments; caps += res.capTriangles; chains.push(...res.chains);
+  }
+  const rollback = note => { for (const f of undo.reverse()) f(); return { ok: true, cut: false, side, note }; };
+  if (!segments) return rollback(`Nothing to cut along the ${sideName} arm's crease`);
+  // a clean cut is one loop round the arm's inner side, open only at the armpit (where the arm
+  // stays on); if it also stops somewhere else, something sits in the way (a shield, a cape,
+  // a hand on a hip) and the arm would stay hinged there too: leave the model as it was
+  const stray = chains.filter(c => !c.closed && c.ends.some(([u]) => Math.abs(u - ua) > 3 * cell));
+  if (stray.length) return rollback(`The ${sideName} arm couldn't be cut cleanly (something else touches it lower down: a shield, a cape or the hand on the body). Its weights already keep the body's skin apart; for a clean cut, pose the model with the arm clear.`);
+  refreshDraftGeo();
+  // which skin is the arm's and which the body's, beside the cut: walk the surface from each side
+  // of it (it no longer joins there), staying near the cut
+  const geo = draft.geo, P = draft.pts, W = geo.W;
+  const inWin = v => {
+    const rx = P[v * 3] - o.x, ry = P[v * 3 + 1] - o.y, rz = P[v * 3 + 2] - o.z;
+    const a = rx * U.x + ry * U.y, dn = rx * n.x + ry * n.y;
+    return a >= ua - cell && a <= ub + 2 * cell && Math.abs(dn) <= 6 * r && rz >= vRange[0] - 2 * r && rz <= vRange[1] + 2 * r;
+  };
+  const seeds = { plus: [], minus: [], ends: new Set() };
+  for (const { mesh, res } of done) {
+    const part = geo.parts.find(p => p.mesh === mesh);
+    for (const k of ['plus', 'minus']) for (const i of res[k]) seeds[k].push(part.weld[i]);
+    for (const i of res.ends) seeds.ends.add(part.weld[i]);
+  }
+  const flood = list => {
+    const seen = new Uint8Array(W), stack = [];
+    for (const v of list) if (!seen[v] && !seeds.ends.has(v)) { seen[v] = 1; stack.push(v); }
+    while (stack.length) { const v = stack.pop(); for (const u of geo.nbr[v]) if (!seen[u] && !seeds.ends.has(u) && inWin(u)) { seen[u] = 1; stack.push(u); } }
+    return seen;
+  };
+  const A = flood(seeds.plus), B = flood(seeds.minus);
+  const sideOf = new Map();
+  let armN = 0, bodyN = 0;
+  for (let v = 0; v < W; v++) {
+    let sd = 0;
+    if (A[v] && !B[v]) sd = 1;
+    else if (B[v] && !A[v]) sd = -1;
+    else if (A[v] && B[v]) {
+      // the two sides still meet somewhere further off (a hand resting on a bag or on the skirt):
+      // near the cut, which side of it a point lies on decides
+      const rx = P[v * 3] - o.x, ry = P[v * 3 + 1] - o.y, a = rx * U.x + ry * U.y, dn = rx * n.x + ry * n.y;
+      if (a >= ua && a <= ub) sd = dn >= 0 && dn < 3 * r ? 1 : dn < 0 && dn > -2 * r ? -1 : 0;
+    }
+    if (sd) { sideOf.set(posKey(P, v, H), sd); if (sd > 0) armN++; else bodyN++; }
+  }
+  (draft.slices ||= []).push({ side, s, sideOf, undo });
+  S.dirty = true;
+  changed();
+  return {
+    ok: true, cut: true, side, segments, capTriangles: caps,
+    from: start.toArray().map(r3), to: o.clone().addScaledVector(U, ub).toArray().map(r3),
+    glued: `${glued.length} of ${samples.length} points down the arm touch the body`,
+    split: { arm: armN, body: bodyN },
+  };
+}
+const posKey = (P, v, H) => { const q = H * 1e-6; return `${Math.round(P[v * 3] / q)},${Math.round(P[v * 3 + 1] / q)},${Math.round(P[v * 3 + 2] / q)}`; };
+
+/** Undo freeArm on one side (while the draft is open). */
+export function restoreArm({ side = 'R' } = {}) {
+  need(draft, 'No rig in progress');
+  side = /^l/i.test(String(side)) ? 'L' : 'R';
+  const k = (draft.slices || []).findIndex(x => x.side === side);
+  need(k >= 0, `The ${side === 'R' ? 'right' : 'left'} arm wasn't freed`);
+  const [sl] = draft.slices.splice(k, 1);
+  for (const f of sl.undo.reverse()) f();
+  refreshDraftGeo();
+  changed();
+  return { ok: true, side };
+}
+
+// move welded vertices of the draft by a character-space offset, in the meshes too
+function moveDraftVerts(verts, delta) {
+  need(!draft.geo.parts.some(p => p.skinned), 'Moving a prop into the hand works on a model before it is rigged');
+  const dr = rootDir(delta), lin = new THREE.Matrix3(), v = new THREE.Vector3();
+  for (const part of draft.geo.parts) {
+    const m = part.mesh, g = realGeo(m), pos = g.attributes.position;
+    lin.setFromMatrix4(part.M.clone().invert());
+    const dl = dr.clone().applyMatrix3(lin);
+    let hit = false;
+    for (let i = 0; i < part.count; i++) {
+      if (!verts.has(part.weld[i])) continue;
+      v.fromBufferAttribute(pos, i).add(dl); pos.setXYZ(i, v.x, v.y, v.z);
+      part.pos[i * 3] += dr.x; part.pos[i * 3 + 1] += dr.y; part.pos[i * 3 + 2] += dr.z;
+      hit = true;
+    }
+    if (!hit) continue;
+    pos.needsUpdate = true;
+    g.computeBoundingBox(); g.computeBoundingSphere();
+    setGeo(m, g);
+  }
+  for (const i of verts) {
+    draft.geo.welded[i * 3] += dr.x; draft.geo.welded[i * 3 + 1] += dr.y; draft.geo.welded[i * 3 + 2] += dr.z;
+    draft.pts[i * 3] += delta.x; draft.pts[i * 3 + 1] += delta.y; draft.pts[i * 3 + 2] += delta.z;
+  }
+  S.dirty = true;
 }
 
 // ---------- binding: build the skinned model ----------

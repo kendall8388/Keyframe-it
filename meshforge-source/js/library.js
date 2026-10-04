@@ -263,9 +263,25 @@ function buildJobBar(j) {
     a.textContent = fileLabel(e[0], e[1], j);
     const url = `/api/jobs/${j.id}/file/${e[1]}`;
     a.href = url; a.download = '';
-    // name resolved at click time so a rename after opening the model still applies
-    a.addEventListener('click', () => {
-      a.href = `${url}?dl=${encodeURIComponent(downloadName(e[0], jobsById[j.id] || j))}`;
+    // name resolved at click time so a rename after opening the model still applies. The file is
+    // fetched by the page and saved from memory: in the browser edition the library lives in this
+    // browser (the service worker answers the page's requests), and a plain download link would
+    // ask the web server instead ("file wasn't available on site").
+    a.addEventListener('click', async ev => {
+      ev.preventDefault();
+      menu.hidden = true;
+      const stem = downloadName(e[0], jobsById[j.id] || j).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 150) || 'model';
+      const ext = (e[1].match(/\.[a-z0-9]+$/i) || [''])[0];
+      try {
+        const r = await fetch(url);
+        if (!r.ok) throw new Error(`${r.status}`);
+        const blob = await r.blob();
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = stem + ext;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 20000);
+      } catch (err) { toast(`Couldn't get that file (${err.message})`); }
     });
     menu.appendChild(a);
   }
