@@ -84,6 +84,80 @@ function weldSoup(T) {
   }
   return { P: Float32Array.from(P), I };
 }
+// weld vertices that share a position exactly (UV and normal seams split them in a GLB)
+function weldPositions(P, I) {
+  const map = new Map(), out = [], ids = new Uint32Array(P.length / 3);
+  for (let i = 0; i < ids.length; i++) {
+    const k = `${P[i * 3]},${P[i * 3 + 1]},${P[i * 3 + 2]}`;
+    let id = map.get(k);
+    if (id === undefined) { id = out.length / 3; map.set(k, id); out.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); }
+    ids[i] = id;
+  }
+  const J = [];
+  for (let t = 0; t < I.length; t += 3) {
+    const a = ids[I[t]], b = ids[I[t + 1]], c = ids[I[t + 2]];
+    if (a !== b && b !== c && a !== c) J.push(a, b, c);
+  }
+  return { P: Float32Array.from(out), I: Uint32Array.from(J) };
+}
+// Fill the holes of a quad mesh (4 indices per face, a triangle repeats its last): a 3- or 4-sided
+// hole gets one face, a longer one a centre point with quads (and one triangle if it's odd) around it.
+function fillHoles(P, Q) {
+  const key = (a, b) => a * 4294967296 + b;
+  const half = new Set();
+  const nF = Q.length / 4;
+  for (let f = 0; f < nF; f++) for (let k = 0; k < 4; k++) {
+    const a = Q[f * 4 + k], b = Q[f * 4 + (k + 1) % 4];
+    if (a !== b) half.add(key(a, b));
+  }
+  // open edges, turned round: the way a face filling the hole runs (b -> a for a face edge a -> b)
+  const out = new Map();
+  let openEdges = 0;
+  for (let f = 0; f < nF; f++) for (let k = 0; k < 4; k++) {
+    const a = Q[f * 4 + k], b = Q[f * 4 + (k + 1) % 4];
+    if (a === b || half.has(key(b, a))) continue;
+    openEdges++;
+    (out.get(b) || out.set(b, []).get(b)).push(a);
+  }
+  if (!openEdges) return { positions: P, quads: Q, holes: 0, unclosed: 0, openEdges: 0, maxLoop: 0 };
+  const pos = Array.from(P), faces = Array.from(Q);
+  let holes = 0, unclosed = 0, maxLoop = 0;
+  for (const start of [...out.keys()]) {
+    while (out.get(start)?.length) {
+      const loop = [start];
+      let v = out.get(start).pop();
+      while (v !== start && loop.length < 400) {
+        const nx = out.get(v);
+        if (!nx?.length) { v = -1; break; }
+        loop.push(v);
+        v = nx.pop();
+      }
+      if (v !== start || loop.length < 3) { unclosed++; continue; }
+      holes++;
+      const n = loop.length;
+      maxLoop = Math.max(maxLoop, n);
+      if (n === 3) { faces.push(loop[0], loop[1], loop[2], loop[2]); continue; }
+      if (n === 4) { faces.push(loop[0], loop[1], loop[2], loop[3]); continue; }
+      const c = pos.length / 3;
+      let cx = 0, cy = 0, cz = 0;
+      for (const i of loop) { cx += P[i * 3]; cy += P[i * 3 + 1]; cz += P[i * 3 + 2]; }
+      pos.push(cx / n, cy / n, cz / n);
+      for (let i = 0; i + 2 <= n - (n % 2); i += 2) faces.push(loop[i], loop[i + 1], loop[(i + 2) % n], c);
+      if (n % 2) faces.push(loop[n - 1], loop[0], c, c);
+    }
+  }
+  return { positions: Float32Array.from(pos), quads: Uint32Array.from(faces), holes, unclosed, openEdges, maxLoop };
+}
+// share of edges that are open (one face) or shared by more than two faces
+function surfaceHealth(I, n) {
+  const cnt = new Map();
+  for (let t = 0; t < I.length; t += 3) for (let k = 0; k < 3; k++) {
+    const a = I[t + k], b = I[t + (k + 1) % 3], key = a < b ? a * n + b : b * n + a;
+    cnt.set(key, (cnt.get(key) || 0) + 1);
+  }
+  let bad = 0; for (const c of cnt.values()) if (c !== 2) bad++;
+  return { bad: bad / (cnt.size || 1), edges: cnt.size };
+}
 function compact(P, I) {
   const map = new Int32Array(P.length / 3).fill(-1), keep = [];
   for (const v of I) if (map[v] < 0) { map[v] = keep.length; keep.push(v); }
@@ -304,42 +378,74 @@ async function quadMesher() {
 }
 
 /**
- * The free quad remesh: a clean closed surface (voxel remesh, as retopo), then Instant Meshes lays
- * quads along the shape's flow, xatlas unwraps them (each quad kept whole in one UV island) and the
+ * The free quad remesh: the model's own surface (or a voxel rebuild when it isn't one closed skin),
+ * then Instant Meshes lays quads along the shape's flow, sized to the shape (MeshForge's sizing field), xatlas unwraps them (each quad kept whole in one UV island) and the
  * original colours are baked across. The triangles come in quad pairs (2k, 2k+1) for the OBJ export.
- * data: as retopo, with targetQuads instead of targetTris.
+ * data: as retopo, with targetQuads instead of targetTris; even: true for same-size quads everywhere;
+ * voxel: true to always rebuild the surface from voxels first.
  */
 async function quadRetopo(data, progress) {
   await MS.ready;
   const { P: P0, I: I0 } = data;
   const targetQuads = Math.max(500, Math.min(60000, data.targetQuads | 0));
   const texSize = [512, 1024, 2048, 4096].includes(data.texSize) ? data.texSize : 2048;
-  progress(0.02, 'Rebuilding the surface');
-  // the finest voxel grid meshoptimizer allows: thin parts (a handle, a brim) survive, and the quads smooth the rest
-  const res = VOXEL_MAX;
-  const soup = MS.remesh(I0, P0, 3, res, ['Solve']);
-  const w = weldSoup(soup);
-  const dense = Math.min(w.I.length - w.I.length % 3, Math.max(targetQuads * 6, 40000) * 3);
-  const [r] = MS.simplify(w.I, w.P, 3, dense, 0.01, ['Regularize']);
-  const clean = compact(w.P, r);
-  progress(0.12, 'Laying out quads');
-  const qm = await quadMesher();
+  // 1. the surface to lay quads on: the model's own surface when it is one clean closed skin (so
+  //    fingers, ears and gaps stay exactly as they are), else a voxel rebuild of it
+  progress(0.02, 'Checking the surface');
+  const welded = weldPositions(P0, I0);
+  const health = surfaceHealth(welded.I, welded.P.length / 3);
+  const voxels = () => { progress(0.04, 'Rebuilding the surface'); return weldSoup(MS.remesh(I0, P0, 3, VOXEL_MAX, ['Solve'])); };
+  // adapt: smaller quads where the surface bends tightly (fingers, nose, ears), larger on broad areas
+  const adapt = data.even ? 0 : 1;
   const STAGE = ['Laying out quads', 'Aligning the quad flow', 'Placing the quads', 'Building the quads', 'Building the quads'];
-  // pure-quad output splits every face of the field's mesh into four: ask for a quarter
-  const q = qm.remesh(clean.P, clean.I, {
-    faces: Math.max(64, Math.round(targetQuads / 4)), crease: -1, pureQuad: true, smooth: 2,
-    onProgress: (st, f) => progress(0.12 + 0.18 * Math.min(1, (st + Math.max(0, Math.min(1, f))) / 4), STAGE[st] || STAGE[0]),
-  });
-  if (q.faces < 8) throw new Error("Couldn't lay quads over this shape; try the triangle remesh");
-  // quads -> triangle pairs, keeping each quad's two triangles next to each other
-  const tris = new Uint32Array(q.faces * 6);
-  const Q = q.quads, QP = q.positions;
-  const d2 = (a, b) => (QP[a * 3] - QP[b * 3]) ** 2 + (QP[a * 3 + 1] - QP[b * 3 + 1]) ** 2 + (QP[a * 3 + 2] - QP[b * 3 + 2]) ** 2;
-  for (let f = 0; f < q.faces; f++) {
-    const a = Q[f * 4], b = Q[f * 4 + 1], c = Q[f * 4 + 2], d = Q[f * 4 + 3];
-    const o = f * 6;
-    if (d2(a, c) <= d2(b, d)) tris.set([a, b, c, a, c, d], o); else tris.set([a, b, d, b, c, d], o);
+  const lay = async (src, p0, p1) => {
+    // 2. light enough for the quad solver, still detailed where it matters (error-bounded, so a
+    //    finger keeps its triangles and a flat panel gives them up first)
+    const budget = Math.max(120000, Math.min(260000, targetQuads * 10));
+    let clean = src;
+    if (src.I.length / 3 > budget) {
+      progress(p0, 'Simplifying the surface');
+      const [r] = MS.simplify(src.I, src.P, 3, budget * 3, 0.002, ['Regularize']);
+      clean = compact(src.P, r);
+    }
+    progress(p0 + 0.02, 'Laying out quads');
+    let qm = await quadMesher();
+    // pure-quad output splits every face of the field's mesh into four: ask for a quarter
+    const opts = {
+      faces: Math.max(64, Math.round(targetQuads / 4)), crease: -1, pureQuad: true, smooth: 2, adapt,
+      onProgress: (st, f) => progress(p0 + 0.02 + (p1 - p0 - 0.02) * Math.min(1, (st + Math.max(0, Math.min(1, f))) / 4), STAGE[st] || STAGE[0]),
+    };
+    let q;
+    try { q = qm.remesh(clean.P, clean.I, opts); } catch (e) { quadApi = null; throw e; }
+    if (q.faces < 8) throw new Error("Couldn't lay quads over this shape; try the triangle remesh");
+    // close the small holes the extraction can leave
+    const filled = fillHoles(q.positions, q.quads);
+    // too many, or ones that don't close: the surface has parts too thin for quads this size
+    filled.ok = filled.unclosed === 0 && filled.holes <= Math.max(12, q.faces / 600) && filled.maxLoop <= 24;
+    return filled;
+  };
+  let usedVoxels = !!data.voxel || (!data.surface && health.bad > 0.002), filled, why = usedVoxels ? (data.voxel ? 'asked' : `surface ${health.bad.toFixed(4)}`) : '';
+  if (!usedVoxels) {
+    try { filled = await lay(welded, 0.06, 0.3); } catch (e) { filled = null; why = 'error ' + (e?.message || e); }
+    if (filled && !filled.ok) why = `holes ${filled.holes} (largest ${filled.maxLoop} edges) unclosed ${filled.unclosed}`;
+    if (!filled?.ok && !(data.surface && filled)) usedVoxels = true;  // thin cloth, open or tangled surface: rebuild it closed and try again
   }
+  if (usedVoxels) {
+    filled = await lay(voxels(), 0.08, 0.32);
+  }
+  const qm = await quadMesher();
+  const Q = filled.quads, QP = filled.positions, nFaces = Q.length / 4;
+  // quads -> triangle pairs, keeping each quad's two triangles next to each other (triangles, from
+  // odd holes, go last, so the pairs before them stay aligned)
+  const d2 = (a, b) => (QP[a * 3] - QP[b * 3]) ** 2 + (QP[a * 3 + 1] - QP[b * 3 + 1]) ** 2 + (QP[a * 3 + 2] - QP[b * 3 + 2]) ** 2;
+  const pairs = [], lone = [];
+  for (let f = 0; f < nFaces; f++) {
+    const a = Q[f * 4], b = Q[f * 4 + 1], c = Q[f * 4 + 2], d = Q[f * 4 + 3];
+    if (c === d || a === b || b === c || d === a) { const v = [...new Set([a, b, c, d])]; if (v.length === 3) lone.push(...v); continue; }
+    if (d2(a, c) <= d2(b, d)) pairs.push(a, b, c, a, c, d); else pairs.push(a, b, d, b, c, d);
+  }
+  const tris = Uint32Array.from([...pairs, ...lone]);
+  const quadCount = pairs.length / 6;
   if (QP.length / 3 > 4e6) throw new Error('Too many vertices; pick fewer quads');
   // smooth normals on the welded quad mesh (so UV seams don't show as shading seams)
   const Nw = vertexNormals(QP, tris);
@@ -356,11 +462,11 @@ async function quadRetopo(data, progress) {
   const img = bake(data, V, N, UV, IX, texSize, progress, 0.4, 0.92);
   // valence check: share of vertices with four quads around them (interior)
   const val = new Uint16Array(QP.length / 3);
-  for (const v of Q) val[v]++;
+  for (let f = 0; f < nFaces; f++) for (let k = 0; k < 4; k++) if (k < 3 || Q[f * 4 + 3] !== Q[f * 4 + 2]) val[Q[f * 4 + k]]++;
   let reg = 0; for (const x of val) if (x === 4) reg++;
   progress(1, 'Done');
   return {
-    result: { P: V, N, UV, I: IX, tex: { w: texSize, h: texSize, data: img }, triangles: IX.length / 3, quads: q.faces, vertices: V.length / 3, regular: reg / (val.length || 1) },
+    result: { P: V, N, UV, I: IX, tex: { w: texSize, h: texSize, data: img }, triangles: IX.length / 3, quads: quadCount, holes: filled.holes, vertices: V.length / 3, regular: reg / (val.length || 1), source: usedVoxels ? 'voxels' : 'surface', why, adaptive: !!adapt },
     transfer: [V.buffer, N.buffer, UV.buffer, IX.buffer, img.buffer],
   };
 }

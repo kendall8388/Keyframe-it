@@ -32,7 +32,7 @@ function imageData(tex) {
  * detail (voxel density ×), quads (a quad count: lay quads that follow the shape instead, with Instant
  * Meshes), onProgress }. Returns { before, after, quads?, texSize, wasRigged, undo(), commit() }.
  */
-export async function remeshModel({ triangles = 30000, texSize = 2048, detail, quads = 0, onProgress = null } = {}) {
+export async function remeshModel({ triangles = 30000, texSize = 2048, detail, quads = 0, even = false, voxel = false, surface = false, onProgress = null } = {}) {
   const root = S.currentModel;
   need(root, 'No model is open');
   const geo = gatherGeometry(root);  // rest-pose positions in root space, skinned or not
@@ -64,7 +64,7 @@ export async function remeshModel({ triangles = 30000, texSize = 2048, detail, q
   const transfer = [P.buffer, UV.buffer, I.buffer, M.buffer, ...textures.filter(Boolean).map(t => t.data.buffer)];
   const data = { P, I, UV: hasUV ? UV : null, M, textures, colors, texSize, detail };
   const r = quads
-    ? await run('quadRetopo', { ...data, targetQuads: quads }, { onProgress, transfer })
+    ? await run('quadRetopo', { ...data, targetQuads: quads, even, voxel, surface }, { onProgress, transfer })
     : await run('retopo', { ...data, targetTris: triangles }, { onProgress, transfer });
 
   // the new mesh
@@ -106,7 +106,7 @@ export async function remeshModel({ triangles = 30000, texSize = 2048, detail, q
   S.dirty = true;
   return {
     ok: true, before, after: r.triangles, vertices: r.vertices, texSize: r.tex.w, wasRigged,
-    ...(r.quads ? { quads: r.quads, regular: Math.round(r.regular * 1000) / 1000 } : {}),
+    ...(r.quads ? { quads: r.quads, regular: Math.round(r.regular * 1000) / 1000, source: r.source, why: r.why, holes: r.holes, adaptive: r.adaptive } : {}),
     undo() {
       root.remove(mesh);
       for (const k of old.kids) root.add(k);

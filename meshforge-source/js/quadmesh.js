@@ -68,7 +68,8 @@ export async function loadQuadMesh(source, { onProgress, log } = {}) {
     /**
      * opts: faces (target face count, default 1/16 of the input vertices), crease (degrees, -1 = off),
      * pureQuad (default true), boundaries (align to open edges, default true), smooth (passes, default 2),
-     * extrinsic (default true), onProgress(stage 0..4, fraction).
+     * extrinsic (default true), adapt (0 = even quads; 1 = smaller quads where the surface bends tightly,
+     * larger on flat areas, same total), onProgress(stage 0..4, fraction).
      */
     remesh(positions, indices, opts = {}) {
       if (broken) throw new Error('Instant Meshes failed earlier; load it again');
@@ -82,7 +83,8 @@ export async function loadQuadMesh(source, { onProgress, log } = {}) {
       let n;
       try {
         n = X.im_run(pv, nv, pf, nf, Math.round(opts.faces || nv / 16), opts.crease ?? -1,
-          opts.pureQuad === false ? 0 : 1, opts.boundaries === false ? 0 : 1, opts.smooth ?? 2, opts.extrinsic === false ? 0 : 1);
+          opts.pureQuad === false ? 0 : 1, opts.boundaries === false ? 0 : 1, opts.smooth ?? 2, opts.extrinsic === false ? 0 : 1,
+          opts.adapt ?? 0);
       } catch (e) {
         broken = true;  // the C++ state can't be trusted after an abort
         throw new Error(failure || e.message);
@@ -97,6 +99,8 @@ export async function loadQuadMesh(source, { onProgress, log } = {}) {
       for (let f = 0; f < n; f++) if (quads[f * 4 + 2] === quads[f * 4 + 3]) tri++;
       return { positions: outPos, quads, faces: n, triangles: tri, scale: X.im_scale() };
     },
+    /** Tune the sizing field (multiples of the even quad size): R patch radius, lo/hi how much smaller/larger quads may get, grade how fast size may change. */
+    setSizing({ R = 1, lo = 6, hi = 2, grade = 0.4, gamma = 1.6 } = {}) { X.im_set_sizing?.(R, lo, hi, grade, gamma); },
     /**
      * UV-unwrap triangles (xatlas). pairs: triangles 2k and 2k+1 (a quad) stay in one chart.
      * Returns { xref (output vertex -> input vertex), uv (0..1, v down the atlas), index }.

@@ -283,7 +283,7 @@ const api = {
   async remeshModel(opts = {}) {
     model();
     const { remeshModel } = await import('./retopo.js');
-    const r = await remeshModel({ triangles: opts.triangles || 30000, quads: opts.quads || 0, texSize: opts.texSize || 2048 });
+    const r = await remeshModel({ triangles: opts.triangles || 30000, quads: opts.quads || 0, even: !!opts.even, voxel: opts.source === 'voxels', surface: opts.source === 'surface', texSize: opts.texSize || 2048 });
     r.commit();
     (await import('./viewer.js')).applyLighting();
     (await import('./inspect.js')).refreshCounts(S.currentModel);
@@ -353,7 +353,7 @@ const METHODS = [
   ['flexTest', '()', 'A clip bending each limb, the spine, head and tail in turn (not saved). The quickest way to see bad weights.'],
   ['motionPresets / buildPresetAnimation', '() / ({kind, speed, stride, arms, bounce, tail, name})', 'Free ready-made motion fitted to this rig: walk, run, idle (bipeds, four-legged rigs, tails) and punch, swipe, kick, hit, jump, death, taunt (two-legged rigs).'],
   ['reduceModel', '({triangles, maxTexture})', 'Free polygon reduction in the browser (and optional texture downsizing); UVs, textures, weights and animations carry over. Then saveProject({asNew:true}).'],
-  ['remeshModel', '({triangles, quads, texSize})', 'Free remesh: one clean, even mesh with fresh UVs and the texture baked across (drops any rig). quads (e.g. 12000) lays quads that follow the shape instead (Instant Meshes; edge loops around limbs, better bends; exportFile OBJ quads recovers them); else triangles. Then saveProject({asNew:true}).'],
+  ['remeshModel', '({triangles, quads, even, texSize})', 'Free remesh: one clean mesh with fresh UVs and the texture baked across (drops any rig). quads (e.g. 12000) lays quads that follow the shape (Instant Meshes; edge loops around limbs and fingers; smaller quads where the surface bends tightly, larger on broad areas; even:true for one size everywhere; exportFile obj-quads recovers them); else even triangles. The result says source: surface (the model\'s own surface) or voxels (rebuilt first because parts were too thin for quads). Then saveProject({asNew:true}).'],
   ['addProp', '({name, parent, select, grow, hold, holdAt})', 'A rigid prop bone (axe, sword, shield, lantern) under parent: on the rig draft if one is open (where hold/holdAt can move it into the hand first), else on the bound rig.'],
   ['addPropBone', '({name, parent, select})', 'On a rigged model (MeshForge or Meshy): add a rigid prop bone. select: {box:{min,max}} | {sphere:{center,radius}} | {capsule:{a,b,radius}} | {piece:[x,y,z]}, optional minus.'],
   ['paintWeights / weightSummary', '({bone, center, radius, amount, mode}) / ()', 'Fix skinning by hand: add/remove a bone\'s influence in a sphere, or smooth.'],

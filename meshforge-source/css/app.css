@@ -687,7 +687,7 @@ select.vbtn { width: auto; padding: 8px 10px; }
 /* rig panel: notices that need a decision (heavy mesh, stray weights) */
 .epHint2.rgWarn { color: var(--text); background: color-mix(in srgb, #f5a524 14%, transparent); border: 1px solid color-mix(in srgb, #f5a524 45%, transparent); border-radius: 8px; padding: 7px 9px; }
 .epHint2.rgOk { color: var(--text); background: color-mix(in srgb, #3ccf7a 12%, transparent); border: 1px solid color-mix(in srgb, #3ccf7a 40%, transparent); border-radius: 8px; padding: 7px 9px; }
-#rmCustomRow[hidden], #rmFree[hidden], #rmMeshy[hidden], #rgPolyHint[hidden], #rgPolyGo[hidden], #rgFix[hidden], #rgMvTailRow[hidden] { display: none; }
+#rmCustomRow[hidden], #rmRtSpreadRow[hidden], #rmFree[hidden], #rmMeshy[hidden], #rgPolyHint[hidden], #rgPolyGo[hidden], #rgFix[hidden], #rgMvTailRow[hidden] { display: none; }
 /* progress pill for background jobs (js/busy.js) */
 #busyPill { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 999px; background: var(--panel); color: var(--text); border: 1px solid var(--border); box-shadow: 0 8px 24px -10px rgba(0,0,0,.6); font-size: 12.5px; }
 #busyPill[hidden] { display: none; }

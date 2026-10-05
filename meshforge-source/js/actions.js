@@ -198,21 +198,22 @@ async function previewReduce(j, { triangles = 0, maxTexture = 0 } = {}) {
 }
 
 /** Free remesh with a preview (even topology, new UVs, texture baked). */
-async function previewRemesh(j, { triangles = 30000, quads = 0, texSize = 2048 } = {}) {
+async function previewRemesh(j, { triangles = 30000, quads = 0, even = false, texSize = 2048 } = {}) {
   const { remeshModel } = await import('./retopo.js');
   const { busy } = await import('./busy.js');
   const b = busy('Rebuilding the surface');
   let r;
-  try { r = await remeshModel({ triangles, quads, texSize, onProgress: (p, l) => b.set(p, l) }); } finally { b.done(); }
+  try { r = await remeshModel({ triangles, quads, even, texSize, onProgress: (p, l) => b.set(p, l) }); } finally { b.done(); }
   await viewerChanged(); await animUiReset();
   const { showPreview } = await import('./preview.js');
   return new Promise(resolve => {
     showPreview({
       title: 'Remeshed: check it, then keep or discard',
       detail: r.quads
-        ? `${fmt(r.before)} triangles → ${fmt(r.quads)} quads · new UVs · ${r.texSize}px texture baked`
+        ? `${fmt(r.before)} triangles → ${fmt(r.quads)} quads${r.adaptive ? ' sized to the shape' : ''} · new UVs · ${r.texSize}px texture baked`
         : `${fmt(r.before)} → ${fmt(r.after)} even triangles · new UVs · ${r.texSize}px texture baked`,
-      note: r.wasRigged ? 'The rig and its animations were left out (they belong to the old surface): rig the new mesh after keeping it.' : '',
+      note: [r.source === 'voxels' ? 'Parts of this model are too thin or tangled for quads directly, so its surface was rebuilt first: very thin gaps (between fingers, under a brim) may close.' : '',
+        r.wasRigged ? 'The rig and its animations were left out (they belong to the old surface): rig the new mesh after keeping it.' : ''].filter(Boolean).join(' '),
       onKeep: async () => {
         r.commit();
         const job = await saveCopy(r.quads ? `${baseName(j)} (quads ${Math.max(1, Math.round(r.quads / 1000))}k)` : `${baseName(j)} (remeshed ${Math.max(1, Math.round(r.after / 1000))}k)`, r.quads ? 'Quad remeshed in MeshForge' : 'Remeshed in MeshForge');
@@ -243,7 +244,7 @@ function openRemeshModal(j) {
     quads: [[25000, 'Detailed (25k)', 0], [12000, 'Medium (12k), good for rigging', 1], [5000, 'Game (5k)', 0], [2000, 'Low (2k)', 0]],
   };
   const rmNotes = {
-    quads: 'Lays clean quads over the whole surface that follow its shape (rings around arms and legs, like a hand retopo; Instant Meshes, run on this device), unwraps fresh UVs and bakes the original colours onto them. Quads bend evenly at elbows and knees. The GLB stores each quad as two triangles; <b>OBJ — quads</b> in ⬇ Downloads gives you the quads back exactly. Fine details narrower than a quad soften, and a rig has to be redone.',
+    quads: 'Lays clean quads over the surface that follow its shape (rings around arms, legs and fingers, like a hand retopo; Instant Meshes, run on this device), unwraps fresh UVs and bakes the original colours onto them. Quads are smaller where the shape needs them (fingers, face, ears) and larger on broad areas. The GLB stores each quad as two triangles; <b>OBJ — quads</b> in ⬇ Downloads gives you the quads back exactly. A rig has to be redone.',
     tris: 'Rebuilds the whole surface as one clean, even triangle mesh (like a voxel remesh in Blender), unwraps fresh UVs and bakes the original colours onto them. Fine details narrower than a triangle soften, and a rig has to be redone.',
   };
   let rtKind = 'quads';
@@ -262,6 +263,7 @@ function openRemeshModal(j) {
        <div class="seg" id="rmRtKind" role="radiogroup" aria-label="Faces"><button data-v="quads" class="on">Quads</button><button data-v="tris">Triangles</button></div>
        <div class="rmNote" id="rmRtNote"></div>
        <div class="mrow"><span id="rmRtLabel">Quads</span> <select id="rmRtCount"></select></div>
+       <div class="mrow" id="rmRtSpreadRow">Quad size <select id="rmRtSpread"><option value="fit" selected>Fit the shape (small on fingers and face)</option><option value="even">Even everywhere</option></select></div>
        <div class="mrow">Texture <select id="rmRtTex"><option value="1024">1024 px</option><option value="2048" selected>2048 px</option><option value="4096">4096 px (slow)</option></select></div>
      </div>
      <div id="rmMeshy" hidden>
@@ -289,7 +291,7 @@ function openRemeshModal(j) {
           await previewReduce(j, { triangles: t || 0, maxTexture: parseInt($('rmTex').value) || 0 });
         } else {
           const n = parseInt($('rmRtCount').value), quads = rtKind === 'quads';
-          await previewRemesh(j, { ...(quads ? { quads: n } : { triangles: n }), texSize: parseInt($('rmRtTex').value) });
+          await previewRemesh(j, { ...(quads ? { quads: n, even: $('rmRtSpread').value === 'even' } : { triangles: n }), texSize: parseInt($('rmRtTex').value) });
         }
       } catch (e) { toast((who === 'free' ? 'Reduce' : 'Remesh') + ' failed: ' + e.message); }
     });
@@ -306,6 +308,7 @@ function openRemeshModal(j) {
     $('rmRtKind').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
     $('rmRtNote').innerHTML = rmNotes[v];
     $('rmRtLabel').textContent = v === 'quads' ? 'Quads' : 'Triangles';
+    $('rmRtSpreadRow').hidden = v !== 'quads';
     $('rmRtCount').innerHTML = rmPresets[v].map(([n, l, on]) => `<option value="${n}" ${on ? 'selected' : ''}>${l}</option>`).join('');
   };
   $('rmRtKind').querySelectorAll('button').forEach(b => { b.onclick = () => kind(b.dataset.v); });
