@@ -22,7 +22,7 @@ Version 0.2.1 adds ownership metadata for the official MCP Registry, where the s
 
 Version 0.3.0 adds 18 `puppeteer_*` tools for Sprite Puppeteer: sample and your own characters, camera sets and directions, contact sheets, keyframed moves, and sheet, Godot, Unity, GameMaker, PNG-frame, Spine, GIF and project exports.
 
-Version 0.8.0 adds `meshforge_add_part` and `meshforge_split_objects` (32 `meshforge_*` tools in all). `meshforge_add_part` puts another library model on the open one, such as a tool in a hand, a pack on the back or a hat, riding that joint in every animation and saved with the model. `meshforge_split_objects` separates a generation of several props in one mesh into its own library models, filed under the original. `meshforge_remesh` gains `quads`, a free quad remesh (Instant Meshes, run in the browser) whose quads follow the shape, and `meshforge_export` gains `obj-quads`.
+Version 0.8.0 adds `meshforge_add_part`, `meshforge_set_clip_parts` and `meshforge_split_objects` (33 `meshforge_*` tools in all). `meshforge_add_part` puts another library model on the open one, such as a tool in a hand, a pack on the back or a hat, riding that joint in every animation and saved with the model; `meshforge_set_clip_parts` picks which parts each animation shows, so one model can hold an axe in Chop, a pickaxe in Mine and a load in Carry. Humanoid rigs from `meshforge_start_rig` now get finger and thumb bones and fit T-poses; animation keys take `hands` (open, relaxed, grip, fist) and bones `{curl}`. `meshforge_split_objects` separates a generation of several props in one mesh into its own library models, filed under the original. `meshforge_remesh` gains `quads`, a free quad remesh (Instant Meshes, run in the browser) whose quads follow the shape, and `meshforge_export` gains `obj-quads`.
 
 Version 0.7.0 adds `meshforge_free_arm` (30 `meshforge_*` tools in all): on a rig draft it cuts an arm the model has fused to its body free along the crease and closes both sides, so the arm can be raised without dragging the body. `meshforge_add_prop` can move a prop that stands apart into the hand first (`hold: "hang"` for a lantern or a bag, or `holdAt`), and the skeleton is now fitted to the body alone, ignoring pieces standing beside it.
 
@@ -145,6 +145,7 @@ Example (the example orc, `meshforge_open {model:"Orc"}` first):
 | `meshforge_start_rig` / `meshforge_render_rig` / `meshforge_set_joints` / `meshforge_bind_rig` | Rigging in the browser |
 | `meshforge_free_arm` | Cut an arm fused to the body free before binding |
 | `meshforge_add_part` | Another library model on this one: a tool in a hand, a pack, a hat |
+| `meshforge_set_clip_parts` | Which parts each animation shows (one model, many tools) |
 | `meshforge_split_objects` | Separate the objects in one generation into their own library models |
 | `meshforge_add_prop` | A rigid bone for a held weapon, shield or lantern (draft or bound rig); can move it into the hand |
 | `meshforge_save` / `meshforge_export` | Library entry; .glb file (or .obj with quads) |

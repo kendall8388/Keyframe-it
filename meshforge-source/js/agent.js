@@ -217,7 +217,24 @@ const api = {
   async removeRigJoint(name) { return { ok: true, ...removeJoint(name) }; },
   async addDraftProp(opts = {}) { const r = draftProp(opts); if (r.moved) await reshade(); return r; },
   async addPart(opts = {}) { model(); const P = await import('./parts.js'); const r = await P.addPart(opts); return { ...r, ...P.partInfo(P.findPart(r.part)) }; },
-  async listParts() { model(); const P = await import('./parts.js'); return { ok: true, parts: P.partsOf().map(P.partInfo), slots: Object.fromEntries(Object.entries(P.SLOTS).map(([k, d]) => [k, d.label])) }; },
+  async listParts() {
+    model(); const P = await import('./parts.js'); const { clipParts } = await import('./pose.js');
+    S.mixer?.stopAllAction();
+    const shown = p => S.animClips.filter(c => { const l = clipParts(S.currentModel, c); return !l || l.includes(p.name); }).map(c => c.name);
+    return { ok: true, parts: P.partsOf().map(p => ({ ...P.partInfo(p), shownIn: shown(p) })), slots: Object.fromEntries(Object.entries(P.SLOTS).map(([k, d]) => [k, d.label])) };
+  },
+  async setClipParts(animation, parts) {
+    model();
+    const c = S.animClips.find(x => x.name === animation);
+    need(c, `No animation "${animation}". Animations: ${S.animClips.map(x => x.name).join(', ')}`);
+    need(parts === null || Array.isArray(parts), 'parts: a list of part names (listParts), [] for none, or null to show them all');
+    const { setClipParts } = await import('./pose.js');
+    S.mixer?.stopAllAction(); S.mixer?.uncacheClip(c);
+    const shown = setClipParts(S.currentModel, S.animClips, c, parts);
+    S.dirty = true;
+    const i = S.animClips.indexOf(c); playClip(i);
+    return { ok: true, animation: c.name, parts: shown };
+  },
   async adjustPart(name, change = {}) { model(); const P = await import('./parts.js'); const p = P.findPart(name); need(p, `No part "${name}" (listParts() names them)`); if (change.slot) P.moveToSlot(p, change.slot); P.adjustPart(p, change); return { ok: true, ...P.partInfo(p) }; },
   async splitObjects(opts = {}) {
     model();
@@ -333,25 +350,26 @@ const METHODS = [
   ['generateModel / waitForModel', '({image, model, options, confirmCost}) / (id)', 'Image → 3D on the user\'s fal.ai key (paid unless demo mode: ask first, pass confirmCost:true).'],
   ['getSkeleton', '()', 'Bones with parent, role, joint position and rest aim, in character space.'],
   ['animationGuide', '()', 'How to write an animation spec (aim/rot/root/ease, anatomy tips) plus the skeleton. Read once before buildAnimation.'],
-  ['buildAnimation', '(spec, {replace})', 'Keyframe spec → animation on this rig, played at once. Returns warnings and measurements (feet vs floor, sliding, loop gap).'],
+  ['buildAnimation', '(spec, {replace})', 'Keyframe spec → animation on this rig, played at once (spec.parts: the parts this clip shows; keys can set hands). Returns warnings and measurements (feet vs floor, sliding, loop gap).'],
   ['applyPose', '({bone: {aim|rot}, root})', 'Hold one pose (no clip) to test a pose idea; renderFrame shows it.'],
   ['renderContactSheet', '({animation, samples, views, size})', 'Frames of an animation from the front and side (or views: front, threeQuarter, side, right, left, back, top). The way to judge motion.'],
   ['renderFrame', '({animation, time, view, size})', 'One picture of the model.'],
   ['inspectAnimation', '(name, {samples})', 'Numbers: feet to floor, foot sliding, loop gap, which bones move, hips travel.'],
   ['listAnimations / playAnimation / deleteAnimation / renameAnimation', '…', 'Manage the open model\'s animations.'],
-  ['rigTemplates / startRig', '() / ({template, facing})', 'Rig an unrigged model (or re-rig): humanoid, humanoid_tail, quadruped or chain; facing +z/-z/+x/-x. Joints are fitted to the mesh.'],
+  ['rigTemplates / startRig', '() / ({template, facing, fingers})', 'Rig an unrigged model (or re-rig): humanoid, humanoid_tail, quadruped or chain; facing +z/-z/+x/-x. Joints are fitted to the mesh (T- and A-poses). Humanoids also get finger and thumb bones where the hands show them (fingers:false to skip); a spec key hands:{R:"fist",L:"open"} or a finger {curl:deg} poses them.'],
   ['renderRig', '({views, size, select})', 'The model with the draft joints and a measuring grid (front and side). Prop parts show purple; pass select (same shapes as addDraftProp) to preview a selection in orange before using it.'],
   ['getRigJoints / setRigJoints / addRigJoint / removeRigJoint', '() / ({name:[x,y,z]}, {mirror}) / ({name, parent, at, tip}) / (name)', 'Edit the draft. mirror (default true) moves the left/right twin too.'],
   ['setRigMarkers', '({chin:[x,y], groin:[x,y], elbowR, wristR, kneeR, (…L), tailTip})', 'Place every joint from a few front-view points (character x, y; depth is found from the model). One side is mirrored.'],
   ['stretchCheck / smoothWeightsAt', '(animation, {samples}) / ({center, radius, passes})', 'Where an animation stretches the skin most (spots with the bones involved) / smooth the weights in one spot.'],
   ['splitObjects', '({save?, gap?, objects?, names?})', 'Find the separate objects in the open model (a generation of several props in one mesh). Without save: lists them left to right as seen from the front (index, triangles, center, size). save:true saves each (or just the indices in objects) as its own library model filed under this one; names are their names in the same order. gap: touching | close (default) | loose — how near loose pieces must be to count as one object.'],
+  ['setClipParts', '(animation, parts)', 'Which parts an animation shows: a list of part names (others are hidden in that clip only), [] for none, null for all. Lets one model carry an axe, a pickaxe and a load, each in its own clips. buildAnimation and buildPresetAnimation also take parts: [...] in the spec.'],
   ['addPart / listParts / adjustPart / removePart', '({model, slot, size}) / () / (name, {slot, move, turn, scale}) / (name)', 'Put another library model on the open one: slot hand_r | hand_l | back | head | hip (rides that joint in every animation) or free (beside it; the only choice on an unrigged model). size small | auto | large or a share of the height. adjustPart: move [x,y,z] in model units, turn [x,y,z] degrees, scale ×. Saved with the model (saveProject).'],
   ['freeArm / restoreArm', '({side:"L"|"R", from}) / ({side})', 'Draft, before binding: cut an arm the model has fused to its body (sleeve grown into a robe, arm resting on the side) free along the crease, from the armpit down, closing both sides — so the arm can be raised without dragging the body. from: where the cut starts, as a fraction down the upper arm (0.35).'],
   ['addDraftProp', '({name, parent, select, hold, holdAt})', 'Draft: a prop bone (axe, shield, lantern) under a joint; the selected part moves rigidly with it. hold:"hang" first moves the prop into the hand (its top into the fist, hanging below: a lantern, a bag); holdAt:[x,y,z] picks the point of the prop to put in the fist instead.'],
   ['bindRig', '({method})', 'Build bones and automatic skin weights from the draft: method "heat" (bone heat, as Blender; default) or "nearest". Existing animations are retargeted where possible. Returns a weight check.'],
   ['checkWeights / fixWeights', '() / ()', 'Find skin that follows the wrong limb (a hand moving part of a foot) / hand it to the bone it sits by.'],
   ['flexTest', '()', 'A clip bending each limb, the spine, head and tail in turn (not saved). The quickest way to see bad weights.'],
-  ['motionPresets / buildPresetAnimation', '() / ({kind, speed, stride, arms, bounce, tail, name})', 'Free ready-made motion fitted to this rig: walk, run, idle (bipeds, four-legged rigs, tails) and punch, swipe, kick, hit, jump, death, taunt (two-legged rigs).'],
+  ['motionPresets / buildPresetAnimation', '() / ({kind, speed, stride, arms, bounce, tail, name, parts})', 'Free ready-made motion fitted to this rig: walk, run, idle (bipeds, four-legged rigs, tails) and punch, swipe, kick, hit, jump, death, taunt (two-legged rigs).'],
   ['reduceModel', '({triangles, maxTexture})', 'Free polygon reduction in the browser (and optional texture downsizing); UVs, textures, weights and animations carry over. Then saveProject({asNew:true}).'],
   ['remeshModel', '({triangles, quads, even, texSize})', 'Free remesh: one clean mesh with fresh UVs and the texture baked across (drops any rig). quads (e.g. 12000) lays quads that follow the shape (Instant Meshes; edge loops around limbs and fingers; smaller quads where the surface bends tightly, larger on broad areas; even:true for one size everywhere; exportFile obj-quads recovers them); else even triangles. The result says source: surface (the model\'s own surface) or voxels (rebuilt first because parts were too thin for quads). Then saveProject({asNew:true}).'],
   ['addProp', '({name, parent, select, grow, hold, holdAt})', 'A rigid prop bone (axe, sword, shield, lantern) under parent: on the rig draft if one is open (where hold/holdAt can move it into the hand first), else on the bound rig.'],

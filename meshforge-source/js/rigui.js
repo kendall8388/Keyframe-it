@@ -305,7 +305,7 @@ $('rgClose').onclick = closePanel;
 $('rgPlace').onclick = () => {
   try {
     holdRest(true);
-    startRig({ template: $('rgTemplate').value, facing: $('rgFacing').value });
+    startRig({ template: $('rgTemplate').value, facing: $('rgFacing').value, fingers: $('rgFingers').checked });
     onDraftChange(() => { drawHelpers(); });
     show('rgJointsSec'); fillJointSelect(); drawHelpers(); syncFree();
     toast('Skeleton placed — drag the dots to the right spots (mirroring keeps both sides even)', 'info');

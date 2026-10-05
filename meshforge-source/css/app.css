@@ -834,6 +834,8 @@ select.vbtn { width: auto; padding: 8px 10px; }
 #partDlg .ptRow { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
 #partDlg .ptRow span:first-child { flex: 1; font-weight: 600; }
 #partDlg .ptOn { color: var(--muted); font-size: 12px; }
+#partDlg .ptClips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 2px 8px 8px; font-size: 12px; color: var(--muted); }
+#partDlg .ptClips label { display: inline-flex; align-items: center; gap: 4px; color: var(--text); }
 #partDlg .ptBtns { display: flex; justify-content: flex-end; gap: 8px; }
 #partDlg button:not(.ptItem):not(.ptX) { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel2); color: var(--text); cursor: pointer; font: inherit; }
 #partDlg button.accent { background: var(--accent); border-color: var(--accent); color: #fff; }

@@ -20,8 +20,8 @@ function fakeSession() {
     return { ok: true, method, args }
   } }
 }
-test('68 tools advertise strict input schemas and reject bad requests before browser use', async () => {
-  assert.equal(advertisedTools.length, 68)
+test('69 tools advertise strict input schemas and reject bad requests before browser use', async () => {
+  assert.equal(advertisedTools.length, 69)
   assert.ok(advertisedTools.every(t => !('target' in t) && !('method' in t)))
   const session = fakeSession(), runner = new ToolRunner(session)
   const result = await runner.call('keyframe_build_animation', { spec: { name: 'idle', duration: -2, poses: [] } })
@@ -62,7 +62,7 @@ test('MCP client can discover named tools and receives protocol-valid errors', a
   const [a, b] = InMemoryTransport.createLinkedPair()
   await Promise.all([server.connect(a), client.connect(b)])
   try {
-    assert.equal((await client.listTools()).tools.length, 68)
+    assert.equal((await client.listTools()).tools.length, 69)
     assert.equal((await client.callTool({ name: 'keyframe_call', arguments: { method: 'bad' } })).isError, true)
   } finally { await client.close(); await server.close() }
 })

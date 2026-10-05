@@ -5,7 +5,9 @@
 //
 //   { name, duration, loop, fps?, ground?: 'auto'|'none',
 //     keys: [ { t, ease?, root?: { move: [right, up, forward], turn: {yaw, pitch, roll} },
-//               bones: { <bone>: { aim: [right, up, forward], twist? } | { rot: {yaw, pitch, roll} } } } ] }
+//               hands?: { R: 'open'|'relaxed'|'grip'|'fist'|degrees, L: … },
+//               bones: { <bone>: { aim: [right, up, forward], twist? } | { rot: {yaw, pitch, roll} } | { curl } } } ],
+//     parts?: [names of the parts shown in this clip; the others are hidden] }
 //
 // Directions are in CHARACTER space: +x the character's right, +y up, +z the way it faces.
 // aim points the bone (from its joint toward its child joint) along a direction in that space,
@@ -19,6 +21,10 @@
 // A bone without keys stays in its rest pose; a keyed bone holds its first key before it and its
 // last key after it ({ rest: true } keys the rest pose), and eases between keys. A key's ease shapes
 // the motion INTO that key.
+// curl bends a finger bone toward the palm (degrees, carried by the hand like rot); hands curls every
+// finger of a hand at once (open 0, relaxed 25, grip 80, fist 100; the thumb half as much).
+// parts: a model can carry several parts (an axe, a pickaxe, a bundle of logs); each clip shows only
+// the ones it lists, by scaling the rest to nothing for that clip.
 import * as THREE from 'three';
 import { describe, facing, usableClips } from './anim-import.js';
 
@@ -31,6 +37,7 @@ const EASES = {
   step: x => (x < 1 ? 0 : 1),
 };
 const v3 = a => new THREE.Vector3(+a[0] || 0, +a[1] || 0, +a[2] || 0);
+export const HAND_POSES = { open: 0, relaxed: 25, grip: 80, fist: 100 };
 const r3 = x => Math.round(x * 1000) / 1000;
 const need = (ok, msg) => { if (!ok) throw new Error(msg); };
 
@@ -94,6 +101,26 @@ export function rigInfo(root, clips = []) {
   }
   info.dirLocal = dirLocal;
   info.role = b => roleOfBone.get(b) || (d.spine.includes(b) ? 'spine' : null);
+  // hands with finger bones: which bones curl, and which way the palm faces (root space)
+  info.hands = {};
+  const FINGER = /(thumb|index|middle|ring|pinky|finger)/i;
+  for (const [side, role] of [['R', 'r_hand'], ['L', 'l_hand']]) {
+    const hand = d.byRole.get(role);
+    if (!hand) continue;
+    const fingers = [];
+    hand.traverse(o => { if (o !== hand && boneSet.has(o) && FINGER.test(o.name)) fingers.push(o); });
+    if (!fingers.length) continue;
+    const at = b => d.rest.get(b).p;
+    const f = dirLocal.get(hand).clone().applyQuaternion(d.rest.get(hand).q).normalize();
+    const find = re => fingers.find(b => re.test(b.name) && /1|proximal|base/i.test(b.name)) || fingers.find(b => re.test(b.name));
+    const idx = find(/index/i), pin = find(/pinky|little/i), th = find(/thumb/i);
+    let t = idx && pin ? at(idx).clone().sub(at(pin)) : th ? at(th).clone().sub(at(hand)) : fwd.clone();
+    t.addScaledVector(f, -t.dot(f));
+    if (t.lengthSq() < 1e-10) t = fwd.clone().addScaledVector(f, -fwd.dot(f));
+    t.normalize();
+    const palm = (side === 'R' ? t.clone().cross(f) : f.clone().cross(t)).normalize();
+    info.hands[side] = { hand, fingers, palm, thumbs: new Set(fingers.filter(b => /thumb/i.test(b.name))) };
+  }
   info.hips = d.hips;
   info.tops = d.bones.filter(b => !boneSet.has(b.parent));
   // feet for grounding: toes if the rig has them, else feet
@@ -171,6 +198,16 @@ export function checkSpec(I, input) {
     const ease = k.ease == null ? 'easeInOut' : String(k.ease);
     need(EASES[ease], `keys[${i}].ease "${ease}" — use one of ${Object.keys(EASES).join(', ')}`);
     const bones = {};
+    // hands: every finger of a hand at once
+    if (k.hands && typeof k.hands === 'object') {
+      for (const [side, how] of Object.entries(k.hands)) {
+        const H = I.hands[String(side).toUpperCase().slice(0, 1)];
+        if (!H) { warnings.push(`keys[${i}].hands.${side}: this rig has no finger bones on that hand`); continue; }
+        const deg = typeof how === 'number' ? how : HAND_POSES[String(how)];
+        need(Number.isFinite(deg), `keys[${i}].hands.${side} must be ${Object.keys(HAND_POSES).join(', ')} or degrees`);
+        for (const b of H.fingers) bones[b.name] = { curl: H.thumbs.has(b) ? deg * 0.45 : deg };
+      }
+    }
     for (const [bn, v] of Object.entries(k.bones || {})) {
       const b = I.byName.get(bn) || [...I.byName.values()].find(x => x.name.toLowerCase() === bn.toLowerCase());
       if (!b) { unknown.add(bn); continue; }
@@ -184,8 +221,11 @@ export function checkSpec(I, input) {
         need(typeof rot === 'object' && ['yaw', 'pitch', 'roll'].every(a => rot[a] == null || Number.isFinite(+rot[a])),
           `keys[${i}].bones.${bn}.rot must be { yaw, pitch, roll } in degrees`);
         bones[b.name] = { rot: { yaw: +rot.yaw || 0, pitch: +rot.pitch || 0, roll: +rot.roll || 0 } };
+      } else if (v.curl != null) {
+        need(Number.isFinite(+v.curl), `keys[${i}].bones.${bn}.curl must be degrees`);
+        bones[b.name] = { curl: +v.curl };
       } else if (v.rest) bones[b.name] = { rest: true };
-      else throw new Error(`keys[${i}].bones.${bn} needs aim, rot or rest:true`);
+      else throw new Error(`keys[${i}].bones.${bn} needs aim, rot, curl or rest:true`);
     }
     let root = null;
     if (k.root) {
@@ -198,7 +238,12 @@ export function checkSpec(I, input) {
   }).sort((a, b) => a.t - b.t);
   if (unknown.size) warnings.push(`Unknown bones ignored: ${[...unknown].join(', ')}. Bones: ${I.bones.map(b => b.name).join(', ')}`);
   const loop = !!input.loop;
-  return { spec: { name, duration, loop, fps, ground, keys }, warnings };
+  let parts = null;
+  if (input.parts != null) {
+    need(Array.isArray(input.parts) && input.parts.every(x => typeof x === 'string'), 'parts must be a list of part names (listParts)');
+    parts = input.parts;
+  }
+  return { spec: { name, duration, loop, fps, ground, keys, parts }, warnings };
 }
 
 // per-bone tracks of local rotations at the bone's own key times
@@ -256,6 +301,15 @@ function resolve(I, spec) {
         let W = new THREE.Quaternion().setFromUnitVectors(d0, d1).multiply(cand);
         if (v.twist) W = new THREE.Quaternion().setFromAxisAngle(d1, v.twist * DEG).multiply(W);
         q = Wp.invert().multiply(W);
+      } else if (v?.curl != null) {
+        // bend toward the palm, about the axis across the finger, in the bone's own frame
+        const side = Object.values(I.hands).find(h => h.fingers.includes(b));
+        const dir = I.dirLocal.get(b).clone().applyQuaternion(Wr).normalize();
+        const palm = side ? side.palm : I.up.clone().negate();
+        let axis = dir.clone().cross(palm);
+        if (axis.lengthSq() < 1e-8) axis = I.right.clone();
+        axis.normalize().applyQuaternion(Wr.clone().invert());
+        q = restQ(b).clone().multiply(new THREE.Quaternion().setFromAxisAngle(axis, v.curl * DEG));
       } else {
         let R = v?.rot ? eulerQuat(I, v.rot) : new THREE.Quaternion();  // rest:true = no turn
         if (b === I.hips && k.root?.turn) R = eulerQuat(I, k.root.turn).multiply(R);
@@ -347,9 +401,53 @@ export function buildClip(root, clips, input) {
       out.push(new THREE.VectorKeyframeTrack(`${b.name}.scale`, [0, spec.duration], [...s.toArray(), ...s.toArray()]));
     }
   }
+  if (spec.parts) out.push(...partTracks(root, clips, spec.parts, spec.duration));
   const clip = new THREE.AnimationClip(spec.name, spec.duration, out);
-  clip.userData = { spec: input, madeBy: 'meshforge-pose' };
+  clip.userData = { spec: input, madeBy: 'meshforge-pose', ...(spec.parts ? { parts: spec.parts } : {}) };
   return { clip, warnings, spec };
+}
+
+// ---------- parts shown per clip ----------
+// The parts on a model (parts.js: groups named part_…). A clip shows the ones it lists and scales the
+// others to nothing: one model can then carry an axe for chopping, a pickaxe for mining and a bundle
+// of logs for carrying, each only in its own animations. Plain node scale tracks, so game engines
+// play it as is.
+const isPartNode = o => /^part_/.test(o.name || '') && !o.isBone;
+export function modelParts(root) { const out = []; root.traverse(o => { if (isPartNode(o) && !(o.parent && isPartNode(o.parent))) out.push(o); }); return out; }
+// the part's real size: from any clip that shows it, else as it stands (unless a clip has it hidden)
+function partScale(part, clips) {
+  for (const c of clips) {
+    const t = c.tracks.find(k => k.name === `${part.name}.scale`);
+    if (t && Math.abs(t.values[0]) > 1e-6) return new THREE.Vector3().fromArray(t.values);
+  }
+  return part.scale.lengthSq() > 1e-12 ? part.scale.clone() : new THREE.Vector3(1, 1, 1);
+}
+function partTracks(root, clips, shown, duration) {
+  const want = new Set(shown);
+  return modelParts(root).map(p => {
+    const v = want.has(p.name) || want.has(p.name.replace(/^part_/, '')) ? partScale(p, clips) : new THREE.Vector3(0, 0, 0);
+    return new THREE.VectorKeyframeTrack(`${p.name}.scale`, [0, duration], [...v.toArray(), ...v.toArray()]);
+  });
+}
+/** Which parts a clip shows: a list of names, or null when it doesn't choose (all of them). */
+export function clipParts(root, clip) {
+  const tr = clip.tracks.filter(k => /^part_/.test(k.name) && k.name.endsWith('.scale'));
+  if (!tr.length) return null;
+  return tr.filter(k => Math.abs(k.values[0]) > 1e-6).map(k => k.name.replace(/\.scale$/, ''));
+}
+/** Set the parts a clip shows (null: stop choosing, show them all). Changes the clip in place. */
+export function setClipParts(root, clips, clip, shown) {
+  const sizes = new Map(modelParts(root).map(p => [p.name, partScale(p, clips)]));
+  clip.tracks = clip.tracks.filter(k => !(/^part_/.test(k.name) && k.name.endsWith('.scale')));
+  if (shown) {
+    const want = new Set(shown);
+    for (const p of modelParts(root)) {
+      const v = want.has(p.name) || want.has(p.name.replace(/^part_/, '')) ? sizes.get(p.name) : new THREE.Vector3(0, 0, 0);
+      clip.tracks.push(new THREE.VectorKeyframeTrack(`${p.name}.scale`, [0, clip.duration], [...v.toArray(), ...v.toArray()]));
+    }
+  }
+  if (clip.userData) clip.userData.parts = shown || undefined;
+  return clipParts(root, clip);
 }
 
 // ---------- checking a clip ----------

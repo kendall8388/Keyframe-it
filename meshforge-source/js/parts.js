@@ -8,7 +8,7 @@ import { S } from './state.js';
 import { $, esc, toast } from './util.js';
 import { applyLighting, loader, tc } from './viewer.js';
 import { jobsById } from './library.js';
-import { rigInfo } from './pose.js';
+import { clipParts, rigInfo, setClipParts } from './pose.js';
 
 const need = (ok, msg) => { if (!ok) throw new Error(msg); };
 const r3 = x => Math.round(x * 1000) / 1000;
@@ -110,6 +110,7 @@ function place(root, info, pivot, slot, k, psize, upright) {
 export async function addPart({ model, slot, size = 'auto' } = {}) {
   const root = S.currentModel;
   need(root, 'Open a model first');
+  S.mixer?.stopAllAction();  // parts are placed on the rest pose, at their real size
   const j = jobsById[model] || Object.values(jobsById).find(x => x.name === model || x.original_name === model);
   need(j, `No library model "${model}"`);
   need(j.files?.glb, `"${j.name || j.original_name}" has no 3D model yet`);
@@ -139,6 +140,8 @@ export async function addPart({ model, slot, size = 'auto' } = {}) {
     place(root, info, pivot, slot, (frac * H) / (Math.max(psize.x, psize.y, psize.z) || 1), psize, true);
   });
   applyLighting();
+  // animations that choose their parts don't show a new one until told to
+  for (const c of S.animClips) if (clipParts(root, c)) c.tracks.push(new THREE.VectorKeyframeTrack(`${pivot.name}.scale`, [0, c.duration], [0, 0, 0, 0, 0, 0]));
   S.dirty = true;
   return { ok: true, part: pivot.name, slot, bone: bone?.name || null, size: r3(typeof size === 'number' ? size : def.size * (SIZES[size] || 1)) };
 }
@@ -159,6 +162,8 @@ export function moveToSlot(part, slot) {
 }
 export function removePart(part) {
   if (tc.object === part) { tc.detach(); tc.enabled = false; }
+  S.mixer?.stopAllAction();
+  for (const c of S.animClips) c.tracks = c.tracks.filter(k => k.name !== `${part.name}.scale`);
   part.parent?.remove(part);
   part.traverse(o => { if (o.isMesh) { o.geometry?.dispose(); } });
   S.dirty = true;
@@ -189,6 +194,7 @@ function holdRest(on) {
 }
 export function editPart(part) {
   closeBar();
+  S.mixer?.stopAllAction();  // a clip that hides this part would keep it at nothing
   editing = part;
   holdRest(true);
   tc.enabled = true;
@@ -243,7 +249,7 @@ export function openPartsDialog() {
   el.innerHTML = `<div class="ptBox" role="dialog" aria-modal="true" aria-label="Add a part">
     <div class="ptHead"><b>Add a part</b><button type="button" class="ptX" aria-label="Close">✕</button></div>
     <div class="ptHint">Put another model from your library on this one${info ? ': a tool in a hand, a pack on the back, a hat. It moves with that joint in every animation.' : '. This model has no rig, so the part stands beside it (rig it to put things in its hands).'}</div>
-    ${have.length ? `<div class="ptSec">On this model</div><div class="ptHave">${have.map(p => `<div class="ptRow"><span>${esc(p.name.replace(/^part_/, '').replace(/_/g, ' '))}</span><span class="ptOn">${esc(p.parent?.isBone ? p.parent.name : 'beside it')}</span><button type="button" data-edit="${esc(p.name)}">Adjust</button><button type="button" data-del="${esc(p.name)}">Remove</button></div>`).join('')}</div>` : ''}
+    ${have.length ? `<div class="ptSec">On this model</div><div class="ptHave">${have.map(p => `<div class="ptRow"><span>${esc(p.name.replace(/^part_/, '').replace(/_/g, ' '))}</span><span class="ptOn">${esc(p.parent?.isBone ? p.parent.name : 'beside it')}</span><button type="button" data-edit="${esc(p.name)}">Adjust</button><button type="button" data-del="${esc(p.name)}">Remove</button></div>${clipBoxes(root, p)}`).join('')}</div>` : ''}
     <div class="ptSec">From your library</div>
     <div class="ptGrid">${jobs.length ? jobs.map(x => `<button type="button" class="ptItem" data-id="${x.id}"><img alt="" loading="lazy" src="${x.files.thumbnail ? `/api/jobs/${x.id}/file/${x.files.thumbnail}` : ''}"><span>${esc(x.name || x.original_name || 'model')}</span></button>`).join('') : '<div class="ptHint">Your library has no other models yet. Generate the tool or pack as its own model first.</div>'}</div>
     <div class="ptOpts"><label>Put it <select class="ptSlot">${slots.map(([k, d], i) => `<option value="${k}" ${i === 0 ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select></label>
@@ -261,7 +267,17 @@ export function openPartsDialog() {
     el.querySelector('.ptAdd').disabled = false;
   });
   el.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { const p = findPart(b.dataset.edit); close(); if (p) editPart(p); });
-  el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const p = findPart(b.dataset.del); if (p) removePart(p); b.closest('.ptRow').remove(); toast('Part removed'); });
+  el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const p = findPart(b.dataset.del); if (p) removePart(p); const row = b.closest('.ptRow'); if (row.nextElementSibling?.classList.contains('ptClips')) row.nextElementSibling.remove(); row.remove(); toast('Part removed'); });
+  // which animations show each part: one model can carry an axe for chopping and a load for carrying
+  el.querySelectorAll('[data-clip]').forEach(b => b.onchange = () => {
+    const clip = S.animClips[+b.dataset.clip];
+    if (!clip) return;
+    const cur = new Set(clipParts(root, clip) ?? partsOf(root).map(p => p.name));
+    if (b.checked) cur.add(b.dataset.part); else cur.delete(b.dataset.part);
+    S.mixer?.stopAllAction(); S.mixer?.uncacheClip(clip);
+    setClipParts(root, S.animClips, clip, [...cur]);
+    S.dirty = true;
+  });
   el.querySelector('.ptSave')?.addEventListener('click', async () => {
     try { close(); const { saveModel } = await import('./persist.js'); const job = await saveModel({ label: 'Parts added in MeshForge' }); toast(`Saved as "${job.name || job.original_name}"`, 'ok'); }
     catch (e) { toast(e.message); }
@@ -276,6 +292,11 @@ export function openPartsDialog() {
       toast('Drag the arrows to place it; Turn and Size are in the bar', 'ok');
     } catch (e) { toast(e.message); btn.disabled = false; btn.textContent = 'Add part'; }
   };
+}
+
+function clipBoxes(root, part) {
+  if (!S.animClips?.length) return '';
+  return `<div class="ptClips"><span>Shown in</span>${S.animClips.map((c, i) => { const l = clipParts(root, c); return `<label><input type="checkbox" data-part="${esc(part.name)}" data-clip="${i}" ${!l || l.includes(part.name) ? 'checked' : ''}>${esc(c.name)}</label>`; }).join('')}</div>`;
 }
 
 // a camera-facing check for agents: where the part sits, in the model's own units

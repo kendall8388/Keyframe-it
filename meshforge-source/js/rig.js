@@ -335,14 +335,25 @@ function fitHumanoid(pts, H, tris = null) {
     const depth = Math.max(...zs) - Math.min(...zs), full = Math.max(...all) - Math.min(...all);
     if (depth > 0.45 * full) { crotch = y; found = true; break; }
   }
+  // arms held out (T- or A-pose): skin far out to the sides above the waist. The chest slice there
+  // takes in the arms, so the neck is searched above them, and the arm search reaches up to them.
+  let armTop = -Infinity, armBottom = Infinity;
+  {
+    const far = [];
+    for (let i = 0; i < X.length; i++) if (Math.abs(X[i] - cx) > 0.3 * H && Y[i] > crotch + 0.1 * H) far.push(Y[i]);
+    if (far.length > 40) { armTop = quantile(far, 0.9); armBottom = quantile(far, 0.1); }
+  }
+  const tPose = Number.isFinite(armTop) && armTop - armBottom < 0.15 * H;  // arms held out level
+  if (!tPose) { armTop = -Infinity; armBottom = Infinity; }  // otherwise the arm search is as before
   // neck: the narrowest centre slice between the chest and the head
   let neckY = 0.82 * H, best = Infinity;
-  for (let y = Math.max(crotch + 0.2 * H, 0.6 * H); y < 0.93 * H; y += 0.01 * H) {
+  for (let y = Math.max(crotch + 0.2 * H, 0.6 * H, armTop - 0.01 * H); y < 0.93 * H; y += 0.01 * H) {
     const w = centreHalf(band(y, y + 0.012 * H));
     if (w > 0 && w < best) { best = w; neckY = y; }
   }
   const topY = Math.max(...Y);
-  const chestIdx = band(neckY - 0.12 * H, neckY - 0.06 * H);
+  // the chest's width: just under level arms (a slice through them takes them in), else below the neck
+  const chestIdx = tPose ? band(armBottom - 0.08 * H, armBottom - 0.02 * H) : band(neckY - 0.12 * H, neckY - 0.06 * H);
   const torsoHalf = centreHalf(chestIdx) || 0.12 * H;
   const shoulderY = neckY - 0.04 * H;
   const zc = idx => (idx.length ? zMid(idx) : 0);
@@ -368,7 +379,7 @@ function fitHumanoid(pts, H, tris = null) {
     const search = (list, maxReach = reach) => {
       let best = null, far = -Infinity;
       for (const [x, y, z] of list) {
-        if (y < crotch * 0.8 * (maxReach > reach ? 0.5 : 1) || y > shoulderY + 0.02 * H) continue;
+        if (y < (tPose ? armBottom - 0.08 * H : crotch * 0.8 * (maxReach > reach ? 0.5 : 1)) || y > Math.max(shoulderY, armTop) + 0.02 * H) continue;
         const lat = (x - cx) * sign;
         if (lat < shoulderLat * 0.9) continue;
         const d = Math.hypot(x - sh[0], y - sh[1], z - sh[2]);
@@ -385,7 +396,7 @@ function fitHumanoid(pts, H, tris = null) {
     let fist = null, medial = null;
     if (core) {
       // "thick" relative to this arm: under half its deepest point is a fin, a spike or a strap
-      const region = core.filter(([x, y]) => (x - cx) * sign > shoulderLat * 0.9 && y > crotch * 0.4 && y < shoulderY + 0.05 * H && Math.hypot(x - sh[0], y - sh[1]) < 0.62 * H);
+      const region = core.filter(([x, y]) => (x - cx) * sign > shoulderLat * 0.9 && y > (tPose ? armBottom - 0.08 * H : crotch * 0.4) && y < Math.max(shoulderY, armTop) + 0.05 * H && Math.hypot(x - sh[0], y - sh[1]) < 0.62 * H);
       const dTop = region.reduce((m, v) => Math.max(m, v[3]), 0);
       const vox = region.filter(v => v[3] >= Math.max(2, Math.floor(dTop * 0.45)));
       if (vox.length > 30) {
@@ -471,6 +482,122 @@ function fitHumanoid(pts, H, tris = null) {
     P[`toe${s}_end`] = [P[`foot${s}`][0], 0.015 * H, toeZ];
   }
   return P;
+}
+
+// ---------- fingers ----------
+// The hand between the wrist (P.hand#) and the finger tips (P.hand#_end), read off the surface:
+// slices across the fingers show how many there are (gaps between them), a branch near the wrist on
+// the forward edge is the thumb. Separate fingers get a two-bone chain each (thumb, index, middle,
+// ring, pinky); fingers fused into a mitten get one chain for all four. Returns extra joints
+// [name, parent, end, [x, y, z]] or [] when the hand can't be read (a fist, a glove, a claw).
+const FINGER_NAMES = ['index', 'middle', 'ring', 'pinky'];
+function fitFingers(pts, H, P, s) {
+  const W = new THREE.Vector3(...P[`hand${s}`]), E = new THREE.Vector3(...P[`hand${s}_end`]);
+  const d = E.clone().sub(W), L = d.length();
+  if (L < 0.03 * H) return [];
+  d.normalize();
+  const n = pts.length / 3, p = new THREE.Vector3();
+  const gather = () => {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      p.set(pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]);
+      const v = p.clone().sub(W), along = v.dot(d);
+      if (along < -0.1 * L || along > L * 1.08) continue;
+      const rad = v.clone().addScaledVector(d, -along).length();
+      if (rad > 0.75 * L) continue;
+      out.push({ p: p.clone(), along, v });
+    }
+    return out;
+  };
+  let hand = gather();
+  if (hand.length < 60) return [];
+  // the hand tip is one far point (often a fingertip off to one side): aim down the middle of the tips instead
+  { const outer = hand.filter(h => h.along > 0.85 * L); if (outer.length >= 8) { const c = new THREE.Vector3(); outer.forEach(h => c.add(h.p)); c.divideScalar(outer.length); const nd = c.sub(W); if (nd.length() > 0.5 * L) { d.copy(nd.normalize()); hand = gather(); } } }
+  if (hand.length < 60) return [];
+  // the hand's frame: d along it, s across the fingers (its width), m through the palm
+  const C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (const h of hand) { const r = h.v.clone().addScaledVector(d, -h.along); const a = r.toArray(); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C[i][j] += a[i] * a[j]; }
+  // power iteration for the main sideways axis
+  let sv = new THREE.Vector3(0, 0, 1).addScaledVector(d, -d.z).normalize();
+  if (sv.lengthSq() < 1e-6) sv = new THREE.Vector3(0, 1, 0).addScaledVector(d, -d.y).normalize();
+  for (let it = 0; it < 30; it++) { const a = sv.toArray(); sv = new THREE.Vector3(...[0, 1, 2].map(i => C[i][0] * a[0] + C[i][1] * a[1] + C[i][2] * a[2])).addScaledVector(d, 0); sv.addScaledVector(d, -sv.dot(d)).normalize(); }
+  if (sv.z < 0 || (Math.abs(sv.z) < 0.3 && sv.y > 0)) sv.negate();  // thumb side: forward
+  const mv = d.clone().cross(sv).normalize();
+  const S = h => h.v.dot(sv), Mv = h => h.v.dot(mv);
+  // clusters across a slice: runs of the s coordinate with gaps between them
+  const clustersAt = (a0, a1) => {
+    const xs = hand.filter(h => h.along >= a0 * L && h.along < a1 * L).map(S).sort((a, b) => a - b);
+    if (xs.length < 8) return [];
+    const width = xs[xs.length - 1] - xs[0], gap = Math.max(0.0035 * H, 0.06 * width);
+    const out = []; let lo = xs[0], prev = xs[0], c = 1;
+    for (let k = 1; k < xs.length; k++) { if (xs[k] - prev > gap) { out.push({ lo, hi: prev, c }); lo = xs[k]; c = 0; } prev = xs[k]; c++; }
+    out.push({ lo, hi: prev, c });
+    return out.filter(q => q.c >= 3);
+  };
+  const extra = [];
+  const centre = (list) => { const c = new THREE.Vector3(); list.forEach(h => c.add(h.p)); return c.divideScalar(Math.max(1, list.length)); };
+  const pick = (a0, a1, slo, shi) => hand.filter(h => h.along >= a0 * L && h.along < a1 * L && S(h) >= slo && S(h) <= shi);
+  // the fingers: the most separate pieces across the outer part of the hand
+  let best = [];
+  for (const a of [0.66, 0.74, 0.82, 0.58]) { const c = clustersAt(a, a + 0.06); if (c.length > best.length) best = c; }
+  // the thumb: a piece on the forward edge part-way up, apart from the rest of the hand
+  let thumb = null;
+  for (const a of [0.3, 0.38, 0.46, 0.22, 0.54]) {
+    const c = clustersAt(a, a + 0.07);
+    if (c.length >= 2) { const t = c[c.length - 1]; if (!best.length || t.lo > best[best.length - 1].hi - 0.01 * H || best.length <= 4) { thumb = { ...t, a }; break; } }
+  }
+  // a thumb counted among the finger pieces (it reaches as far): drop it from the fingers
+  let fingers = best;
+  if (fingers.length >= 5 || (thumb && fingers.length >= 2 && fingers[fingers.length - 1].lo >= thumb.lo - 0.005 * H)) fingers = fingers.slice(0, -1);
+  const hb = `hand${s}`;
+  const taken = new Set();  // points of the fingers already found (never the thumb's)
+  // where the fingers start: going back toward the wrist, the first slice where they've merged
+  let knuckle = 0.55;
+  if (fingers.length >= 3) {
+    for (let a = 0.66; a >= 0.3; a -= 0.03) { if (clustersAt(a, a + 0.04).length < Math.min(3, fingers.length)) { knuckle = a + 0.03; break; } }
+    knuckle = Math.min(0.72, Math.max(0.42, knuckle));
+    // four fingers at most, ordered from the thumb side: index, middle, ring, pinky
+    const fs = fingers.slice(-4).reverse();
+    fs.forEach((f, i) => {
+      const nm = fs.length === 4 ? FINGER_NAMES[i] : ['index', 'middle', 'ring'][i] || `finger${i}`;
+      const own = pick(knuckle - 0.02, 1.1, f.lo - 0.004 * H, f.hi + 0.004 * H);
+      own.forEach(h => taken.add(h));
+      if (own.length < 6) return;
+      const tipBand = own.filter(h => h.along > Math.max(...own.map(o => o.along)) - 0.06 * L);
+      const base = centre(own.filter(h => h.along < (knuckle + 0.08) * L)), tip = centre(tipBand);
+      if (base.distanceTo(tip) < 0.15 * L) return;
+      const mid = base.clone().lerp(tip, 0.5);
+      extra.push([`hand_${nm}1${s}`, hb, false, base.toArray()], [`hand_${nm}2${s}`, `hand_${nm}1${s}`, false, mid.toArray()], [`hand_${nm}${s}_end`, `hand_${nm}2${s}`, true, tip.toArray()]);
+    });
+  } else {
+    // one mitten of fingers
+    const own = pick(0.5, 1.1, -Infinity, thumb ? thumb.lo - 0.003 * H : Infinity);
+    if (own.length >= 10) {
+      const base = centre(own.filter(h => h.along < 0.6 * L)), tip = centre(own.filter(h => h.along > Math.max(...own.map(o => o.along)) - 0.06 * L));
+      if (base.distanceTo(tip) > 0.15 * L) extra.push([`hand_fingers1${s}`, hb, false, base.toArray()], [`hand_fingers2${s}`, `hand_fingers1${s}`, false, base.clone().lerp(tip, 0.5).toArray()], [`hand_fingers${s}_end`, `hand_fingers2${s}`, true, tip.toArray()]);
+    }
+  }
+  if (thumb) {
+    // follow the thumb's piece outward slice by slice, until it ends (or runs into a finger)
+    let cur = thumb, last = pick(thumb.a, thumb.a + 0.07, thumb.lo, thumb.hi).filter(h => !taken.has(h));
+    const own = [...last];
+    for (let a = thumb.a + 0.07; a < 1.05; a += 0.035) {
+      const c = clustersAt(a, a + 0.035).filter(q => q.hi >= cur.lo - 0.004 * H && q.lo <= cur.hi + 0.004 * H);
+      if (!c.length) break;
+      const q = c[c.length - 1], got = pick(a, a + 0.035, q.lo, q.hi).filter(h => !taken.has(h));
+      if (got.length < 3) break;
+      cur = q; last = got; own.push(...got);
+    }
+    if (own.length >= 8) {
+      const tip = centre(last);
+      const base = W.clone().addScaledVector(d, 0.2 * L).addScaledVector(sv, Math.max(0, thumb.lo) * 0.8 + 0.02 * L).add(mv.clone().multiplyScalar(centre(own).clone().sub(W).dot(mv) * 0.5));
+      if (base.distanceTo(tip) > 0.2 * L) {
+        const mid = base.clone().lerp(tip, 0.5);
+        extra.push([`hand_thumb1${s}`, hb, false, base.toArray()], [`hand_thumb2${s}`, `hand_thumb1${s}`, false, mid.toArray()], [`hand_thumb${s}_end`, `hand_thumb2${s}`, true, tip.toArray()]);
+      }
+    }
+  }
+  return extra;
 }
 
 // a tail behind a biped: the part of the model behind the small of the back, below the waist;
@@ -559,7 +686,7 @@ let draft = null;
 export const getDraft = () => draft;
 
 /** Start rigging the model in the viewer from a template. Returns the joints. */
-export function startRig({ template = 'humanoid', facing = '+z' } = {}) {
+export function startRig({ template = 'humanoid', facing = '+z', fingers = true } = {}) {
   const root = S.currentModel;
   need(root, 'No model is open');
   const T = TEMPLATES[template];
@@ -588,9 +715,18 @@ export function startRig({ template = 'humanoid', facing = '+z' } = {}) {
     cx /= n; cz /= n;
     P = { root: [cx, 0, cz], bone1: [cx, H * 0.5, cz], bone1_end: [cx, H, cz] };
   }
+  const joints = T.joints.map(([name, parent, end]) => ({ name, parent, end: !!end, p: new THREE.Vector3(...P[name]) }));
+  // finger bones, where the hands show fingers
+  if (fingers && /^humanoid/.test(template)) {
+    for (const sd of ['L', 'R']) {
+      let ex = [];
+      try { ex = fitFingers(fp, H, P, sd); } catch (e) { console.warn('fingers', e); }
+      for (const [name, parent, end, at] of ex) joints.push({ name, parent, end, p: new THREE.Vector3(...at) });
+    }
+  }
   draft = {
     root, template, facing, F, CF, H, floor, geo, pts,
-    joints: T.joints.map(([name, parent, end]) => ({ name, parent, end: !!end, p: new THREE.Vector3(...P[name]) })),
+    joints,
     props: [],  // { bone, verts: Set of welded ids }
     listeners: new Set(),
   };
@@ -955,6 +1091,12 @@ async function heatAutoWeights(bones, geo, pts, H, cx, hips, propOwner, onProgre
     for (const c of draft?.slices || []) for (let v = 0; v < W; v++) {
       if (c.sideOf.get(posKey(pts, v, H)) !== 1) continue;
       const e = ext.get(comp[v]); if (Math.max(e[1] - e[0], e[3] - e[2], e[5] - e[4]) > 0.15 * H) long.add(comp[v]);
+    }
+    // a long, thin piece (a sleeve, a forearm and hand modelled apart from the shirt, a finger)
+    // runs across joints and has to bend at them: it keeps its own weights
+    for (const [c, e] of ext) {
+      const dims = [e[1] - e[0], e[3] - e[2], e[5] - e[4]].sort((a, b) => b - a);
+      if (dims[0] > 0.08 * H && dims[0] > 2 * dims[1]) long.add(c);
     }
     const avg = new Map();
     for (let v = 0; v < W; v++) {
@@ -1515,12 +1657,18 @@ export async function bindRig({ smooth = 2, method = 'heat', onProgress = null }
     const pref = { hips: ['spine'], spine2: ['neck'], chest: ['neck'] }[j.name];
     return (pref && kids.find(k => pref.includes(k.name))) || kids.sort((a, b) => b.p.distanceTo(j.p) - a.p.distanceTo(j.p))[0];
   };
+  // a hand with finger bones: its own bone runs from the wrist to the knuckles, not to the finger tips
+  const knuckles = j => {
+    const ks = draft.joints.filter(k => k.parent === j.name && /^hand_(index|middle|ring|pinky|fingers)1/.test(k.name));
+    if (!ks.length) return null;
+    const c = new THREE.Vector3(); ks.forEach(k => c.add(k.p)); return c.divideScalar(ks.length);
+  };
   const weighted = order.filter(j => !j.end);
   const centre = draft.joints.find(j => !j.parent);
   const hipsJ = (byName.get('hips') || centre).p, hipsY = hipsJ.y;
   const bonesW = weighted.map(j => {
-    const c = childOf(j);
-    const tail = c ? c.p.clone() : j.p.clone().add(new THREE.Vector3(0, draft.H * 0.05, 0));
+    const c = childOf(j), kn = knuckles(j);
+    const tail = kn || (c ? c.p.clone() : j.p.clone().add(new THREE.Vector3(0, draft.H * 0.05, 0)));
     return { name: j.name, head: j.p.clone(), tail, prop: !!j.prop };
   });
   bonesW.forEach((b, i) => { const pj = byName.get(weighted[i].parent); b.parentBone = pj ? bonesW.find(x => x.name === pj.name) || null : null; });

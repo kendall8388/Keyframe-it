@@ -31,6 +31,8 @@ BONE TARGETS (one per bone per key):
 - "twist": degrees about the bone's own length (with aim).
 - "rot": { "yaw", "pitch", "roll" } degrees, turning the bone from its REST pose, carried by its parents like a joint: yaw + = toward the character's left (counter-clockwise from above); pitch + = forward/down (a nod, a bow), negative = back/up; roll + = tilt toward the character's right. Best for hips, spine, neck, head.
 - "rest": true = the bone's rest pose (use at t=0 or to settle).
+- "curl": degrees, for finger bones: bends the finger toward the palm (carried by the hand).
+HANDS: on a key, "hands": { "R": "fist", "L": "relaxed" } curls every finger of a hand at once: "open", "relaxed", "grip" (holding a tool), "fist", or degrees (the thumb bends half as much). Use it on every key of a clip on rigs with finger bones.
 A bone with no keys stays at rest. A keyed bone holds its first key before it and its last key after it.
 
 ROOT: "root": { "move": [x, y, z], "turn": {yaw, pitch, roll} } moves/turns the whole body from rest (hips). The feet are kept on the floor automatically: move[1] is how high the FEET are above the floor (a jump), not the hips — crouching needs no root move, bend the legs and the body lowers itself. Leave move[0]/move[2] at 0 for in-place cycles (walk/run/idle loops for games are in place).
@@ -43,8 +45,11 @@ ANATOMY (use the listed rest aims to stay plausible):
 - Spine: spread a bend over the spine bones (each 5–20°) instead of one big rotation. Head counter-balances.
 - Keep hands near the body's reach; don't aim limbs through the torso.
 - Arms swing opposite to legs in walks and runs.
+- A rig whose rest pose has the arms out (a T- or A-pose): aim the upper arms and forearms down ([±0.17, -1, 0]) for a relaxed stance; don't leave them at rest.
 
 MAKE IT FEEL ALIVE: anticipation (small opposite move before the action), a clear key pose, overshoot and settle, overlap (head, hands, props trail the body by a few frames), arcs, holds on strong poses. Typical: idles 2–4 s, walks 1–1.2 s per cycle, runs 0.6–0.8 s, attacks 0.6–1.4 s, hits 0.3–0.6 s.
+
+PARTS: a model can carry parts (a tool, a load). The spec's "parts": ["part_axe"] shows only those in this clip and hides the rest; leave it out to show them all.
 
 RULES: 4–10 keys for primary movers, fewer for subtle ones. Use only bone names from the list. For loops set "loop": true (the end returns to the first pose automatically). Return ONLY the JSON object, in a \`\`\`json block.`;
 
