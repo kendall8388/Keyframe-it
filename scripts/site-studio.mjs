@@ -3,6 +3,7 @@
 // ({ slug, name, tagline, summary, open, sections: [{ id, title, html }], faq: [{ q, a }] });
 // the Studio-wide FAQ is below.
 import { readFileSync } from 'node:fs'
+import { sponsorBanner } from './sponsor-banner.mjs'
 
 export const TOOLS = [
   { id: 'kf', slug: 'keyframe-it', name: 'Keyframe.it', icon: '🦴', open: '/?editor=1', event: 'editor_open', what: '2D skeletal animation, like Spine',
@@ -23,7 +24,7 @@ const byId = Object.fromEntries(TOOLS.map((t) => [t.id, t]))
 export const STUDIO_FAQ = [
   ['What is Keyframe.it Studio?', '<p>Four free browser tools for game art that hand work to each other: <a href="/docs/keyframe-it">Keyframe.it</a> for 2D skeletal animation, <a href="/docs/sprite-puppeteer">Sprite Puppeteer</a> for pixel-art characters, <a href="/docs/meshforge">MeshForge</a> for 3D models from a photo or prompt, and <a href="/docs/pixelforge">PixelForge</a> for turning any picture into pixel art.</p>'],
   ['Which tool should I start with?', '<ul><li>You have layered character art or slot symbols and want smooth animation: <strong>Keyframe.it</strong>.</li><li>You have a pixel-art sprite or sprite sheets and want a playable character: <strong>Sprite Puppeteer</strong>.</li><li>You have a photo, a drawing or just an idea and want a 3D character or sprite sheets rendered from it: <strong>MeshForge</strong>.</li><li>You have a picture, render or GIF and want it as pixel art: <strong>PixelForge</strong>.</li></ul>'],
-  ['Is it free? Do I need an account?', '<p>All four tools are free to use in your browser, with no account, no download and no ads. Two things cost money and are paid to the provider directly, with your own key: generating 3D models in MeshForge (fal.ai) and the optional built-in AI features (Anthropic or fal). Everything else is free, including MeshForge’s rigging, exports and sprite sheets.</p><p>If the Studio helps you, you can <a href="https://buymeacoffee.com/0daygames">buy me a coffee</a>. It is optional and pays for hosting and new features.</p>'],
+  ['Is it free? Do I need an account?', '<p>All four tools are free to use in your browser, with no account and no download. Two things cost money and are paid to the provider directly, with your own key: generating 3D models in MeshForge (fal.ai) and the optional built-in AI features (Anthropic or fal). Everything else is free, including MeshForge’s rigging, exports and sprite sheets.</p><p>If the Studio helps you, you can <a href="https://buymeacoffee.com/0daygames">buy me a coffee</a>. It is optional and pays for hosting and new features.</p>'],
   ['Is my art uploaded anywhere?', '<p>Keyframe.it, Sprite Puppeteer and PixelForge do their work in your browser, and your projects are stored there. Things leave your computer only when you ask:</p><ul><li>MeshForge sends your picture or prompt to fal.ai when you generate a model with your key.</li><li>The AI features send your request to the AI provider you chose.</li><li>A Keyframe.it share link stores the project you share, so the link can show it.</li></ul>'],
   ['Where is my work saved?', '<p>In this browser, on this computer. Each tool saves as you go. To keep a copy or move it to another computer, export a project file (Keyframe.it and Sprite Puppeteer) or the files you made. Clearing this site’s data in your browser deletes the saved work.</p>'],
   ['Which browsers and devices work?', '<p>Current Chrome, Edge, Firefox and Safari on a computer. The tools are built for a mouse and keyboard. The site and docs work on phones, and some tools open there, but editing is easiest on a bigger screen.</p>'],
@@ -42,7 +43,7 @@ const faqLd = (items) => JSON.stringify({ '@context': 'https://schema.org', '@ty
 
 export const COFFEE_URL = 'https://buymeacoffee.com/0daygames'
 /** A thank-you band: the tools are free, a coffee helps keep them that way */
-export const support = `<section class="section support-band" aria-labelledby="support-title"><div class="support-card"><span class="support-cup" aria-hidden="true">☕</span><div><p class="eyebrow">Free, and staying that way</p><h2 id="support-title">Made something with the Studio?</h2><p>All four tools are free, with no ads and no account. If they saved you time on your game, a coffee helps pay for hosting and keeps new features coming.</p></div><a class="button primary" href="${COFFEE_URL}" target="_blank" rel="noopener" data-event="coffee_open" data-placement="home">Buy me a coffee ↗</a></div></section>`
+export const support = `<section class="section support-band" aria-labelledby="support-title"><div class="support-card"><span class="support-cup" aria-hidden="true">☕</span><div><p class="eyebrow">Free, and staying that way</p><h2 id="support-title">Made something with the Studio?</h2><p>All four tools are free, with no account. If they saved you time on your game, a coffee helps pay for hosting and keeps new features coming.</p></div><a class="button primary" href="${COFFEE_URL}" target="_blank" rel="noopener" data-event="coffee_open" data-placement="home">Buy me a coffee ↗</a></div></section>`
 
 /** The home page body (inside #static-intro, after the nav) */
 export function landing({ preview, examples, guideCards, puppeteer, meshforge, pixelforge }) {
@@ -85,7 +86,7 @@ export function landing({ preview, examples, guideCards, puppeteer, meshforge, p
 
   const docs = `<section class="section" aria-labelledby="docs-title"><div class="section-heading"><div><p class="eyebrow">Docs, guides and answers</p><h2 id="docs-title">Learn any of the four.</h2></div><a href="/docs">All docs →</a></div><div class="docs-cards">${TOOLS.map((t) => `<a class="docs-card t-${t.id}" href="/docs/${t.slug}">${toolBadge(t)}<b>${t.name} docs</b><small>Getting started, every feature, exports, shortcuts and FAQ.</small></a>`).join('')}</div><div class="grid">${guideCards}</div></section><section class="article studio-faq" aria-labelledby="faq-title"><p class="eyebrow">Questions</p><h2 id="faq-title">Frequently asked</h2>${faqList(STUDIO_FAQ.slice(0, 7))}<p><a href="/docs/faq">All questions, for every tool →</a></p></section>`
 
-  return `<main id="main">${hero}${tools}${flow}${gallery}${deep(byId.kf, 0, keyframe)}${deep(byId.pp, 1, puppeteer)}${deep(byId.mf, 2, meshforge)}${deep(byId.px, 3, pixelforge)}${ai}${support}${docs}</main>`
+  return `<main id="main">${hero}${sponsorBanner()}${tools}${flow}${gallery}${deep(byId.kf, 0, keyframe)}${deep(byId.pp, 1, puppeteer)}${deep(byId.mf, 2, meshforge)}${deep(byId.px, 3, pixelforge)}${ai}${support}${docs}</main>`
 }
 
 /** Docs pages: [{ path, title, description, body, head, pageType }] */

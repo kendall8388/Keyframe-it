@@ -142,6 +142,22 @@
 @media(max-width:1080px){.tool-cards,.gallery,.ai-grid,.docs-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.flow{grid-template-columns:1fr 1fr}.flow li::after{display:none}.studio-hero{grid-template-columns:1fr}.docs-layout{grid-template-columns:1fr}.docs-toc{position:static;flex-direction:row;flex-wrap:wrap;max-height:none}.docs-toc b{flex-basis:100%}.docs-toc a{border:1px solid var(--line);border-radius:999px;padding:4px 10px}}
 @media(max-width:760px){.tool-cards,.gallery,.ai-grid,.docs-cards,.docs-cards.big,.mosaic{grid-template-columns:1fr}.mosaic{grid-template-columns:1fr 1fr;gap:10px}.mosaic-media{min-height:150px}.mosaic-media img{max-height:140px}.mosaic-live canvas{max-height:150px}.flow{grid-template-columns:1fr}.deep-tag{padding:22px 20px 0}.docs-page{padding:24px 20px 56px}.mosaic-label small{display:none}}
 .w150{width:150px!important}.w200{width:200px!important}.w116{width:105px!important}.section-heading>a{white-space:nowrap;flex:none}
+/* Own-shop advertising, between the home hero and the tool overview. Native art proportions. */
+.sponsor-banner{max-width:1200px;margin:0 auto;padding:0 32px 8px}
+.sponsor-shell{max-width:970px;margin:auto}
+.sponsor-caption{display:flex;justify-content:space-between;gap:12px;margin-bottom:8px;color:var(--muted);font-size:11px;line-height:1.4}
+.sponsor-caption>span:first-child{letter-spacing:.08em;text-transform:uppercase}
+.sponsor-stage{aspect-ratio:970/250;border-radius:10px;overflow:hidden;background:var(--panel)}
+.sponsor-stage [hidden],.sponsor-controls[hidden]{display:none!important}
+.sponsor-stage a,.sponsor-stage picture,.sponsor-stage img{display:block;width:100%}
+.sponsor-stage img{height:auto;object-fit:contain}
+.sponsor-stage a:focus-visible{outline-offset:-4px;outline-width:4px}
+.sponsor-controls{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:8px;font-size:12px;color:var(--muted)}
+.sponsor-controls button{min-width:40px;min-height:40px;padding:4px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);cursor:pointer;line-height:1}
+.sponsor-controls button:hover{border-color:var(--gold)}
+.sponsor-controls [data-sponsor-pause]{min-width:64px;margin-left:6px}
+.sponsor-announcement{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:760px){.sponsor-banner{padding:0 20px 8px}.sponsor-shell{max-width:320px}.sponsor-stage{aspect-ratio:320/100;border-radius:6px}.sponsor-caption{font-size:10px;gap:8px}}
 .support-band{padding-top:8px;padding-bottom:16px}
 .support-card{display:grid;grid-template-columns:auto 1fr auto;gap:22px;align-items:center;padding:26px 30px;border:1px solid color-mix(in srgb,var(--kf) 45%,var(--line));border-radius:18px;background:linear-gradient(120deg,color-mix(in srgb,var(--kf) 12%,var(--panel)),var(--panel) 70%)}
 .support-cup{font-size:44px;line-height:1}

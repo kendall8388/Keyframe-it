@@ -2,11 +2,13 @@ import { createPlayer, type Player } from './runtime'
 import { buildSlotSymbolDoc } from './symbol'
 import { inject, track } from '@vercel/analytics'
 import { referralSource } from './referral'
+import { initializeSponsorBanner } from './sponsorBanner'
 const production = location.hostname === 'www.keyframe.it.com' || location.hostname === 'keyframe.it.com'
 if (production) inject({ mode: 'production' })
 const event = (name: string, data?: Record<string, string>) => { if (production) try { track(name, { ...data, referral: referralSource() }) } catch { /* blocked analytics should not affect previews */ } }
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const saveData = !!(navigator as Navigator & {connection?: {saveData?: boolean}}).connection?.saveData
+const disposeSponsors = Array.from(document.querySelectorAll<HTMLElement>('[data-sponsor-banner]')).map(initializeSponsorBanner)
 type PreviewState = {player: Player; playing: boolean}
 const players = new Map<HTMLElement, PreviewState>()
 const visible = new Set<HTMLElement>()
@@ -64,6 +66,7 @@ const onMotion = () => {if(motion.matches) for(const [element,state] of players)
 document.addEventListener('visibilitychange',onVisibility)
 motion.addEventListener('change',onMotion)
 document.addEventListener('keyframe:editor-open', () => {
+  for (const dispose of disposeSponsors) dispose()
   disposed=true;requests.abort();loadObserver.disconnect();playObserver.disconnect();motion.removeEventListener('change',onMotion);document.removeEventListener('visibilitychange',onVisibility)
   for(const state of players.values()) state.player.destroy()
   players.clear();docs.clear();visible.clear()
