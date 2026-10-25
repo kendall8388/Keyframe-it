@@ -86,7 +86,7 @@ export function landing({ preview, examples, guideCards, puppeteer, meshforge, p
 
   const docs = `<section class="section" aria-labelledby="docs-title"><div class="section-heading"><div><p class="eyebrow">Docs, guides and answers</p><h2 id="docs-title">Learn any of the four.</h2></div><a href="/docs">All docs →</a></div><div class="docs-cards">${TOOLS.map((t) => `<a class="docs-card t-${t.id}" href="/docs/${t.slug}">${toolBadge(t)}<b>${t.name} docs</b><small>Getting started, every feature, exports, shortcuts and FAQ.</small></a>`).join('')}</div><div class="grid">${guideCards}</div></section><section class="article studio-faq" aria-labelledby="faq-title"><p class="eyebrow">Questions</p><h2 id="faq-title">Frequently asked</h2>${faqList(STUDIO_FAQ.slice(0, 7))}<p><a href="/docs/faq">All questions, for every tool →</a></p></section>`
 
-  return `<main id="main">${hero}${sponsorBanner()}${tools}${flow}${gallery}${deep(byId.kf, 0, keyframe)}${deep(byId.pp, 1, puppeteer)}${deep(byId.mf, 2, meshforge)}${deep(byId.px, 3, pixelforge)}${ai}${support}${docs}</main>`
+  return `<main id="main">${hero}${support}${sponsorBanner()}${tools}${flow}${gallery}${deep(byId.kf, 0, keyframe)}${deep(byId.pp, 1, puppeteer)}${deep(byId.mf, 2, meshforge)}${deep(byId.px, 3, pixelforge)}${ai}${docs}</main>`
 }
 
 /** Docs pages: [{ path, title, description, body, head, pageType }] */
