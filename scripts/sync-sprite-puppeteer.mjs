@@ -15,6 +15,7 @@
 // Edit the tool in sprite-puppeteer-source/, never in public/sprite-puppeteer/.
 // Its fonts come from Google Fonts, which vercel.json's CSP allows on /sprite-puppeteer only.
 import { rmSync, mkdirSync, cpSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { schemaScript } from './site-schema.mjs'
 
 const SRC = 'sprite-puppeteer-source'
 const OUT = 'public/sprite-puppeteer'
@@ -54,6 +55,7 @@ const head = [
   `<meta property="og:url" content="${origin}${PATH}">`,
   `<meta property="og:image" content="${origin}/og-image.png">`,
   `<meta name="twitter:card" content="summary_large_image">`,
+  schemaScript({ path: PATH, title, description }),
   `<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">`,
   `<style>.kf-home{font:500 12px/1 var(--f-mono);color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:7px 11px;white-space:nowrap}.kf-home:hover{color:var(--ink);border-color:var(--faint)}.kf-home:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.kf-theme{font:16px/1 system-ui;color:var(--muted);background:none;border:1px solid var(--line);border-radius:999px;width:32px;height:28px;cursor:pointer;flex:none}.kf-theme:hover{color:var(--ink);border-color:var(--faint)}</style>`,
 ].join('\n')

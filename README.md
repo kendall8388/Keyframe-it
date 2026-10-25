@@ -541,6 +541,21 @@ Hover any row in the **Hierarchy** for quick per-object controls:
   posed, even when the global **● REC** is off. Handy for tweaking one part's motion without
   arming recording for the whole rig.
 
+## Structured data
+
+`scripts/site-schema.mjs` generates the Studio identity, application records, page
+types and breadcrumbs. The normal build publishes this JSON-LD into every sitemap
+page, including the three standalone tools. Update app facts in that shared model;
+do not hand-edit the generated schema blocks. Public FAQ markup comes from the
+same content used to render the questions and answers.
+
+`npm run test:schema` tests serialization and validation failure cases.
+`npm run validate:schema` checks generated pages; add `-- --dist` to check the
+production build. Validation also runs automatically during `npm run build` and
+rejects broken references, inconsistent identities, missing metadata and malformed
+JSON. It checks this site's schema contract, not eligibility for Google rich results.
+Ratings, reviews and publication dates require verified source content before adding.
+
 ## Status
 
 Implemented: bone rigging, image slots, setup posing, drag-&-drop auto-rigging, a built-in

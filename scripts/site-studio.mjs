@@ -37,9 +37,7 @@ export const STUDIO_FAQ = [
 
 const docsFor = (slug) => JSON.parse(readFileSync(`content/docs/${slug}.json`, 'utf8'))
 const toolBadge = (t) => `<span class="tool-badge t-${t.id}"><i aria-hidden="true"></i>${t.name}</span>`
-const strip = (html) => html.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
 const faqList = (items) => items.map(([q, a]) => `<details class="faq-item"><summary>${q}</summary><div>${a}</div></details>`).join('')
-const faqLd = (items) => JSON.stringify({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: items.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: strip(a) } })) }).replace(/</g, '\\u003c')
 
 export const COFFEE_URL = 'https://buymeacoffee.com/0daygames'
 /** A thank-you band: the tools are free, a coffee helps keep them that way */
@@ -118,14 +116,14 @@ export function docsPages() {
     const prev = all[(i + all.length - 1) % all.length], next = all[(i + 1) % all.length]
     const items = d.faq.map((f) => [f.q, f.a])
     pages.push({
-      path: `/docs/${t.slug}`, title: `${d.name} docs`, description: d.summary, head: items.length ? `<script type="application/ld+json">${faqLd(items)}</script>` : '',
+      path: `/docs/${t.slug}`, title: `${d.name} docs`, description: d.summary, faq: items,
       body: `<main id="main" class="docs-page t-${t.id}"><div class="docs-head"><a class="fine" href="/docs">← All docs</a><p class="eyebrow">${toolBadge(t)}</p><h1>${d.name}</h1><p class="lead">${d.tagline}</p><div class="actions"><a class="button tool-button" href="${d.open}" data-event="${t.event}" data-placement="docs">Open ${d.name} ↗</a><a class="button" href="#faq">FAQ</a></div></div><div class="docs-layout"><nav class="docs-toc" aria-label="On this page"><b>On this page</b>${toc}</nav><article class="docs-body">${d.sections.map((s) => `<section id="${s.id}"><h2>${s.title}</h2>${s.html}</section>`).join('')}${items.length ? `<section id="faq"><h2>Frequently asked</h2>${faqList(items)}<p>More answers about the whole Studio in the <a href="/docs/faq">FAQ</a>.</p></section>` : ''}<p class="docs-coffee">${d.name} is free. If it helped, you can <a href="${COFFEE_URL}" target="_blank" rel="noopener" data-event="coffee_open" data-placement="docs">buy me a coffee ☕</a>.</p><nav class="docs-next" aria-label="Other tools"><a href="/docs/${prev.t.slug}">← ${prev.t.name} docs</a><a href="/docs/${next.t.slug}">${next.t.name} docs →</a></nav></article></div></main>`,
     })
   }
   const allFaq = [...STUDIO_FAQ, ...all.flatMap(({ d }) => d.faq.map((f) => [f.q, f.a]))]
   pages.push({
     path: '/docs/faq', title: 'FAQ', description: 'Answers about Keyframe.it Studio and its tools: pricing, privacy, saving, browsers, game engines, AI agents, Keyframe.it, Sprite Puppeteer, MeshForge and PixelForge.',
-    head: `<script type="application/ld+json">${faqLd(allFaq)}</script>`,
+    faq: allFaq,
     body: `<main id="main" class="article docs-faq"><a class="fine" href="/docs">← All docs</a><p class="eyebrow">Questions</p><h1>Frequently asked</h1><p class="lead">About the Studio as a whole, then each tool.</p><nav class="faq-jump" aria-label="Jump to">${['Studio', ...TOOLS.map((t) => t.name)].map((n, k) => `<a href="#faq-${k ? TOOLS[k - 1].slug : 'studio'}">${n}</a>`).join('')}</nav><section id="faq-studio"><h2>Keyframe.it Studio</h2>${faqList(STUDIO_FAQ)}</section>${all.map(({ t, d }) => `<section id="faq-${t.slug}" class="t-${t.id}"><h2>${toolBadge(t)}</h2>${faqList(d.faq.map((f) => [f.q, f.a]))}<p><a href="/docs/${t.slug}">The full ${d.name} guide →</a></p></section>`).join('')}</main>`,
   })
   return pages

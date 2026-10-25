@@ -7,7 +7,7 @@
 // This copies it into public/meshforge/ and adapts it for the site:
 //   - <base href> so relative paths resolve at /meshforge/, and the browser-edition entry point
 //     (js/web/boot.js) instead of the local server's js/main.js
-//   - no inline scripts (the theme script moves to js/web/early.js) and no import map: the bare
+//   - no executable inline scripts (the theme script moves to js/web/early.js) and no import map: the bare
 //     'three' imports are rewritten to file paths, so the page runs under a CSP without
 //     'unsafe-inline' (vercel.json, /meshforge rule)
 //   - title, description, canonical and social tags; a "← Keyframe.it" link; Vercel Web Analytics
@@ -17,6 +17,7 @@
 // Edit MeshForge in its own repo and copy static/ + assets/ here (see meshforge-source/README.md).
 import { rmSync, mkdirSync, cpSync, readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { schemaScript } from './site-schema.mjs'
 
 const SRC = 'meshforge-source'
 const OUT = 'public/meshforge'
@@ -55,6 +56,7 @@ const head = [
   `<meta property="og:url" content="${origin}${PATH}">`,
   `<meta property="og:image" content="${origin}/og-image.png">`,
   `<meta name="twitter:card" content="summary_large_image">`,
+  schemaScript({ path: PATH, title, description }),
 ].join('\n')
 edit(/(<meta name="viewport"[^>]*>)/i, (m) => `${m}\n${head}`, 'the viewport <meta>')
 edit(/<title>[^<]*<\/title>/i, () => `<title>${esc(title)}</title>`, '<title>')
@@ -68,8 +70,10 @@ edit(/(<span class="tag">[^<]*<\/span>)/, (m) =>
   `${m}\n  <button data-studio-switch="meshforge">Keyframe.it Studio</button>\n  <a class="studio-docs" href="/docs/meshforge" target="_blank" rel="noopener" title="MeshForge docs and FAQ" aria-label="MeshForge docs and FAQ">?</a>`, 'the header tag line')
 // Studio family: MeshForge's own tokens mapped onto the shared neutrals and font (its blue accent stays)
 html = html.replace('</head>', `<style>:root,:root[data-theme]{--bg:var(--studio-bg);--panel:var(--studio-panel);--panel2:var(--studio-panel-2);--border:var(--studio-line);--text:var(--studio-ink);--muted:var(--studio-muted);--divider:var(--studio-line-2);--hover:var(--studio-panel-2);--hover-border:var(--studio-faint);--popover:color-mix(in srgb,var(--studio-panel) 94%,transparent);--popover-solid:var(--studio-panel);--toast-bg:var(--studio-panel)}body{font-family:var(--studio-font)}</style>\n</head>`)
-if (/<script(?![^>]*\bsrc=)[^>]*>/i.test(html)) {
-  throw new Error('sync-meshforge: an inline <script> is left in index.html; the /meshforge CSP would block it')
+// JSON-LD is a non-executable data block. Only exempt its exact MIME type as the first
+// attribute; every other inline script (including modules and import maps) still fails.
+if (/<script\b(?![^>]*\ssrc\s*=)(?!\s+type\s*=\s*(?:"application\/ld\+json"|'application\/ld\+json')(?=\s|>))[^>]*>/i.test(html)) {
+  throw new Error('sync-meshforge: an executable inline <script> is left in index.html; the /meshforge CSP would block it')
 }
 
 rmSync(OUT, { recursive: true, force: true })

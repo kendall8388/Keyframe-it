@@ -9,10 +9,12 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:schema": "node --test scripts/schema-validation.test.mjs scripts/site-schema.test.mjs",
+    "validate:schema": "node scripts/validate-schema.mjs",
     "e2e": "playwright test",
     "ping-indexnow": "node scripts/ping-indexnow.mjs",
     "predev": "node scripts/build-discovery.mjs && node scripts/sync-sprite-puppeteer.mjs && node scripts/sync-meshforge.mjs && node scripts/sync-pixelforge.mjs",
-    "prebuild": "node scripts/build-discovery.mjs && node scripts/build-llms-full.mjs && node scripts/sync-sprite-puppeteer.mjs && node scripts/sync-meshforge.mjs && node scripts/sync-pixelforge.mjs"
+    "prebuild": "node scripts/build-discovery.mjs && node scripts/build-llms-full.mjs && node scripts/sync-sprite-puppeteer.mjs && node scripts/sync-meshforge.mjs && node scripts/sync-pixelforge.mjs && node scripts/validate-schema.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.105.0",
