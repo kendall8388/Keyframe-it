@@ -77,7 +77,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach(button => 
   document.querySelectorAll<HTMLElement>('[data-category]').forEach(card => { card.hidden = button.dataset.filter !== 'All' && card.dataset.category !== button.dataset.filter })
 }))
 document.addEventListener('click', e => { const link = (e.target as Element).closest<HTMLAnchorElement>('a[data-event]'); if (link) event(link.dataset.event!, { example: link.dataset.id ?? '', placement: link.dataset.placement ?? location.pathname }) })
-event(document.body.dataset.page === 'gallery' ? 'gallery_view' : document.body.dataset.page === 'example' ? 'example_page_view' : document.body.dataset.page === 'learn' ? 'tutorial_view' : 'landing_view')
+event(document.body.dataset.page === 'crew' ? 'crew_view' : document.body.dataset.page === 'gallery' ? 'gallery_view' : document.body.dataset.page === 'example' ? 'example_page_view' : document.body.dataset.page === 'learn' ? 'tutorial_view' : 'landing_view')
 
 /* "The parts, as drawn": every image of a rig laid out loose on a canvas, the before to the live preview's after */
 type Part = { img: HTMLImageElement; w: number; h: number }

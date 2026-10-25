@@ -698,7 +698,7 @@ Source: https://www.keyframe.it.com/examples
 Animation examples you can make your own · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐Start with something moving
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnCrewOpen 2D editor ↗◐Start with something moving
 ## Animation examples
 Look inside a finished rig. Change one thing. Make it yours.
 AllCharactersGame symbolsAdvanced
@@ -732,7 +732,7 @@ Game symbolsPlay
 Interactive preview loads when visible.
 Game symbolsCherry animation packA cherry symbol with an editable rig and four clips. A compact example for learning timing, bounce and game feedback.
 Explore this example →
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -743,7 +743,7 @@ Source: https://www.keyframe.it.com/examples/monkey
 Breathing monkey — editable animation example · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐← All examplesCharacters
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnCrewOpen 2D editor ↗◐← All examplesCharacters
 ## A character with a little life
 A hand-rigged character with a gentle breathing idle and blink. A friendly first project for learning bones and keyframes.
 Edit this animation ↗
@@ -757,7 +757,7 @@ Interactive preview loads when visible.
 - Export a GIF to share, or a Spine bundle to bring the character into your game.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -768,7 +768,7 @@ Source: https://www.keyframe.it.com/examples/gem
 Gem win animation — editable animation example · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐← All examplesGame symbols
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnCrewOpen 2D editor ↗◐← All examplesGame symbols
 ## Make a game reward sparkle
 A sparkling gem with ready-made idle, land, anticipation and win clips. Explore squash, stretch, glow and a moving shine.
 Edit this animation ↗
@@ -782,7 +782,7 @@ Interactive preview loads when visible.
 - Export a Spine 4.2 bundle with an atlas and a ready-to-open preview.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -793,7 +793,7 @@ Source: https://www.keyframe.it.com/examples/coin
 Coin animation pack — editable animation example · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐← All examplesGame symbols
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnCrewOpen 2D editor ↗◐← All examplesGame symbols
 ## Give a coin a winning moment
 A gold coin with four animation clips, additive glow and sparkle effects. Start with the pack, then make the timing your own.
 Edit this animation ↗
@@ -807,7 +807,7 @@ Interactive preview loads when visible.
 - Keep the editable project JSON alongside your game-ready export.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -818,7 +818,7 @@ Source: https://www.keyframe.it.com/examples/cat
 Cat character — editable animation example · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐← All examplesCharacters
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnCrewOpen 2D editor ↗◐← All examplesCharacters
 ## Explore a complete character rig
 An editable character example for exploring the relationship between artwork, bones and animated poses.
 Edit this animation ↗
@@ -832,7 +832,7 @@ Interactive preview loads when visible.
 - Save a project copy before experimenting with the rig.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -843,7 +843,7 @@ Source: https://www.keyframe.it.com/examples/noir
 Noir character — editable animation example · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐← All examplesAdvanced
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnCrewOpen 2D editor ↗◐← All examplesAdvanced
 ## Look inside a production rig
 A more detailed character with weighted meshes, spring motion and smoke clips. Open it when you are ready to explore a larger rig.
 Edit this animation ↗
@@ -857,7 +857,7 @@ Interactive preview loads when visible.
 - Compare the editor result with the preview included in a Spine export.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -868,7 +868,7 @@ Source: https://www.keyframe.it.com/examples/cherry
 Cherry animation pack — editable animation example · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐← All examplesGame symbols
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnCrewOpen 2D editor ↗◐← All examplesGame symbols
 ## Build a playful symbol animation
 A cherry symbol with an editable rig and four clips. A compact example for learning timing, bounce and game feedback.
 Edit this animation ↗
@@ -882,7 +882,7 @@ Interactive preview loads when visible.
 - Export a GIF preview and keep the editable project for your next iteration.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -893,13 +893,13 @@ Source: https://www.keyframe.it.com/learn
 Learn 2D animation with Keyframe · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐From first keyframe to game-ready
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnCrewOpen 2D editor ↗◐From first keyframe to game-ready
 ## Make something move.
 Three small projects to help you learn the workflow.
 Learn by doingGive a character a breathing idleStart with a rigged monkey, change a pose and export your first loop.
 Learn by doingTake a game symbol from Keyframe to PixiJSPreview a gem, export a Spine bundle and verify it before adding it to your game.
 Learn by doingBuild and review an animation with an AI agentConnect an MCP client, give it a clear brief and inspect the result before export.
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -910,7 +910,7 @@ Source: https://www.keyframe.it.com/learn/animate-a-character
 Give a character a breathing idle · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐← All guidesA practical walkthrough
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnCrewOpen 2D editor ↗◐← All guidesA practical walkthrough
 ## Give a character a breathing idle
 Start with a rigged monkey, change a pose and export your first loop.
 Open the monkey example ↗
@@ -923,7 +923,7 @@ Scrub from the last frame back to the first. Their poses should match for a seam
 ### 4. Export and keep an editable copy
 Open Export, choose GIF and render the active animation. Use project JSON to keep an editable backup; a GIF contains rendered frames, not the bones and keyframes. Your project also autosaves in this browser.
 Next experiment: delay a head movement slightly after the body movement. That small offset can make the motion feel less mechanical.
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -934,7 +934,7 @@ Source: https://www.keyframe.it.com/learn/export-to-pixijs
 Take a game symbol from Keyframe to PixiJS · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐← All guidesA practical walkthrough
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnCrewOpen 2D editor ↗◐← All guidesA practical walkthrough
 ## Take a game symbol from Keyframe to PixiJS
 Preview a gem, export a Spine bundle and verify it before adding it to your game.
 Open the gem example ↗
@@ -949,7 +949,7 @@ Put the skeleton, atlas and textures in your game's public assets folder. Load t
 Export limits: clips bake constraints and secondary motion into keys. Weighted meshes and deformation keys are included. Inverse clipping and attachment crossfades need particular care; compare the exported result with the editor.
 PixiJS integration guide →
 Official spine-pixi documentation →
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -960,7 +960,7 @@ Source: https://www.keyframe.it.com/learn/animate-with-an-agent
 Build and review an animation with an AI agent · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐← All guidesA practical walkthrough
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnCrewOpen 2D editor ↗◐← All guidesA practical walkthrough
 ## Build and review an animation with an AI agent
 Connect an MCP client, give it a clear brief and inspect the result before export.
 Open the coin example ↗The Keyframe MCP connector uses a dedicated Chrome profile so projects can persist between sessions. Install Node.js 18 or newer and Google Chrome, then add this server in your MCP client's settings and reconnect it:
@@ -974,4 +974,4 @@ Ask for a project JSON export and a GIF preview. Use keyframe_open_result to sav
 The connector is free. Model usage follows the pricing of your chosen AI client. The editor's optional built-in AI is a separate feature that uses your own provider key.
 Connector setup and tool reference →
 Browser scripting reference →
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
