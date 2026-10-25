@@ -12,7 +12,11 @@ const mascots = [
 export function crewPage() {
   // Public display names only. Add a person here after they have opted in to a credit.
   const supporters = JSON.parse(readFileSync('content/supporters.json', 'utf8'))
-  const credits = supporters.map(person => `<li class="crew-credit"><span class="crew-credit-gem" aria-hidden="true">◆</span><div><span class="crew-credit-label">${person.founding ? 'The first in our crew' : 'Part of the crew'}</span><h3>${esc(person.name)}</h3><span class="crew-member-badge">${esc(person.support)}</span></div><span class="crew-credit-star" aria-hidden="true">✦</span></li>`).join('')
+  const credits = supporters.map(person => {
+    const tier = mascots.find(mascot => mascot.id === person.tier)
+    const portrait = tier ? `<span class="crew-credit-avatar" aria-hidden="true"><img src="/crew/${tier.id}.webp" width="800" height="480" alt="" loading="lazy" decoding="async"></span>` : '<span class="crew-credit-gem" aria-hidden="true">◆</span>'
+    return `<li class="crew-credit${tier ? ` crew-${tier.color}` : ''}">${portrait}<div><span class="crew-credit-label">${person.founding ? 'The first in our crew' : 'Part of the crew'}</span><h3>${esc(person.name)}</h3><span class="crew-member-badge">${esc(tier?.name || person.support)}</span>${tier ? `<small class="crew-support-kind">${esc(person.support)}</small>` : ''}</div><span class="crew-credit-star" aria-hidden="true">✦</span></li>`
+  }).join('')
   return `<main id="main" class="crew-page">
     <section class="crew-hero" aria-labelledby="crew-title">
       <div class="crew-hero-copy"><p class="eyebrow">Small studio. Mighty crew.</p><h1 id="crew-title">The Keyframe<br><em>Crew.</em><span class="crew-title-star" aria-hidden="true">✦</span></h1><p class="crew-subtitle">The people helping keep<br>the pixels moving.</p><p>Keyframe.it is built for people who love making things. This page celebrates the people helping make Keyframe.it possible.</p><div class="actions"><a class="button crew-primary" href="${COFFEE_URL}/membership" target="_blank" rel="noopener" data-event="coffee_open" data-placement="crew-hero">Join the Keyframe Crew <span aria-hidden="true">↗</span></a><a class="crew-text-link" href="#credits">Meet the crew <span aria-hidden="true">↓</span></a></div><p class="crew-small">A little support. A lot of possibility.</p></div>

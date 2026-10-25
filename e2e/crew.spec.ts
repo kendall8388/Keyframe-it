@@ -17,6 +17,12 @@ for (const width of [320, 390, 720, 768, 1280]) {
     const credit = page.locator('.crew-credit-list')
     await expect(credit.getByRole('heading', { name: 'denysIvankov', exact: true })).toBeVisible()
     await expect(credit).toContainText('Monthly supporter')
+    await expect(credit.locator('.crew-member-badge')).toHaveText('Timeline Legend')
+    const portrait = credit.locator('.crew-credit-avatar img')
+    await expect(portrait).toHaveAttribute('src', '/crew/timeline-legend.webp')
+    await portrait.scrollIntoViewIfNeeded()
+    await expect.poll(() => portrait.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
+    await credit.screenshot({ path: `test-results/crew-credit-${width}.png` })
     await expect(credit).toContainText('The first in our crew')
     await expect(page.locator('.crew-level')).toHaveCount(4)
     for (const image of await page.locator('.crew-level-art img').all()) {
