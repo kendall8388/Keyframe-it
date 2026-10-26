@@ -12,25 +12,15 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import { installAgentApi } from './agentApi'
 import { initProductMetrics } from './productMetrics'
 import { trackEvent } from './metrics'
+import { EXAMPLE_NAMES, openAgentExample } from './agentExamples'
 
 initHistory()
 
 // Shareable demo deep links: ?example=noir|monkey|cat|mesh-swap|gem|coin|seven|bell|cherry|blank
 // opens that example animating immediately — so a shared link lands in a live demo, not an
-// empty editor. Runs AFTER the tab restore and into a FRESH project, so a returning user's
-// autosaved work is never overwritten by the example.
-const EXAMPLES: Record<string, () => void | boolean | Promise<void | boolean>> = {
-  noir: () => useStore.getState().loadNoirExample(),
-  monkey: () => useStore.getState().loadMonkeyExample(),
-  cat: () => useStore.getState().loadExample(),
-  'mesh-swap': () => useStore.getState().loadMeshSwapExample(),
-  gem: () => useStore.getState().loadSlotSymbol('gem'),
-  coin: () => useStore.getState().loadSlotSymbol('coin'),
-  seven: () => useStore.getState().loadSlotSymbol('seven'),
-  bell: () => useStore.getState().loadSlotSymbol('bell'),
-  cherry: () => useStore.getState().loadSlotSymbol('cherry'),
-  blank: () => useStore.getState().loadBlankSymbol(),
-}
+// empty editor. After restoring tabs, resume the example's open project when possible;
+// repeated visits keep edits and do not create another copy. Other projects stay intact.
+const EXAMPLES = new Set<string>(EXAMPLE_NAMES)
 const exampleParam = new URLSearchParams(window.location.search).get('example')?.toLowerCase() ?? ''
 
 /** A rigged character sent from Sprite Puppeteer ("Open in Keyframe.it"), as Spine files. */
@@ -84,15 +74,14 @@ const boot = initTabs().then(async () => {
     const url = new URL(location.href); url.searchParams.delete('remix'); url.hash = ''; history.replaceState(null,'',url)
     return
   }
-  const load = EXAMPLES[exampleParam]
-  if (!load) {
+  if (!EXAMPLES.has(exampleParam)) {
     const { resumeFirstEdit } = await import('./firstEdit')
     resumeFirstEdit()
     return
   }
   const s = useStore.getState()
-  // Each loader creates its own project only after the example is ready.
-  if (await load() === false) return
+  const opened = await openAgentExample(exampleParam)
+  if (!opened.ok) { s.pushToast(opened.error, 'error'); return }
   trackEvent('example_loaded', { example: exampleParam })
   s.setWelcomeOpen(false)
   if (exampleParam === 'gem' && new URLSearchParams(location.search).get('lesson') === 'gem') {

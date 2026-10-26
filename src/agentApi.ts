@@ -8,8 +8,10 @@
 // whole surface discoverable from the console. Also described in public/llms.txt.
 import { useStore } from './store'
 import { createAgentWorkflow } from './agentWorkflow'
+import { openAgentExample } from './agentExamples'
+import { prepareBoneBetween, inspectRig as inspectSetupRig } from './agentRig'
 import { validateTransform } from './agentAnimation'
-import { undo as historyUndo, redo as historyRedo } from './history'
+import { flushHistory, undo as historyUndo, redo as historyRedo } from './history'
 import { poseWorld, resolveLocals } from './engine/pose'
 import { DEFAULT_SPRING } from './engine/physics'
 import { applyToPoint, invert } from './math'
@@ -48,7 +50,10 @@ const HELP: Record<string, string> = {
   'tintPart(partName, {r,g,b,a}|null, {time?, easing?})': "RGBA multiply tint, each 0..1. Setup = static tint (null clears); animate KEYS it at the playhead (fades, hit-flashes). easing:'step' HOLDS the colour until the next key — blinking lights",
   'deleteColorKey(partName, time)': "remove one colour key from the active clip",
   'clearColorTrack(partName)': "remove a part's whole tint track from the active clip — the rescue when stray colour keys hide a part",
-  'addBone(parentName, {name?,x?,y?,rotation?,length?})': 'create a bone under a parent (setup pose). Returns its name',
+  'rigGuide()': 'read before rigging: setup-world coordinates, connected joint chains, props, and visual verification',
+  'addBoneBetween(parentName, {name,start:{x,y},end:{x,y}}, {projectId?,revision?})': 'preferred for rigging: create one correctly aimed joint-to-joint bone in WORLD setup coordinates, atomically. Preserves artwork and project identity; computes local angle/length under transformed parents',
+  'inspectRig({anatomy?:"generic"|"humanoid"}) / renderRig({size?,labels?})': 'measure setup bone endpoints and advisory alignment issues; render the actual skeleton over artwork. Check this before meshing or animation',
+  'addBone(parentName, {name?,x?,y?,rotation?,length?})': 'low-level: PARENT-LOCAL coordinates/degrees. Omitted rotation is 0 and points along the parent X axis, not along a limb. Prefer addBoneBetween with world joint positions',
   'splitBone(name, t?)': 'split a bone into two segments at fraction t (default 0.5) — inserts a joint mid-bone. Returns the new bone name',
   'setBoneEndpoints(name, {start?,end?,keepChildren?})': 'reposition a bone by WORLD start/end points {x,y}; children keep their world placement unless keepChildren:false',
   'reparentBone(name, newParentName)': 'move a bone under a new parent, keeping its world placement',
@@ -63,7 +68,7 @@ const HELP: Record<string, string> = {
   'setPlayhead(seconds)': 'move the playhead',
   'play() / pause()': 'toggle playback',
   'undo() / redo()': 'history',
-  "loadExample('noir'|'monkey'|'cat'|'gem'|'coin'|'seven'|'bell'|'cherry')": 'async — open a demo as a new project, preserving the current project; resolves when loaded, with bone/part counts. noir = full production rig (meshes/springs/smoke)',
+  "loadExample('noir'|'monkey'|'cat'|'gem'|'coin'|'seven'|'bell'|'cherry', {asNew?:boolean})": 'async — resumes the same example project, preserving its edits and clips; repeated calls reuse its tab. Only asNew:true makes a fresh copy. Returns projectId and reused. Call once, then buildAnimation/poseBone to edit; do not reload between poses. noir = full production rig (meshes/springs/smoke)',
   'exportSpineJson(version?)': "async — the current doc as Spine JSON ('4.2' default or '3.8'); verify your work numerically",
   'buildTestHtml(version?)': 'async — the standalone test.html preview (skeleton + packed atlas pages inline) for the current doc; save it yourself or inspect the real packed output',
   'screenFromWorld(x, y)': 'world coords → viewport clientX/clientY — for the rare click the API does not cover',
@@ -141,12 +146,14 @@ const RECIPES: Record<string, { summary: string; steps: string[] }> = {
   'rig-character': {
     summary: 'build a skeleton over already-placed parts',
     steps: [
-      "getState() — parts + their world placement; renderFrame() to SEE what the object is (creature? logo? coin? vehicle?)",
+      "getState() — inspect part and bone names; renderRig() to SEE the artwork, joints and tips (creature? logo? coin? vehicle?). Slot summaries do not contain image-corner coordinates",
       "plan a hierarchy for THIS object, not a humanoid template — humanoid: root → hips → chest → head, limbs off torso/hips; symbol/head/logo: root at the natural anchor, then a bone per moving part at its natural pivot, base→tip chains for anything floppy (ear_l_base → ear_l_tip)",
-      "addBone(parent, {name, ...}) then setBoneEndpoints(name, {start, end}) with WORLD points — start at the joint (shoulder, hip), end at the next joint (elbow, knee)",
+      "rigGuide(); renderRig() — identify joints on the artwork in setup-world coordinates (+x right, +y down); do not use screen pixels without worldFromScreen",
+      "addBoneBetween(parent, {name, start, end}) — upper arm shoulder→elbow, forearm elbow→wrist; thigh hip→knee, shin knee→ankle. Parent each lower segment to its upper segment. Spine pelvis→chest→neck→head; rigid props attach to the hand",
+      "zero-length root/control bones are fine; limb segments must aim down their actual limb. Placing every joint with addBone(x,y) and leaving rotation at zero produces an unfinished horizontal rig",
       "splitBone(name) when one bone should become two segments (upper/lower arm)",
       "attachSlot(partName, boneName) for every part — parts keep their world position",
-      "getWorldTransforms() + renderFrame() to verify, then validate()",
+      "inspectRig({anatomy:'humanoid'}) for humanoids, renderRig() to LOOK at all joints and tips, then validate(). Fix alignment before binding; do not trust bone names alone",
     ],
   },
   'mesh-and-weights': {
@@ -244,7 +251,7 @@ export function installAgentApi(boot: Promise<unknown> = Promise.resolve()) {
           animations: s.doc.animations.length,
           ikConstraints: s.doc.ikConstraints?.length ?? 0,
         },
-        tip: 'window.keyframe.help() lists every method. Prefer poseBone/getWorldTransforms over canvas drags.',
+        tip: 'Rigging: rigGuide() → addBoneBetween() → renderRig() before binding or animating. Animation: buildAnimation()/poseBone(), then renderClip(). help() lists every method. Reuse the current project.',
       }
     },
 
@@ -517,7 +524,42 @@ export function installAgentApi(boot: Promise<unknown> = Promise.resolve()) {
       return OK
     },
 
-    addBone(parentName: string, opts: { name?: string; x?: number; y?: number; rotation?: number; length?: number } = {}): { ok: true; name: string } | Result {
+    async rigGuide() {
+      await boot
+      return { ok: true, ...workflow.api.sessionInfo(), coordinates: 'Setup-world pixels: +x right, +y down. Root/world origin is not necessarily the image corner. Use renderRig and its worldToImage matrix, or worldFromScreen for editor screenshots.',
+        steps: RECIPES['rig-character'].steps, example: { parent: 'upper_arm_left', bone: { name: 'forearm_left', start: { x: -90, y: -130 }, end: { x: -105, y: -35 } } },
+        note: 'Example coordinates are illustrative. Find the joints on the actual artwork. Keep root/control bones separate from deforming limb chains. Existing rigs are not changed automatically.' }
+    },
+
+    async addBoneBetween(parentName: string, opts: Parameters<typeof prepareBoneBetween>[2], expected: { projectId?: string; revision?: number } = {}) {
+      try {
+        await boot
+        const s = useStore.getState(), info = workflow.api.sessionInfo()
+        if (s.editorSession) return err('Apply or close the image editor before rigging')
+        if (expected.projectId !== undefined && expected.projectId !== info.projectId) return err('Active project changed; read sessionInfo before retrying')
+        if (expected.revision !== undefined && expected.revision !== info.revision) return err('Project was edited; read sessionInfo before retrying')
+        const prepared = prepareBoneBetween(s.doc, parentName, opts)
+        flushHistory()
+        useStore.setState({ doc: prepared.doc, selectedBoneId: prepared.bone.id, mode: 'setup', playing: false, welcomeOpen: false })
+        flushHistory()
+        return { ok: true, name: prepared.bone.name, ...prepared.geometry, ...workflow.api.sessionInfo(), next: 'Continue the chain from this end point, then inspectRig and renderRig before binding.' }
+      } catch (error) { return err(error instanceof Error ? error.message : String(error)) }
+    },
+
+    async inspectRig(options: Parameters<typeof inspectSetupRig>[1] = {}) {
+      try { await boot; return { ok: true, ...inspectSetupRig(useStore.getState().doc, options), ...workflow.api.sessionInfo() } }
+      catch (error) { return err(error instanceof Error ? error.message : String(error)) }
+    },
+
+    async renderRig(options: { size?: number; labels?: boolean } = {}) {
+      try {
+        await boot
+        const s = useStore.getState(), { renderRigPng } = await import('./export')
+        return { ok: true, ...await renderRigPng(s.doc, options, s.activeSkinId), ...workflow.api.sessionInfo() }
+      } catch (error) { return err(error instanceof Error ? error.message : String(error)) }
+    },
+
+    addBone(parentName: string, opts: { name?: string; x?: number; y?: number; rotation?: number; length?: number } = {}): { ok: true; name: string; warning?: string } | Result {
       const s = useStore.getState()
       const parent = findBone(parentName)
       if (!parent) return err(`no bone named "${parentName}" to parent under`)
@@ -525,7 +567,7 @@ export function installAgentApi(boot: Promise<unknown> = Promise.resolve()) {
       const id = s.addBone(parent.id, { x: opts.x ?? 0, y: opts.y ?? 0, rotation: opts.rotation ?? 0 }, opts.length ?? 80)
       if (opts.name) useStore.getState().renameBone(id, opts.name)
       const made = useStore.getState().doc.bones.find((b) => b.id === id)!
-      return { ok: true, name: made.name }
+      return { ok: true, name: made.name, ...(opts.rotation === undefined && made.length > 0 ? { warning: 'No direction supplied: this bone points along the parent X axis. For limb rigging, use addBoneBetween with actual joint endpoints, or setBoneEndpoints now, then renderRig to verify.' } : {}) }
     },
 
     splitBone(name: string, t = 0.5): { ok: true; newBone: string } | Result {
@@ -658,23 +700,9 @@ export function installAgentApi(boot: Promise<unknown> = Promise.resolve()) {
       return OK
     },
 
-    async loadExample(name: string) {
-      const s = useStore.getState()
-      const map: Record<string, () => void | Promise<boolean>> = {
-        noir: () => s.loadNoirExample(),
-        monkey: () => s.loadMonkeyExample(),
-        cat: () => s.loadExample(),
-        gem: () => s.loadSlotSymbol('gem'),
-        coin: () => s.loadSlotSymbol('coin'),
-        seven: () => s.loadSlotSymbol('seven'),
-        bell: () => s.loadSlotSymbol('bell'),
-        cherry: () => s.loadSlotSymbol('cherry'),
-      }
-      const load = map[name?.toLowerCase?.() ?? '']
-      if (!load) return err(`unknown example "${name}" (have: ${Object.keys(map).join(', ')})`)
-      if (await load() === false) return err('the example could not be loaded, or the active project changed while loading')
-      const d = useStore.getState().doc
-      return { ok: true, bones: d.bones.length, parts: d.slots.length, animations: d.animations.map((a) => a.name) }
+    async loadExample(name: string, options: { asNew?: boolean } = {}) {
+      try { await boot; return await openAgentExample(name, options) }
+      catch (error) { return err(error instanceof Error ? error.message : String(error)) }
     },
 
     async exportSpineJson(version: '3.8' | '4.2' = '4.2'): Promise<string> {

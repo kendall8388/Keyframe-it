@@ -616,6 +616,8 @@ interface EditorState {
   switchTab: (id: string) => Promise<void>
   /** Close a tab; if it's the active one, switch to a neighbour (or open Welcome if none left). */
   closeTab: (id: string) => Promise<void>
+  /** Commit the active project, then close other tabs without deleting saved projects. */
+  closeOtherTabs: () => Promise<boolean>
 
   // ---- sprite sheet slicer ----
   openSlicer: (src: string) => void
@@ -3331,6 +3333,30 @@ export const useStore = create<EditorState>((set, get) => ({
     }
   },
 
+  closeOtherTabs: async () => {
+    const initial = get()
+    if (initial.openTabs.length < 2) return true
+    if (initial.editorSession) {
+      initial.pushToast('Apply or close the image editor before closing other tabs.', 'warn')
+      return false
+    }
+    try {
+      await saveProject({ id: initial.projectId, name: initial.projectName, doc: initial.doc, updatedAt: Date.now() })
+    } catch {
+      get().pushToast('Could not save this project. No tabs were closed. Save a project backup or retry saving first.', 'error')
+      return false
+    }
+    const current = get()
+    if (current.projectId !== initial.projectId || current.doc !== initial.doc || current.projectName !== initial.projectName || current.openTabs !== initial.openTabs || current.editorSession) {
+      current.pushToast('Your open work changed while saving. No tabs were closed. Try again when it is ready.', 'info')
+      return false
+    }
+    const name = current.projectName && current.projectName !== 'Untitled' ? current.projectName : current.doc.name || 'Untitled'
+    set({ openTabs: [{ id: current.projectId, name }] })
+    get().pushToast('Other tabs closed. Your saved projects are still in Projects and Your studio.', 'info')
+    return true
+  },
+
   openSlicer: (src) => set({ slicerSrc: src }),
   closeSlicer: () => set({ slicerSrc: null }),
 
@@ -3777,8 +3803,10 @@ export const useStore = create<EditorState>((set, get) => ({
   loadExample: async () => {
     // the bundled Cat character (loaded from public/cat.json, async)
     const projectId = get().projectId
+    const initialDoc = get().doc
     const doc = await loadCatDoc()
-    if (get().projectId !== projectId) return false
+    if (get().projectId !== projectId || get().doc !== initialDoc || get().editorSession) return false
+    doc.exampleSource = 'cat'
     addCatAutosway(doc) // give the tail + ears springs so the example shows off autosway
     get().loadDoc(doc) // new identity, save target and skin; preserve the outgoing project
     set({
@@ -3804,12 +3832,14 @@ export const useStore = create<EditorState>((set, get) => ({
     // the bundled Monkey character — a complete hand-rigged doc (public/MonkeyBones.json) with
     // its own skeleton + idle, so it loads as-is (no auto-rig step).
     const projectId = get().projectId
+    const initialDoc = get().doc
     const doc = await loadMonkeyDoc()
-    if (get().projectId !== projectId) return false
+    if (get().projectId !== projectId || get().doc !== initialDoc || get().editorSession) return false
     if (!doc) {
       get().pushToast('Could not load the Monkey example. Check your connection and try again.', 'error')
       return false
     }
+    doc.exampleSource = 'monkey'
     get().loadDoc(doc)
     set({
       doc,
@@ -3830,12 +3860,14 @@ export const useStore = create<EditorState>((set, get) => ({
     // the bundled Noir character — a donated real production rig (public/noir.json):
     // weighted meshes, bust springs, smoke, three clips. Loads as-is.
     const projectId = get().projectId
+    const initialDoc = get().doc
     const doc = await loadNoirDoc()
-    if (get().projectId !== projectId) return false
+    if (get().projectId !== projectId || get().doc !== initialDoc || get().editorSession) return false
     if (!doc) {
       get().pushToast('Could not load the Noir example. Check your connection and try again.', 'error')
       return false
     }
+    doc.exampleSource = 'noir'
     get().loadDoc(doc)
     set({
       doc,
@@ -3855,6 +3887,7 @@ export const useStore = create<EditorState>((set, get) => ({
   loadMeshSwapExample: () => {
     // a code-built demo of per-attachment meshes: one slot swaps between three deformable meshes
     const doc = buildMeshSwapDemo()
+    doc.exampleSource = 'mesh-swap'
     get().loadDoc(doc)
     set({
       doc,
@@ -3874,6 +3907,7 @@ export const useStore = create<EditorState>((set, get) => ({
   loadSlotSymbol: (kind = 'gem') => {
     // a procedural slot symbol (idle / land / anticipation / win) — a stake-engine symbol demo
     const doc = buildSlotSymbolDoc(kind)
+    if (kind === 'gem' || kind === 'coin' || kind === 'seven' || kind === 'bell' || kind === 'cherry') doc.exampleSource = kind
     get().loadDoc(doc)
     const win = doc.animations.find((a) => a.name === 'win') ?? doc.animations[0]
     set({
@@ -3892,6 +3926,7 @@ export const useStore = create<EditorState>((set, get) => ({
 
   loadBlankSymbol: (size = 256) => {
     const doc = buildBlankSymbol(size)
+    doc.exampleSource = 'blank'
     get().loadDoc(doc)
     set({
       doc,

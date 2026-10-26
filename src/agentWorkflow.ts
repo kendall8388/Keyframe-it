@@ -44,13 +44,17 @@ export function createAgentWorkflow(boot: Promise<unknown>) {
     async openProject(id: string) {
       const initial = check()
       if (initial.editorSession) throw new Error('Apply or close the image editor before switching projects')
+      if (id === initial.projectId) {
+        await api.saveProject()
+        return { ok: true, reused: true, ...api.sessionInfo() }
+      }
       const doc = initial.doc
       const rec = await loadProject(id)
       if (!rec) throw new Error('Project not found; call listProjects')
       await api.saveProject()
       if (useStore.getState().projectId !== initial.projectId || useStore.getState().doc !== doc) throw new Error('Project changed while opening; retry')
       useStore.getState().restoreProject(rec.id, rec.name, rec.doc)
-      return { ok: true, ...api.sessionInfo() }
+      return { ok: true, reused: false, ...api.sessionInfo() }
     },
     buildAnimation(spec: ClipSpec, expected: Expected = {}) {
       const s = check(expected)

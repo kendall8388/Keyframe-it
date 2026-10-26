@@ -1,5 +1,33 @@
 [
   {
+    "id": "calmer-previews-safer-agent-workflows",
+    "date": "2026-10-25",
+    "title": "One character. A calmer Studio.",
+    "tools": [
+      "studio",
+      "keyframe-it",
+      "sprite-puppeteer"
+    ],
+    "summary": "Agent retries keep the same example project, rigging has clearer joint-to-joint tools, and the homepage orcs take a breather.",
+    "changes": [
+      "Repeated agent example requests and example links resume their open project, including edits. A fresh copy is explicit.",
+      "Close other tabs saves the active project and keeps the other saved projects available.",
+      "Agents can create bones from world-space joint endpoints, inspect limb alignment and preview the actual skeleton over the artwork.",
+      "Rigging guidance explains connected limb chains and warns when a low-level bone is created without a direction.",
+      "Both Pixel and HD orc previews now use fixed-facing idle cycles. Reduced-motion visitors see matching stills."
+    ],
+    "links": [
+      [
+        "Open the 2D editor",
+        "/?editor=1"
+      ],
+      [
+        "See agent workflows",
+        "/learn/animate-with-an-agent"
+      ]
+    ]
+  },
+  {
     "id": "one-creative-home",
     "date": "2026-10-25",
     "title": "Four tools. One creative home.",

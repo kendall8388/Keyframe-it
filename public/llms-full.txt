@@ -230,6 +230,19 @@ every page load, no setup):
   (fades, hit-flashes, glow pulses). `deleteColorKey(partName, time)` removes one
   colour key; `clearColorTrack(partName)` wipes the part's whole tint track from the
   active clip — the rescue when stray colour keys are hiding a part.
+- Before rigging, call rigGuide() and renderRig({size:768}). The PNG overlays
+  actual setup joints and bone tips on the artwork and returns worldToImage.
+  Coordinates are setup-world pixels: +x right, +y down, not image-corner pixels.
+- Prefer addBoneBetween(parentName, {name, start:{x,y}, end:{x,y}}). It computes
+  the correct local angle and length from world joint positions, even under rotated
+  or mirrored parents. Upper arm: shoulder→elbow; forearm: elbow→wrist. Thigh:
+  hip→knee; shin: knee→ankle. Parent the lower segment under the upper segment.
+  Root/control bones may be points. Arm and leg segments should follow the limbs.
+- Low-level addBone x/y/rotation are PARENT-LOCAL; omitted rotation defaults to 0.
+  Just placing joint origins leaves every bone pointing along its parent's X axis.
+  Inspect the drawn rig before binding: inspectRig({anatomy:'humanoid'}) gives
+  advisory alignment warnings; renderRig() is the visual check. Existing rigs are
+  never automatically rewritten. Use checkpoint() before adjusting an existing rig.
 - Rig editing: `addBone(parentName, {name?, x?, y?, rotation?, length?})`,
   `splitBone(name, t?)` (insert a joint mid-bone), `setBoneEndpoints(name, {start?,
   end?})` (reposition by WORLD start/end points — children keep their placement),
@@ -305,7 +318,11 @@ adjust/confirm rects → `sliceAsset(sheet, {addToScene: true})` → `cleanAsset
 per piece if edges look fringed. (`sliceAsset` cuts rectangles only; the human
 Slice-sheet UI can also cut oval/lasso/magic-wand-shaped parts — suggest it if a
 rect crop would drag in surrounding art.)
-- `await window.keyframe.loadExample('noir')` — load a demo rig ('noir' is a full
+- `await window.keyframe.loadExample('noir')` — resume the same demo project and
+  preserve its edits; retries reuse its tab. Use `{asNew:true}` as the second argument
+  only when the user wants a fresh copy. Returns `projectId` and `reused`. Load once,
+  then use `buildAnimation`/`poseBone` to edit without reopening the character.
+  ('noir' is a full
   production character: weighted meshes, springs, smoke clips; also 'monkey', 'cat',
   and slot symbols); resolves when the doc is actually in (returns bone/part counts,
   safe to getState() right after)
@@ -578,7 +595,16 @@ A little more alive, one update at a time
 New possibilities, useful fixes and the small details that make creating feel better.
 Suggest the next improvement →See what people make
 All updatesThe StudioKeyframe.itSprite PuppeteerMeshForgePixelForge
-5 updates
+6 updates
+October 25, 2026The StudioKeyframe.itSprite Puppeteer
+### One character. A calmer Studio.
+Agent retries keep the same example project, rigging has clearer joint-to-joint tools, and the homepage orcs take a breather.
+- Repeated agent example requests and example links resume their open project, including edits. A fresh copy is explicit.
+- Close other tabs saves the active project and keeps the other saved projects available.
+- Agents can create bones from world-space joint endpoints, inspect limb alignment and preview the actual skeleton over the artwork.
+- Rigging guidance explains connected limb chains and warns when a low-level bone is created without a direction.
+- Both Pixel and HD orc previews now use fixed-facing idle cycles. Reduced-motion visitors see matching stills.
+Open the 2D editor →See agent workflows →
 October 25, 2026The StudioKeyframe.itSprite PuppeteerMeshForgePixelForge
 ### Four tools. One creative home.
 Your saved projects, reusable artwork, reliable transfers and new starting points now meet in one Studio.
@@ -858,7 +884,7 @@ Breathing monkey — editable animation example · Keyframe.it Studio
 ## A character with a little life
 A hand-rigged character with a gentle breathing idle and blink. A friendly first project for learning bones and keyframes.
 Edit this animation ↗
-Opens a new project. Your existing work stays in its own tab.
+Resumes your open copy, or starts a new project. Your other work stays in its own tab.
 Breathing monkeyLive animation
 Clip Play
 Interactive preview loads when visible.
@@ -888,7 +914,7 @@ Gem win animation — editable animation example · Keyframe.it Studio
 ## Make a game reward sparkle
 A sparkling gem with ready-made idle, land, anticipation and win clips. Explore squash, stretch, glow and a moving shine.
 Edit this animation ↗
-Opens a new project. Your existing work stays in its own tab.
+Resumes your open copy, or starts a new project. Your other work stays in its own tab.
 Gem win animationLive animation
 Clip Play
 Interactive preview loads when visible.
@@ -918,7 +944,7 @@ Coin animation pack — editable animation example · Keyframe.it Studio
 ## Give a coin a winning moment
 A gold coin with four animation clips, additive glow and sparkle effects. Start with the pack, then make the timing your own.
 Edit this animation ↗
-Opens a new project. Your existing work stays in its own tab.
+Resumes your open copy, or starts a new project. Your other work stays in its own tab.
 Coin animation packLive animation
 Clip Play
 Interactive preview loads when visible.
@@ -948,7 +974,7 @@ Cat character — editable animation example · Keyframe.it Studio
 ## Explore a complete character rig
 An editable character example for exploring the relationship between artwork, bones and animated poses.
 Edit this animation ↗
-Opens a new project. Your existing work stays in its own tab.
+Resumes your open copy, or starts a new project. Your other work stays in its own tab.
 Cat characterLive animation
 Clip Play
 Interactive preview loads when visible.
@@ -978,7 +1004,7 @@ Noir character — editable animation example · Keyframe.it Studio
 ## Look inside a production rig
 A more detailed character with weighted meshes, spring motion and smoke clips. Open it when you are ready to explore a larger rig.
 Edit this animation ↗
-Opens a new project. Your existing work stays in its own tab.
+Resumes your open copy, or starts a new project. Your other work stays in its own tab.
 Noir characterLive animation
 Clip Play
 Interactive preview loads when visible.
@@ -1008,7 +1034,7 @@ Cherry animation pack — editable animation example · Keyframe.it Studio
 ## Build a playful symbol animation
 A cherry symbol with an editable rig and four clips. A compact example for learning timing, bounce and game feedback.
 Edit this animation ↗
-Opens a new project. Your existing work stays in its own tab.
+Resumes your open copy, or starts a new project. Your other work stays in its own tab.
 Cherry animation packLive animation
 Clip Play
 Interactive preview loads when visible.

@@ -33,7 +33,16 @@ Version 0.5.0 adds four more `meshforge_*` tools (28 in all): a weight fix, a fl
 ## Workflow
 
 1. `keyframe_open` resumes a dedicated Chrome profile and waits for saved projects to restore.
+   Keep editing that project: read `keyframe_session`, then use the animation tools.
+   `keyframe_call` with `loadExample` resumes the same example by default, including edits;
+   pass `{asNew:true}` as its second argument only to request a fresh copy.
+   Reopening the active project by ID keeps its current live edits.
 2. Read `keyframe_methods`, `keyframe_call {method:"recipes"}` and the current document with `keyframe_call {method:"getState"}`.
+   For 2D rigging, call `keyframe_call {method:"rigGuide"}`, then use
+   `addBoneBetween` with world-space joint endpoints and the actual parent bone.
+   `renderRig` returns the skeleton drawn over artwork; inspect it before binding
+   or animating. Low-level `addBone` uses parent-local coordinates and defaults
+   to zero rotation, so placing origins alone leaves bones pointing sideways.
 3. Build a complete clip with `keyframe_build_animation`. All poses are validated before the document changes. Partial transform values carry forward from setup. `loop:true` copies the first pose to the end; `replace:true` replaces all tracks in an existing clip. FPS applies to the entire project.
 4. Review `keyframe_contact_sheet` and `keyframe_check_animation`. Inspect motion with `keyframe_call {method:"renderClip",args:["idle"]}`. Warnings can be intentional; contact-sheet framing is fitted to the clip, and loop transform checks exclude springs.
 5. `keyframe_export {format:"project"}` writes an editable JSON file. Use `gif` for a preview or `spine` for a ZIP with skeleton, atlas, textures and test.html. Files return as MCP resource links plus local paths; supporting clients can read them with resources/read.

@@ -17,6 +17,8 @@ async function boot(page: Page): Promise<string[]> {
   page.on('pageerror', (e) => errors.push(String(e)))
   await page.goto('/')
   await page.waitForFunction(() => !!window.keyframe, undefined, { timeout: 15_000 })
+  const ready = await page.evaluate(() => window.keyframe.ready())
+  if (!ready.ok) throw new Error(ready.error || 'The editor could not restore its project')
   return errors
 }
 

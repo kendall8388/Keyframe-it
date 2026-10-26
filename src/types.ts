@@ -414,6 +414,8 @@ export interface Pose {
 }
 
 export interface SkeletonDoc {
+  /** Bundled starting point. Kept through edits so agent retries can resume the same project. */
+  exampleSource?: 'cat' | 'monkey' | 'noir' | 'mesh-swap' | 'gem' | 'coin' | 'seven' | 'bell' | 'cherry' | 'blank'
   version: 1
   name: string
   bones: Bone[]

@@ -788,6 +788,9 @@ button.example:hover:not(:disabled) {
 .proj-tab-x:hover { opacity: 1; background: var(--line); color: var(--text); }
 .proj-tab-new { background: none; border: 1px solid var(--line); color: var(--muted); cursor: pointer; border-radius: 5px; padding: 2px 8px; font-size: 13px; }
 .proj-tab-new:hover { color: var(--text); border-color: var(--accent); }
+.proj-tabs-tidy { position: sticky; left: 0; z-index: 1; flex-shrink: 0; background: var(--panel); color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; font: inherit; font-size: 11px; white-space: nowrap; cursor: pointer; }
+.proj-tabs-tidy:hover { color: var(--text); border-color: var(--accent); }
+.proj-tabs-tidy:disabled { opacity: .65; cursor: progress; }
 .panels-menu { position: relative; }
 .panels-menu > summary {
   list-style: none;

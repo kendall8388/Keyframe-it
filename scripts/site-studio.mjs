@@ -39,6 +39,13 @@ const docsFor = (slug) => JSON.parse(readFileSync(`content/docs/${slug}.json`, '
 const toolBadge = (t) => `<span class="tool-badge t-${t.id}"><i aria-hidden="true"></i>${t.name}</span>`
 const faqList = (items) => items.map(([q, a]) => `<details class="faq-item"><summary>${q}</summary><div>${a}</div></details>`).join('')
 
+/** A fixed-facing breathing loop, with a still image when visitors prefer less motion. */
+export function puppeteerOrcPreview(look = 'pixel') {
+  if (look !== 'pixel' && look !== 'hd') throw new Error('Unknown orc preview look')
+  const description = look === 'pixel' ? 'pixel-art' : 'HD painted'
+  return `<picture><source media="(prefers-reduced-motion: reduce)" srcset="/sprite-puppeteer-orc-${look}-still.webp" type="image/webp"><img${look === 'pixel' ? ' class="px"' : ''} src="/sprite-puppeteer-orc-${look}-idle.webp" width="216" height="174" alt="The sample orc in a gentle, fixed-facing idle pose, ${description} look" loading="lazy" decoding="async"></picture>`
+}
+
 export const COFFEE_URL = 'https://buymeacoffee.com/0daygames'
 /** A thank-you band: the tools are free, a coffee helps keep them that way */
 const crewArtwork = [
@@ -75,7 +82,7 @@ export function landing({ preview, examples, guideCards, puppeteer, meshforge, p
     g(byId.mf, 'The orc, in 3D', 'Rigged in Blender, 18 moves. Open him, try a new move with the AI animator, or render him as sprite sheets.', '/meshforge', '<img src="/studio-meshforge-orc-walk.webp" width="240" height="228" alt="The rigged 3D orc walking in place" loading="lazy" decoding="async">', 'Open in MeshForge ↗'),
     g(byId.pp, 'The knight', 'Drawn sprite sheets in side, isometric and top-down views, 14 moves, pixel and HD looks. Take him into the arena.', '/sprite-puppeteer#knight', '<img class="px" src="/studio-knight-attack.webp" width="164" height="242" alt="The pixel-art knight attacking" loading="lazy" decoding="async">', 'Meet the knight ↗'),
     g(byId.pp, 'The golem', 'One pixel-art picture with a skeleton dropped in. 25 moves, from a ground slam to falling apart and putting himself back together.', '/sprite-puppeteer#golem', '<img class="px" src="/studio-golem-slam.webp" width="256" height="250" alt="The rigged pixel-art golem slamming the ground" loading="lazy" decoding="async">', 'Rig the golem ↗'),
-    g(byId.pp, 'The orc, in pixels', 'The same orc rendered from MeshForge as sprite sheets, playable in Sprite Puppeteer’s arena.', '/sprite-puppeteer', '<img class="px" src="/sprite-puppeteer-orc-pixel.webp" width="216" height="174" alt="The pixel-art orc spinning his axe" loading="lazy" decoding="async">', 'Play the orc ↗'),
+    g(byId.pp, 'The orc, in pixels', 'The same orc rendered from MeshForge as sprite sheets, playable in Sprite Puppeteer’s arena.', '/sprite-puppeteer', puppeteerOrcPreview('pixel'), 'Play the orc ↗'),
     g(byId.px, 'The knight, re-forged', '66 painted frames turned into outlined pixel art on one 16-colour palette, steady from frame to frame.', '/pixelforge#knight', '<img class="px w200" src="/pixelforge-knight.gif" width="200" height="200" alt="The knight as pixel art, animated" loading="lazy" decoding="async">', 'Forge the knight ↗'),
     g(byId.px, 'Noir, pixel-perfect', 'A drawn character, background removed and shrunk to 58 pixels wide. Drag the split to compare.', '/pixelforge#sample', '<img class="px w116" src="/pixelforge-noir-pixel.png" width="116" height="228" alt="The noir character as pixel art" loading="lazy" decoding="async">', 'Try it ↗'),
     `<article class="gallery-card" data-category="Keyframe.it">${preview(ex('noir'))}<div class="card-copy">${toolBadge(byId.kf)}<h3>Noir</h3><p>19 drawn parts on a skeleton with weighted meshes and springs. She breathes, smokes and shifts her weight.</p><a href="/?example=noir" data-event="example_open" data-id="noir" data-placement="gallery">Edit this animation ↗</a></div></article>`,
