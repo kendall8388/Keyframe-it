@@ -35,6 +35,7 @@ function playTurn(next, blend) { const c = play.ctl; if (ANIM.turn) return playS
 /* after dying: rise again (assemble), or hold the last frame a moment and stand back up */
 function playRevive(A) { if (ANIM.assemble) playStart('assemble', 0); else if (play.stateT >= A.dur / SET.speed + 1.2) playStart('idle', 0); }
 function playStart(id, blend = 0.12) {
+  if (!ANIM[id]) id = 'idle';
   const c = play.ctl;
   if (c.pose && blend > 0) { c.prevPose = { ...c.pose }; c.blendDur = blend; c.blendT = 0; } else c.prevPose = null;
   c.anim = (c.view && typeof arenaOn === 'function' && arenaOn() ? animsFor(c.view) : ANIM)[id] || ANIM[id]; play.t = 0; play.stateT = 0; c.lastT = -1e-6; play.state = id;
@@ -131,7 +132,7 @@ function dummyHit(range, dir, c, push) {
 }
 function playTick(dt) {
   let step = dt;
-  if (SET.stepped) { play.acc += dt; const f = 1 / SET.fps; if (play.acc < f) return; const n = Math.min(3, Math.floor(play.acc / f)); play.acc -= Math.floor(play.acc / f) * f; step = n * f; }
+  if (SET.stepped && !play.ctl.anim?.flip) { play.acc += dt; const f = 1 / SET.fps; if (play.acc < f) return; const n = Math.min(3, Math.floor(play.acc / f)); play.acc -= Math.floor(play.acc / f) * f; step = n * f; }
   playLogic(step);
   const c = play.ctl; let sh;
   if (typeof arenaOn === 'function' && arenaOn()) { if (ARENA.rival) rivalLogic(step); sh = arenaRender(); }
@@ -154,6 +155,7 @@ function playTick(dt) {
   vctx.restore();
 }
 window.addEventListener('keydown', e => {
+  if (e.target?.closest('dialog') || (e.target?.closest('button') && [' ', 'Enter'].includes(e.key))) return;
   if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key.toLowerCase();

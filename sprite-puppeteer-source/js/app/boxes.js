@@ -57,8 +57,9 @@ function frameEvents(A, N, fs, place, face, dir) {
   const per = Array.from({ length: N }, () => []); const tc = makeCtl(4243); tc.anim = A; tc.face = face; tc.place = place; tc.dir = dir || null;
   for (const e of A.events) {
     if (e.type === 'blink') continue;
-    const i = clamp(Math.floor(e.t / fs + 1e-6), 0, N - 1); let pos = [place.x, place.y];
-    if (A.flip) pos = flipEventPos(tc, e);
+    const i = clamp(frameAt(A, e.t), 0, N - 1); let pos = [place.x, place.y];
+    if (e.manual) pos = [place.x + (e.x || 0), place.y + (e.y || 0)];
+    else if (A.flip) pos = flipEventPos(tc, e);
     else if (e.at && APP.rig.J[hj(A, e.at)]) { const F = finalMats(evalPose(tc, e.t, SET.I, true), APP.rig.J, pivot(), place); pos = jointPos(F, APP.rig.J, hj(A, e.at)); }
     per[i].push({ type: e.type, x: Math.round(pos[0] - place.x), y: Math.round(pos[1] - place.y), ...(e.dmg ? { damage: e.dmg } : {}), ...(e.proj ? { projectile: e.proj } : {}) });
   }

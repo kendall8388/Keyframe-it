@@ -29,7 +29,7 @@
 
   <section class="startbar" aria-label="Start a character">
     <div><b>Make your sprite move.</b><span>Bring your art, try a move, then export for your game.</span></div>
-    <div class="start-actions"><button class="btn primary" id="bQuickImage">Use my sprite…</button><button class="btn" id="bQuickSheets">Import sprite sheets…</button><label class="sample-pick">Try a sample <select id="quickSample" aria-label="Try a sample"><option value="">Choose…</option><option value="orc">Orc · sprite sheets</option><option value="knight">Knight · sprite sheets</option><option value="golem">Golem · rigged</option></select></label></div>
+    <div class="start-actions"><button class="btn primary" id="bQuickImage">Use my sprite…</button><button class="btn" id="bQuickSheets">Import sprite sheets…</button><button class="btn" id="bGridImport">Slice PNG sheet…</button><label class="sample-pick">Try a sample <select id="quickSample" aria-label="Try a sample"><option value="">Choose…</option><option value="orc">Orc · sprite sheets</option><option value="knight">Knight · sprite sheets</option><option value="golem">Golem · rigged</option></select></label></div>
   </section>
   <div class="savebar"><span id="saveStatus" role="status" aria-live="polite">Opening character…</span><button class="save-link" id="bQuickBackup">Save backup</button><button class="save-link" id="bRetrySave" hidden>Retry save</button></div>
   <main class="app">
@@ -108,6 +108,28 @@
           </div>
           <label class="check"><input type="checkbox" id="cClean" checked>Remove stray pixels and pinholes</label>
         </div>
+
+        <div data-tab="clips" class="card flip-only">
+          <h2>Clip editor</h2><p class="hint" id="clipDescription"></p>
+          <div class="grid2"><label class="field">First source frame<input id="clipStart" type="number" min="1" value="1"></label><label class="field">Last source frame<input id="clipEnd" type="number" min="1" value="1"></label></div>
+          <label class="field">Playback<select id="clipOrder"><option value="forward">Forward</option><option value="reverse">Reverse</option><option value="pingpong">Ping-pong</option><option value="pingpong_reverse">Ping-pong (reverse first)</option></select></label>
+          <label class="check"><input id="clipLoop" type="checkbox">Loop this clip</label>
+          <div class="btns"><button class="btn primary" id="bClipApply">Apply clip</button><button class="btn" id="bClipReset">Reset clip edits</button></div>
+          <div class="clip-filmstrip" id="clipFrames" aria-label="Playback frame thumbnails"></div><p class="hint" id="clipThumbNote"></p>
+          <p id="clipCurrent" class="hint"></p><label class="field">Hold this source frame (milliseconds)<input id="clipHold" type="number" min="10" max="60000" step="10" value="100"></label><button class="btn" id="bClipHold">Apply frame hold</button>
+        </div>
+        <div data-tab="boxes" class="card">
+          <h2>Boxes &amp; events</h2><p class="hint" id="boxFrameLabel"></p>
+          <p class="hint">Pause or step to a frame. Changes follow the source frame when a sheet clip is reversed or repeated. Box coordinates use pixels from the feet: right is +X, down is +Y.</p>
+          <div class="grid2"><label class="field">Apply from frame<input id="boxFrom" type="number" min="1" value="1"></label><label class="field">Through frame<input id="boxTo" type="number" min="1" value="1"></label></div>
+          <label class="field">Box<select id="boxKind"><option value="hurt">Hurtbox · body</option><option value="hit">Hitbox · attack</option></select></label>
+          <div class="box-numbers"><label class="field">X<input id="boxX" type="number" value="-10"></label><label class="field">Y<input id="boxY" type="number" value="-30"></label><label class="field">Width<input id="boxW" type="number" min="1" value="20"></label><label class="field">Height<input id="boxH" type="number" min="1" value="30"></label></div>
+          <div class="btns"><button class="btn" id="bBoxPick">Use current box</button><button class="btn" id="bDrawBox" aria-pressed="false">Draw on stage</button><button class="btn primary" id="bBoxApply">Apply box</button></div>
+          <div class="btns"><button class="btn" id="bBoxNone">No box in range</button><button class="btn" id="bBoxAuto">Restore automatic box</button></div>
+          <h3>Events on this frame</h3><ul id="frameEventList"></ul><p class="hint" id="frameEventNote"></p>
+          <label class="field">Add event<select id="frameEventType"><option value="step">Footstep</option><option value="impact">Weapon hit</option><option value="throw">Projectile release</option><option value="land">Landing</option><option value="launch">Take-off</option></select></label>
+          <div class="btns"><button class="btn primary" id="bEventAdd">Add to range</button><button class="btn" id="bEventClear">Clear events in range</button><button class="btn" id="bEventAuto">Restore original events</button></div>
+        </div>
         <div data-tab="export" class="card">
           <h2>Export <small id="expInfo"></small></h2>
           <div class="grid2">
@@ -119,8 +141,9 @@
             </label>
           </div>
           <div class="field"><span>Frames</span>
-            <div class="seg" id="segWhich"><button data-v="one" aria-pressed="true">This animation</button><button data-v="all" aria-pressed="false">All animations</button></div>
+            <div class="seg" id="segWhich"><button data-v="one" aria-pressed="true">This animation</button><button data-v="all" aria-pressed="false">All animations</button><button data-v="selected" aria-pressed="false">Choose…</button></div>
           </div>
+<div id="exportSelection" hidden><div class="btns"><button class="btn" id="bSelectAllMoves">Select all</button><button class="btn" id="bSelectNoMoves">Clear selection</button></div><div id="exportChoices" class="export-choices"></div></div>
           <label class="field" for="selDirs"><span>Directions</span>
             <select id="selDirs"><option value="view">This view only</option><option value="4">4 directions (up, down, left, right)</option><option value="8">8 directions (adds diagonals)</option></select>
           </label>
@@ -133,7 +156,7 @@
           <label class="check"><input type="checkbox" id="cExpFx" checked>Include dust, debris &amp; sparks</label>
           <label class="check"><input type="checkbox" id="cBoxes">Show hit and hurt boxes on the stage</label>
           <div class="btns">
-            <button class="btn primary" id="bSheet">Sprite sheet + JSON</button>
+            <button class="btn" id="bPreviewSheet">Preview packed sheet…</button><button class="btn primary" id="bSheet">Sprite sheet + JSON</button>
             <button class="btn" id="bGif">Animated GIF</button>
           </div>
           <div class="btns kf-bridge rig-only" style="margin-top:8px">
@@ -370,6 +393,22 @@
   </main>
 </div>
 
+
+<input type="file" id="fGridSheet" accept="image/png" hidden>
+<dialog id="dlgGridImport" class="dlg grid-import" aria-labelledby="gridImportTitle">
+  <div class="dlg-head"><h2 id="gridImportTitle">Slice a PNG sprite sheet</h2><button class="tbtn" id="bGridClose" aria-label="Close importer">×</button></div>
+  <p class="hint">Choose a grid, then name its clips. Your current character stays open until you import.</p>
+  <div class="grid-settings"><label class="field">Columns<input id="gridCols" type="number" min="1" value="4"></label><label class="field">Rows<input id="gridRows" type="number" min="1" value="1"></label><label class="field">Margin (px)<input id="gridMargin" type="number" min="0" value="0"></label><label class="field">Spacing (px)<input id="gridGap" type="number" min="0" value="0"></label><label class="field">Frame rate<input id="gridFps" type="number" min="1" max="120" value="12"></label></div>
+  <div class="sheet-canvas-wrap"><canvas id="gridPreview" aria-label="Numbered sprite grid preview"></canvas></div><p class="note" id="gridNote" role="status"></p>
+  <p class="hint">Animation name · first cell · last cell · direction · loop</p><div id="gridClips"></div>
+  <div class="btns"><button class="btn" id="bGridRows">Make one clip per row</button><button class="btn" id="bGridAdd">Add clip</button><button class="btn primary" id="bGridCreate">Import character</button></div>
+</dialog>
+<dialog id="dlgSheetPreview" class="dlg sheet-preview" aria-labelledby="sheetPreviewTitle">
+  <div class="dlg-head"><h2 id="sheetPreviewTitle">Packed sheet preview</h2><button class="tbtn" id="bPreviewClose" aria-label="Close preview">×</button></div>
+  <p id="previewInfo" role="status"></p><div class="btns"><label class="field">Sheet page<select id="previewPage"></select></label><label class="check"><input id="previewPivots" type="checkbox" checked>Show foot pivots (pink crosses)</label></div>
+  <p class="hint">The checkerboard shows transparency. Pivot guides are only in this preview.</p><div class="sheet-canvas-wrap"><canvas id="sheetPreview" aria-label="Packed transparent sprite sheet"></canvas></div>
+  <div class="btns"><button class="btn primary" id="bPreviewDownload">Download selected format</button></div>
+</dialog>
 <dialog id="dlgExportProgress" class="dlg export-progress" aria-labelledby="exportProgressTitle"><h2 id="exportProgressTitle">Preparing export</h2><p id="exportProgressText" role="status" aria-live="polite">Checking settings…</p><progress id="exportProgress" max="100" value="0" aria-label="Export progress"></progress><p class="hint">Your character and settings stay in place. You can cancel before the file is handed to your browser.</p><button class="btn" id="bCancelExport">Cancel export</button></dialog>
 <dialog id="dlgUnsaved" class="dlg" aria-labelledby="unsavedTitle"><h2 id="unsavedTitle">Keep your changes first</h2><p>Your browser couldn’t save this character. Download a project backup before replacing it, or stay here and try saving again.</p><p class="hint" id="unsavedNote"></p><div class="btns"><button class="btn primary" id="bUnsavedBackup">Download backup</button><button class="btn" id="bUnsavedStay">Stay here</button><button class="btn danger" id="bUnsavedDiscard">Discard changes and continue</button></div></dialog>
 <!-- scripts load in order; each file adds to one shared scope -->
@@ -398,6 +437,7 @@
 <script src="js/anim/fx.js"></script>
 <script src="js/anim/creatures.js"></script>
 <script src="js/anim/custom.js"></script>
+<script src="js/app/clip-model.js"></script>
 <script src="js/app/scene.js"></script>
 <script src="js/app/ui-base.js"></script>
 <script src="js/app/studio.js"></script>
@@ -426,6 +466,9 @@
 <script src="js/app/touch.js"></script>
 <script src="js/app/zoom.js"></script>
 <script src="js/app/workflow.js"></script>
+<script src="js/app/sheet-tools.js"></script>
+<script src="js/app/grid-import.js"></script>
+<script src="js/app/export-preview.js"></script>
 <script src="js/app/agent.js"></script>
 <script src="js/app/bridge.js"></script>
 <script src="js/app/boot.js"></script>

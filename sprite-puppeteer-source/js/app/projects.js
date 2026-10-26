@@ -50,7 +50,7 @@ function projectRecord() {
   return { app: 'Sprite Puppeteer', kind: 'project', version: 1, name: PROJ.name || niceName(APP.baseName), body: BT.id, cur: VIEWS.cur,
     settings: { px: SET.px, bgKey: SET.bgKey, colors: SET.colors, detail: SET.detail }, views,
     styles: { ...VSEL }, moves: customFor(BT.id), touchUps: Object.fromEntries(Object.entries(TOUCH).filter(([k]) => k.startsWith(BT.id + '.'))),
-    outfits: APP.rig.outfits || [], recolors: APP.rig.recolors || [], recolor: APP.recolor };
+    frameEdits: APP.frameEdits || {}, outfits: APP.rig.outfits || [], recolors: APP.rig.recolors || [], recolor: APP.recolor };
 }
 /* a cheap fingerprint: the record without the image data itself */
 const recordSig = rec => JSON.stringify({ ...rec, name: 0 }, (k, v) => k === 'images' ? v.map(u => u.length + ':' + u.slice(-24)) : v);
@@ -82,6 +82,7 @@ async function openProjectRecord(p) {
   PROJ.busy = true;
   try {
     if (typeof flipOff === 'function') flipOff();
+    APP.frameEdits = p.frameEdits || {};
     if (p.body && BODY[p.body] && p.body !== BT.id) setBodyType(p.body);
     for (const k of ['px', 'bgKey', 'colors', 'detail']) if (p.settings && p.settings[k] != null) SET[k] = p.settings[k];
     VIEWS.list = {};

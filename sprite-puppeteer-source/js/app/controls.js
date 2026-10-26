@@ -2,6 +2,7 @@
 /* Mode tabs, animation buttons, inspector controls, rig file save/load. */
 /* ================= modes & controls ================= */
 function setMode(m) {
+  if (typeof BOX_TOOL === 'object') { BOX_TOOL.armed = false; BOX_TOOL.drag = null; $('bDrawBox').setAttribute('aria-pressed', 'false'); }
   if (APP.mode === 'play' && m !== 'play' && typeof arenaLeave === 'function') arenaLeave();
   APP.mode = m; SET.mode = m; saveSettings(); document.body.dataset.mode = m;
   document.querySelectorAll('.modes button').forEach(b => b.setAttribute('aria-selected', b.dataset.mode === m ? 'true' : 'false'));

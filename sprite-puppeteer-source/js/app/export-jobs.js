@@ -29,10 +29,10 @@ async function runExportJob(fn, format = SET.format, show = true) {
     await exportCheckpoint('Preparing frames…', 0, true);
     const result = await fn();
     checkExport();
-    if (typeof puppeteerEvent === 'function') puppeteerEvent('export_complete', { format, kind: FLIP.on ? 'sheet' : 'rigged' });
+    if (format !== 'preview' && typeof puppeteerEvent === 'function') puppeteerEvent('export_complete', { format, kind: FLIP.on ? 'sheet' : 'rigged' });
     return result;
   } catch (error) {
-    if (typeof puppeteerEvent === 'function') puppeteerEvent(error.name === 'AbortError' ? 'export_cancel' : 'export_error', { format });
+    if (format !== 'preview' && typeof puppeteerEvent === 'function') puppeteerEvent(error.name === 'AbortError' ? 'export_cancel' : 'export_error', { format });
     throw error;
   } finally {
     if (dialog.open) dialog.close();

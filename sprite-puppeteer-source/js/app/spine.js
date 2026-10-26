@@ -97,7 +97,7 @@ async function spineFiles(listOverride) {
   const skin = {}; for (const g of parts) { const hb = head[g.bone]; skin[`${g.name}_slot`] = { [g.name]: { x: num((g.x0 + g.w / 2 - hb[0]) * sc), y: num(-(g.y0 + g.h / 2 - hb[1]) * sc), width: g.w * sc, height: g.h * sc } }; }
 
   // every move, sampled at 60 keys a second, then thinned to the keys a straight blend can't recreate
-  const list = listOverride || (SET.which === 'all' ? ANIMS : [studio.ctl.anim]); const rate = 60, animations = {}, evNames = {};
+  const list = listOverride || exportAnimations(); const rate = 60, animations = {}, evNames = {};
   const tc = makeCtl(4251); tc.face = 1; tc.place = { x: 0, y: 0 };
   const flip = [1, 0, 0, -1, 0, 0];
   for (const A of list) {

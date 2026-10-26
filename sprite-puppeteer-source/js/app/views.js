@@ -70,7 +70,7 @@ function dirList() { stashView(); const D = SET.dirs === '8' ? DIR8 : DIR4; retu
 const baseEntries = sheetEntries;
 sheetEntries = function () {
   if (!SET.dirs || SET.dirs === 'view') return baseEntries();
-  const ids = (SET.which === 'all' ? ANIMS : [studio.ctl.anim]).map(A => A.id); const out = [];
+  const ids = exportAnimations().map(A => A.id); const out = [];
   for (const d of dirList()) for (const id of ids) {
     const render = renderer => withView(d.view, () => renderer(ANIM[id] || ANIM.idle, { fx: SET.expFx, face: d.face }));
     out.push({ A: ANIM[id], tag: id + '_' + d.name, dir: d.name, render: () => render(renderAnimFrames), renderAsync: () => render(renderAnimFramesAsync) });

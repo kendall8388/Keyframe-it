@@ -226,7 +226,7 @@
     /* ---------- images ---------- */
     async renderFrame(opts = {}) {
       await settle(); const A = findMove(opts.move), { s, box } = renderMove(A);
-      const i = opts.frame != null ? clamp(Math.round(+opts.frame), 0, s.frames.length - 1) : clamp(Math.round((+opts.time || 0) / frameStep(A)), 0, s.frames.length - 1);
+      const i = opts.frame != null ? clamp(Math.round(+opts.frame), 0, s.frames.length - 1) : frameAt(A, +opts.time || 0);
       const c = frameCanvas(s, s.frames[i], box, clamp(Math.round(+opts.scale || 2), 1, 8), !!opts.background);
       return { ok: true, move: A.id, frame: i, frames: s.frames.length, time: r3(s.frames[i].te), width: c.width, height: c.height, dataUrl: png(c) };
     },
@@ -263,9 +263,9 @@
       }
       need(!(fmt === 'spine' && isSheet()), 'Spine needs a rigged character. Sprite-sheet characters export as sheet, godot, unity, gm or frames.');
       if (opts.move != null || fmt === 'gif') { const A = findMove(opts.move); if (A !== studio.ctl.anim) { studio.next = null; selectAnim(A); } }
-      const keep = { format: SET.format, which: SET.which, dirs: SET.dirs };
+      const keep = { format: SET.format, which: SET.which, dirs: SET.dirs, selectedMoves: SET.selectedMoves };
       if (fmt !== 'gif') SET.format = fmt;
-      if (opts.moves) { need(['current', 'all'].includes(opts.moves), 'moves is "current" or "all".'); SET.which = opts.moves === 'all' ? 'all' : 'one'; }
+      if (opts.moves) { need(Array.isArray(opts.moves) || ['current', 'all', 'selected'].includes(opts.moves), 'moves is current, all, selected, or an array of move IDs.'); if (Array.isArray(opts.moves)) { need(opts.moves.every(id => ANIM[id]), 'Choose move IDs from listMoves.'); SET.selectedMoves = opts.moves.slice(); SET.which = 'selected'; } else SET.which = opts.moves === 'all' ? 'all' : opts.moves === 'selected' ? 'selected' : 'one'; }
       if (opts.dirs) { need(['view', '4', '8'].includes(String(opts.dirs)), 'dirs is "view", "4" or "8".'); SET.dirs = String(opts.dirs); }
       let got;
       try { got = await capture(() => runExportJob(() => fmt === 'gif' ? exportGif() : exportChosen(), fmt, false)); }
@@ -311,7 +311,7 @@
     ['renderFrame', '({move, frame|time, scale, background})', 'One frame as a PNG (transparent unless background).'],
     ['renderContactSheet', '({move, samples, scale, columns})', 'Labelled grid of frames, each cell about 220 px: the best way to judge a move.'],
     ['renderStage', '()', 'The stage as shown, background included.'],
-    ['exportFile', '({format, move, moves, dirs})', 'format: sheet, godot, unity, gm, frames, spine (rigged only), gif (one move) or project. moves: current or all. dirs: view, 4 or 8.'],
+    ['exportFile', '({format, move, moves, dirs})', 'format: sheet, godot, unity, gm, frames, spine (rigged only), gif (one move) or project. moves: current, all, selected or an array of move IDs. dirs: view, 4 or 8.'],
     ['listProjects / openProject / saveProject', '(id) / ({name})', 'This browser\'s project library.'],
     ['help', '()', 'This list.'],
   ];

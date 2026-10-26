@@ -47,6 +47,10 @@ js/app/             the interface
   views.js          side, front, back and ¾ views; 4- and 8-direction export
   importers.js      Aseprite and PSD (Photoshop, Krita, Procreate…) layered import
   parts.js          cut-out parts: export the character cut up by bone, load edited parts back
+  clip-model.js     source-frame sequences, variable timing, frame annotations and export selection
+  sheet-tools.js    clip thumbnails, trim/reverse/holds, hitbox drawing and event markers
+  grid-import.js    PNG grid import without JSON, with clip/direction assignment
+  export-preview.js exact packed-page preview and reuse for downloads
   flip.js           sprite-sheet characters: a folder of rendered sheets played frame by frame
   projects.js       project library with autosave, and project files
   boxes.js          hurtboxes, hitboxes and per-frame events
@@ -116,6 +120,28 @@ The deployed site leaves reporting disabled on Hobby. After choosing a supported
 plan, set the Vercel build variable `PUPPETEER_CUSTOM_EVENTS=1` and redeploy. Do Not Track and
 Global Privacy Control disable this reporting. No images, filenames, project names or IDs
 are included in usage events. Ordinary page-view analytics keep their existing behavior.
+
+## Sheet clips, boxes and export previews
+
+**Slice PNG sheet…** imports a grid without JSON. Set rows, columns, margin, spacing and
+frame rate, then name clips by their numbered cell ranges and directions. Aseprite JSON
+imports retain individual frame durations and forward/reverse/ping-pong tag order.
+
+The **Clips** tab trims a sheet clip by source frame, changes playback order/looping and
+sets frame holds. All edits reference the original artwork and can be reset. The
+**Boxes & events** tab draws or numerically adjusts a hurtbox/hitbox over a frame range,
+removes/restores automatic boxes, and adds/clears/restores frame events. A configured
+projectile release can be moved to one frame. Project files carry these annotations.
+
+**Frames → Choose…** exports selected animations. **Preview packed sheet…** displays the
+actual pages with dimensions, PNG sizes, transparency and optional pivot guides. Guides
+are never burned into exports. The same packed result is reused for download while the
+character/settings stay unchanged. Spine exports use a separate skeleton/atlas path.
+
+Each exported frame carries its own duration. Godot and Unity resources retain holds;
+the GameMaker README shows the advance helper needed to play them. GIF delays use the
+format's 10 ms precision. Sheet thumbnails are capped at 256; the full timeline and
+exports still include every frame.
 
 ## Projects
 

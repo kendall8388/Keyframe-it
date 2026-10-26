@@ -11,11 +11,11 @@ function* renderAnimFrameSteps(A, o) {
   const fs = frameStep(A), N = frameCount(A), warm = A.loop ? N : 0; const out = [];
   for (let k = 0; k < warm + N; k++) {
     yield k / (warm + N);
-    const i = k - warm; const te = A.loop ? ((((k % N) + N) % N) * fs) : Math.min(A.dur, i * fs);
-    advanceTo(ctl, te, env, k ? fs / SET.speed : 0);
+    const i = k - warm, frame = k % N; const te = frameTime(A, frame);
+    advanceTo(ctl, te, env, k ? frameDuration(A, (frame + N - 1) % N) / SET.speed : 0);
     ctl.te = te; ctl.pose = evalPose(ctl, te, SET.I, true);
     renderScene(buf, ctl, env);
-    if (i >= 0) out.push({ rgba: new Uint8ClampedArray(buf.u8), shake: o.shake ? ctl.sim.shakeAt() : [0, 0], boxes: frameBoxes(ctl, A, te), te });
+    if (i >= 0) out.push({ rgba: new Uint8ClampedArray(buf.u8), shake: o.shake ? ctl.sim.shakeAt() : [0, 0], boxes: frameBoxes(ctl, A, te), te, duration: 1000 * frameDuration(A, frame) / SET.speed });
   }
   const ev = frameEvents(A, N, fs, ctl.place, ctl.face, ctl.dir); out.forEach((f, i) => f.events = ev[i]);
   return { A, frames: out, W: d.W, H: d.H, px: d.px, ground: d.ground, dur: 1000 * fs / SET.speed, face: ctl.face };
@@ -58,7 +58,7 @@ function cropScaled(rgba, W, box, sc, bgCanvas, shake) {
 const canvasBytes = c => new Promise((resolve, reject) => c.toBlob(blob => { if (!blob) return reject(new Error('The image is too large for this browser. Reduce pixel scale or export fewer frames.')); blob.arrayBuffer().then(buffer => resolve(new Uint8Array(buffer)), reject); }, 'image/png'));
 
 /* what goes on the sheet: every animation or just this one (views.js widens this to several directions) */
-function sheetEntries() { const list = SET.which === 'all' ? ANIMS : [studio.ctl.anim]; return list.map(A => ({ A, tag: A.id })); }
+function sheetEntries() { const list = exportAnimations(); return list.map(A => ({ A, tag: A.id })); }
 /* render every entry (animation × direction) */
 function renderSets(entries) {
   const sets = [];
@@ -107,7 +107,7 @@ async function packSheet(sets, base) {
       P.ctx.drawImage(cropScaled(f.rgba, l.s.W, l.b, sc), cx, cy);
       const rb = relBoxes(f.boxes, l.s.px, l.s.ground, sc);
       const fr = { filename: l.s.tag + ' ' + i + '.png', frame: { x: cx, y: cy, w: l.cw, h: l.ch }, rotated: false, trimmed,
-        spriteSourceSize: { x: l.ssx, y: l.ssy, w: l.cw, h: l.ch }, sourceSize: { w: SW, h: SH }, duration: Math.round(l.s.dur),
+        spriteSourceSize: { x: l.ssx, y: l.ssy, w: l.cw, h: l.ch }, sourceSize: { w: SW, h: SH }, duration: +(f.duration ?? l.s.dur).toFixed(4),
         hurtbox: rb.hurt, hitboxes: rb.hit, events: f.events.map(e => ({ ...e, x: e.x * sc, y: e.y * sc })), ...(multi ? { image: P.image } : {}) };
       frames.push(fr); P.frames.push(fr); idx++;
     }
@@ -151,7 +151,7 @@ async function exportGif() {
   const bgc = transparent ? null : buildBackdrop(SET.bg, s.W, s.H, s.ground);
   const frames = []; for (const f of s.frames) { await exportCheckpoint('Preparing GIF frames…', .6); const c = cropScaled(f.rgba, s.W, box, sc, bgc, f.shake); frames.push(c.getContext('2d').getImageData(0, 0, c.width, c.height).data); }
   const w = box.w * sc, h = box.h * sc;
-  const delays = s.frames.map((_, i) => Math.max(2, Math.round(s.dur / 10)) + (!A.loop && i === s.frames.length - 1 ? 50 : 0));
+  const delays = s.frames.map((_, i) => Math.max(2, Math.round((s.frames[i].duration ?? s.dur) / 10)) + (!A.loop && i === s.frames.length - 1 ? 50 : 0));
   const bytes = await encodeGif(frames, w, h, delays, transparent);
   await offerFile(`${APP.baseName}-${A.id}${A.variant ? "-" + A.variant : ""}.gif`, new Blob([bytes], { type: 'image/gif' }), `${frames.length} frames · ${w}×${h} px${transparent ? ' · transparent' : ''}`);
 }

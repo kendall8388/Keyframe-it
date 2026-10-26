@@ -27,6 +27,7 @@ function spriteOpts() { if (SRC.native) return { px: '1', bg: 'keep', maxSide: 8
 function golemJ(S) { const J = {}; for (const k of BODY.humanoid.joints) J[k] = [GOLEM_J[k][0] - S.crop.x, GOLEM_J[k][1] - S.crop.y]; return J; }
 async function loadSample() {
   if (typeof beforeProjectReplace === 'function' && !(await beforeProjectReplace())) return false;
+  APP.frameEdits = {};
   if (typeof flipOff === 'function') flipOff();   // leaving a sprite-sheet character
   const img = await loadImage(GOLEM_SRC); SRC.imgs = [img]; SRC.names = ['golem.png']; SRC.native = false; APP.isSample = true; APP.baseName = 'golem';
   if (BT.id !== 'humanoid') setBodyType('humanoid');
@@ -50,6 +51,7 @@ async function loadFile(file, o = {}) {
     if (pre) { imgs = pre.imgs; names = pre.names; }
     else if (layered) { extra = await importLayered(file); const v = extra.views; const main = v ? (v.side || Object.values(v)[0]) : extra; imgs = main.imgs; names = main.names; }
     else { imgs = [await loadImage(URL.createObjectURL(file))]; names = [file.name]; }
+    if (!o.quiet) APP.frameEdits = {};
     if (!o.quiet && typeof flipOff === 'function') flipOff();
     APP.isSample = false; APP.baseName = file.name.replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '-').slice(0, 40) || 'sprite';
     SRC.imgs = imgs; SRC.names = names; SRC.native = !!(extra && extra.parts);
