@@ -71,6 +71,7 @@ function packAtlas(parts, sc) {
     const w = g.w * sc, h = g.h * sc; if (x + w + pad > W0 && x > pad) { x = pad; y += rowH + pad; rowH = 0; }
     g.ax = x; g.ay = y; x += w + pad; rowH = Math.max(rowH, h); W = Math.max(W, x);
   }
+  if (W > 4096 || y + rowH + pad > 4096) throw new Error('The Spine atlas exceeds 4096 pixels. Reduce Pixel scale or source image size.');
   const c = document.createElement('canvas'); c.width = W; c.height = y + rowH + pad; const ctx = c.getContext('2d'); const S = APP.S;
   for (const g of parts) {
     const img = new ImageData(g.w, g.h);
@@ -102,6 +103,7 @@ async function spineFiles(listOverride) {
   for (const A of list) {
     tc.anim = A; tc.prevPose = null; const n = Math.max(1, Math.ceil(A.dur * rate - 1e-6)); const tl = BONES.map(() => ({ r: [], t: [], s: [], h: [] })); const alpha = [];
     for (let k = 0; k <= n; k++) {
+      await exportCheckpoint('Sampling Spine animation ' + A.name + '…', .15 + .7 * (list.indexOf(A) + k / n) / list.length);
       const t = Math.min(A.dur, k / rate), P = evalPose(tc, A.loop && k === n ? 0 : t, SET.I, true), F = finalMats(P, J, pv, tc.place);
       // world matrix of each bone in Spine space: flip y, apply the pose, start from the bone's head joint
       const W = F.map((f, i) => { const m = M.mul(flip, M.mul(f, M.mul([1, 0, 0, 1, head[i][0], head[i][1]], flip))); m[4] *= sc; m[5] *= sc; return m; });
@@ -149,5 +151,5 @@ Parts are cut out per bone, so bends show as rigid joints. Particles, glows and 
 }
 async function exportSpine() {
   const r = await spineFiles();
-  await offerFile(`${r.base}-spine.zip`, makeZip(r.files), r.detail);
+  await offerFile(`${r.base}-spine.zip`, await makeZip(r.files), r.detail);
 }

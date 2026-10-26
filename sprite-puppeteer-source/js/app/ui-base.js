@@ -26,6 +26,7 @@ const SRC = { imgs: [], names: [], native: false };   // native: already at the 
 function spriteOpts() { if (SRC.native) return { px: '1', bg: 'keep', maxSide: 8192, colors: 'keep' }; return APP.isSample ? { px: 'auto', bg: 'edge', maxSide: 420, colors: 'keep' } : { px: SET.px, bg: SET.bgKey, maxSide: +SET.detail, colors: SET.colors }; }
 function golemJ(S) { const J = {}; for (const k of BODY.humanoid.joints) J[k] = [GOLEM_J[k][0] - S.crop.x, GOLEM_J[k][1] - S.crop.y]; return J; }
 async function loadSample() {
+  if (typeof beforeProjectReplace === 'function' && !(await beforeProjectReplace())) return false;
   if (typeof flipOff === 'function') flipOff();   // leaving a sprite-sheet character
   const img = await loadImage(GOLEM_SRC); SRC.imgs = [img]; SRC.names = ['golem.png']; SRC.native = false; APP.isSample = true; APP.baseName = 'golem';
   if (BT.id !== 'humanoid') setBodyType('humanoid');
@@ -35,10 +36,13 @@ async function loadSample() {
   setSprite(S, golemJ(S), { mainHand: 'R' });
   if (typeof syncViewsUI === 'function') syncViewsUI();
   if (typeof projectReset === 'function') projectReset(false);
+  if (typeof puppeteerEvent === 'function') puppeteerEvent('sample_open', { sample: 'golem' });
+  return true;
 }
 const okImage = f => /^image\//.test(f.type) || /\.(png|gif|webp|jpe?g)$/i.test(f.name);
 async function loadFile(file, o = {}) {
   if (!file) return false;
+  if (!o.quiet && typeof beforeProjectReplace === 'function' && !(await beforeProjectReplace())) return false;
   const pre = file.imgs ? file : null, layered = !pre && typeof isLayeredFile === 'function' && isLayeredFile(file);
   if (!pre && !layered && !okImage(file)) { toast('Choose a PNG, GIF, WebP or JPEG image, an Aseprite file or a PSD.'); return false; }
   try {
@@ -60,6 +64,7 @@ async function loadFile(file, o = {}) {
     const wide = S.body.w > S.body.h * 1.35, nv = extra && extra.views ? Object.keys(extra.views).length : 1;
     toast(nv > 1 ? `Loaded ${file.name}: ${nv} views from its tags. Check the joints in Rig mode.` : wide && BT.id === 'humanoid' ? `Loaded ${file.name}. It's wide: try Four-legged or Serpent under Body type.` : `Loaded ${file.name}${imgs.length > 1 ? ` with ${imgs.length} layers` : ''}. Check the joints in Rig mode.`, 4500);
     if (APP.mode === 'animate') setMode('rig');
+    if (typeof puppeteerEvent === 'function') puppeteerEvent('import_complete', { kind: layered ? 'layered' : 'image' });
     return true;
   } catch (e) { toast(e.message || 'Could not load that image.'); return false; }
 }
@@ -123,6 +128,7 @@ function setSprite(S, J, keep = {}) {
   studio.ctl.cloth = null; play.ctl.cloth = null;
   rebuildMesh(); relayout(); updateMeta(); buildLegend(); updateGlowUI(); buildPaintCanvas(); renderLayers(); syncRigUI();
   studio.ctl.sim.reset(); play.ctl.sim.reset(); studio.dirty = true;
+  if (typeof scheduleCharacterFrame === 'function') scheduleCharacterFrame();
   selectAnim(ANIM[SET.anim] || ANIM.idle, true);
   if (typeof syncOutfitUI === 'function') syncOutfitUI();
 }

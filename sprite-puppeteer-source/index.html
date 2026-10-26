@@ -27,17 +27,25 @@
     <div class="meta" id="meta">loading sprite…</div>
   </header>
 
+  <section class="startbar" aria-label="Start a character">
+    <div><b>Make your sprite move.</b><span>Bring your art, try a move, then export for your game.</span></div>
+    <div class="start-actions"><button class="btn primary" id="bQuickImage">Use my sprite…</button><button class="btn" id="bQuickSheets">Import sprite sheets…</button><label class="sample-pick">Try a sample <select id="quickSample" aria-label="Try a sample"><option value="">Choose…</option><option value="orc">Orc · sprite sheets</option><option value="knight">Knight · sprite sheets</option><option value="golem">Golem · rigged</option></select></label></div>
+  </section>
+  <div class="savebar"><span id="saveStatus" role="status" aria-live="polite">Opening character…</span><button class="save-link" id="bQuickBackup">Save backup</button><button class="save-link" id="bRetrySave" hidden>Retry save</button></div>
   <main class="app">
     <section class="stage-col">
-      <div class="stage" id="stage" tabindex="0" aria-label="Animation stage">
-        <canvas id="view"></canvas>
+      <div class="stage-toolbar" aria-label="Preview controls">
         <div class="zoombar" id="zoombar" role="group" aria-label="Zoom">
+          <button type="button" id="bFrameCharacter" title="Frame the current animation">Frame character</button>
           <button type="button" id="bZoomOut" title="Zoom out (−)" aria-label="Zoom out"><svg viewBox="0 0 16 16"><path d="M3 7h10v2H3z"/></svg></button>
           <button type="button" id="bZoomFit" class="zl" title="Fit the stage (0)"><span id="zoomLbl">Fit</span></button>
           <button type="button" id="bZoomIn" title="Zoom in (+)" aria-label="Zoom in"><svg viewBox="0 0 16 16"><path d="M7 3h2v4h4v2H9v4H7V9H3V7h4z"/></svg></button>
         </div>
         <div class="lookbar" id="lookbar" role="group" aria-label="Look" hidden></div>
         <div class="hud" id="hud"></div>
+      </div>
+      <div class="stage" id="stage" tabindex="0" aria-label="Animation stage">
+        <canvas id="view"></canvas>
         <div class="drop" id="drop" hidden>Drop a PNG to load it</div>
         <div class="toast" id="toast" hidden></div>
       </div>
@@ -121,6 +129,7 @@
             <select id="selFormat"><option value="sheet">Sprite sheet + JSON (Aseprite-style)</option><option value="godot">Godot 4 (SpriteFrames + scene)</option><option value="unity">Unity (sliced sheet + clips)</option><option value="gm">GameMaker (strips + GML)</option><option value="frames">PNG frames</option><option value="spine">Spine skeleton (JSON + atlas)</option></select>
           </label>
           <p class="hint" id="fmtNote"></p>
+          <div id="exportEstimate" class="export-estimate" role="status" aria-live="polite"></div>
           <label class="check"><input type="checkbox" id="cExpFx" checked>Include dust, debris &amp; sparks</label>
           <label class="check"><input type="checkbox" id="cBoxes">Show hit and hurt boxes on the stage</label>
           <div class="btns">
@@ -361,6 +370,8 @@
   </main>
 </div>
 
+<dialog id="dlgExportProgress" class="dlg export-progress" aria-labelledby="exportProgressTitle"><h2 id="exportProgressTitle">Preparing export</h2><p id="exportProgressText" role="status" aria-live="polite">Checking settings…</p><progress id="exportProgress" max="100" value="0" aria-label="Export progress"></progress><p class="hint">Your character and settings stay in place. You can cancel before the file is handed to your browser.</p><button class="btn" id="bCancelExport">Cancel export</button></dialog>
+<dialog id="dlgUnsaved" class="dlg" aria-labelledby="unsavedTitle"><h2 id="unsavedTitle">Keep your changes first</h2><p>Your browser couldn’t save this character. Download a project backup before replacing it, or stay here and try saving again.</p><p class="hint" id="unsavedNote"></p><div class="btns"><button class="btn primary" id="bUnsavedBackup">Download backup</button><button class="btn" id="bUnsavedStay">Stay here</button><button class="btn danger" id="bUnsavedDiscard">Discard changes and continue</button></div></dialog>
 <!-- scripts load in order; each file adds to one shared scope -->
 <dialog id="dlgProj" class="dlg" aria-labelledby="projTitle">
   <div class="dlg-head"><h2 id="projTitle">Projects</h2><button class="tbtn" id="bProjClose" aria-label="Close">✕</button></div>
@@ -401,6 +412,7 @@
 <script src="js/app/pixels.js"></script>
 <script src="js/app/ai.js"></script>
 <script src="js/app/boxes.js"></script>
+<script src="js/app/export-jobs.js"></script>
 <script src="js/app/export.js"></script>
 <script src="js/app/engines.js"></script>
 <script src="js/app/spine.js"></script>
@@ -413,6 +425,7 @@
 <script src="js/app/itabs.js"></script>
 <script src="js/app/touch.js"></script>
 <script src="js/app/zoom.js"></script>
+<script src="js/app/workflow.js"></script>
 <script src="js/app/agent.js"></script>
 <script src="js/app/bridge.js"></script>
 <script src="js/app/boot.js"></script>

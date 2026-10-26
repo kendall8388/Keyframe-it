@@ -32,7 +32,7 @@ async function framePng(l, i) {
 function godotFrames(r, base) {
   const subs = [], anims = []; let id = 0;
   for (const l of r.layout) {
-    const ids = l.cells.map(([cx, cy]) => { const sid = `AtlasTexture_${id++}`; subs.push(`[sub_resource type="AtlasTexture" id="${sid}"]\natlas = ExtResource("${l.page + 1}_sheet")\nregion = Rect2(${cx}, ${cy}, ${l.cw}, ${l.ch})\nmargin = Rect2(${l.ssx}, ${l.ssy}, ${r.SW - l.cw}, ${r.SH - l.ch})\nfilter_clip = true\n`); return sid; });
+    const ids = l.cells.map(([cx, cy, pg]) => { const sid = `AtlasTexture_${id++}`; subs.push(`[sub_resource type="AtlasTexture" id="${sid}"]\natlas = ExtResource("${pg + 1}_sheet")\nregion = Rect2(${cx}, ${cy}, ${l.cw}, ${l.ch})\nmargin = Rect2(${l.ssx}, ${l.ssy}, ${r.SW - l.cw}, ${r.SH - l.ch})\nfilter_clip = true\n`); return sid; });
     anims.push(`{\n"frames": [${ids.map(sid => `{\n"duration": 1.0,\n"texture": SubResource("${sid}")\n}`).join(', ')}],\n"loop": ${l.s.A.loop ? 'true' : 'false'},\n"name": &"${l.s.tag}",\n"speed": ${num(1000 / l.s.dur)}\n}`);
   }
   const ext = r.pages.map((P, k) => `[ext_resource type="Texture2D" path="${P.image}" id="${k + 1}_sheet"]`).join('\n');
@@ -533,8 +533,8 @@ async function exportUnity(r, base) {
   const ppu = 32 * SET.scale; const pages = r.pages.map(P => ({ P, guid: hex32(), sprites: [], n: 0 }));
   const clips = [];
   for (const l of r.layout) {
-    const pg = pages[l.page], H = pg.P.h;
-    const ids = l.cells.map(([cx, cy], i) => {
+    const ids = l.cells.map(([cx, cy, page], i) => {
+      const pg = pages[page], H = pg.P.h;
       const id = 21300000 + 2 * pg.n++; // Unity's own numbering for sheet sprites
       pg.sprites.push({ name: `${l.s.tag}_${i}`, x: cx, y: H - cy - l.ch, w: l.cw, h: l.ch, px: l.pvx / l.cw, py: 1 - l.pvy / l.ch, id, sid: hex32() }); return { id, guid: pg.guid };
     });
@@ -572,6 +572,7 @@ async function exportGameMaker(r, base) {
   const d = gameData(r);
   for (const l of r.layout) {
     const tag = slugId(l.s.tag), n = l.s.frames.length, spr = `spr_${b}_${tag}`;
+    if (l.cw * n > 16384 || l.ch > 4096) throw new Error('This GameMaker strip is too large. Choose a shorter animation or a lower pixel scale, or export sprite sheets instead.');
     const c = document.createElement('canvas'); c.width = l.cw * n; c.height = l.ch; const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
     l.s.frames.forEach((f, i) => x.drawImage(cropScaled(f.rgba, l.s.W, l.b, SET.scale), i * l.cw, 0));
     files.push({ name: `sprites/${spr}_strip${n}.png`, data: await canvasBytes(c) });
@@ -674,7 +675,7 @@ async function exportChosen() {
   const r = await buildSheet(entries, base);
   const files = fmt === 'godot' ? await exportGodot(r, base) : fmt === 'unity' ? await exportUnity(r, base) : fmt === 'gm' ? await exportGameMaker(r, base) : fmt === 'frames' ? await exportFramesZip(r, base)
     : sheetFiles(r, base);
-  await offerFile(`${zipBase}-${fmt === 'sheet' ? 'sheet' : fmt}.zip`, makeZip(files), `${r.count} frames · ${r.pages.length > 1 ? r.pages.length + ' sheet pages' : r.w + '×' + r.h + ' px sheet'}`);
+  await offerFile(`${zipBase}-${fmt === 'sheet' ? 'sheet' : fmt}.zip`, await makeZip(files), `${r.count} frames · ${r.pages.length > 1 ? r.pages.length + ' sheet pages' : r.w + '×' + r.h + ' px sheet'}`);
 }
 function syncFormatUI() {
   const f = FORMATS[SET.format] ? SET.format : 'sheet'; $('selFormat').value = f; $('fmtNote').textContent = FORMATS[f].note;

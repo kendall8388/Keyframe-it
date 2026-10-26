@@ -55,6 +55,7 @@ const head = [
   `<meta property="og:url" content="${origin}${PATH}">`,
   `<meta property="og:image" content="${origin}/og-image.png">`,
   `<meta name="twitter:card" content="summary_large_image">`,
+  `<meta name="puppeteer-events" content="${process.env.PUPPETEER_CUSTOM_EVENTS === '1' ? 'enabled' : 'disabled'}">`,
   schemaScript({ path: PATH, title, description }),
   `<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">`,
   `<style>.kf-home{font:500 12px/1 var(--f-mono);color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:7px 11px;white-space:nowrap}.kf-home:hover{color:var(--ink);border-color:var(--faint)}.kf-home:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.kf-theme{font:16px/1 system-ui;color:var(--muted);background:none;border:1px solid var(--line);border-radius:999px;width:32px;height:28px;cursor:pointer;flex:none}.kf-theme:hover{color:var(--ink);border-color:var(--faint)}</style>`,
@@ -72,7 +73,7 @@ edit(/(<div class="meta" id="meta">[^<]*<\/div>)/, (m) => `${m}\n    <a class="s
 // Studio family: the shared neutrals and font over Sprite Puppeteer's own tokens (its orange accent and
 // pixel display font stay). Last in <head> so it wins over css/app.css.
 edit(/<\/head>/i, () => `<style>:root,:root[data-theme]{--bg:var(--studio-bg);--panel:var(--studio-panel);--panel-2:var(--studio-panel-2);--ink:var(--studio-ink);--muted:var(--studio-muted);--faint:var(--studio-faint);--line:var(--studio-line);--line-2:var(--studio-line-2);--f-body:var(--studio-font);--f-mono:var(--studio-mono)}</style>\n</head>`, '</head>')
-edit(/<\/body>/i, () => `<script defer src="/_vercel/insights/script.js"></script>\n</body>`, '</body>')
+edit(/<\/body>/i, () => `<script src="/sprite-puppeteer-site.js"></script>\n<script defer src="/_vercel/insights/script.js"></script>\n</body>`, '</body>')
 
 rmSync(OUT, { recursive: true, force: true })
 mkdirSync(OUT, { recursive: true })

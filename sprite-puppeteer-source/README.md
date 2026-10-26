@@ -82,7 +82,7 @@ Your moves and touch-ups are kept in this browser and saved inside rig files.
 
 ## First launch
 
-The tool opens the sample orc, in the isometric view facing down, playing Idle on the checkerboard. The **Pixel / HD** switch on the stage swaps its look: Pixel is 128 px pixel art, HD the same renders as 256 px painted frames. HD loads the first time you pick it (about 25 MB, from `js/data/orc-hd-<set>.js`, one file per camera set). After that it reopens the last character you worked on. A link ending in `#orc`, `#knight` or `#golem` opens that sample.
+The tool opens the sample orc, in the isometric view facing down, playing Idle on the checkerboard. The **Pixel / HD** switch on the stage swaps its look: Pixel is 128 px pixel art, HD the same renders as 256 px painted frames. HD loads the selected camera on demand from `js/data/orc-hd-<set>.js`; other cameras load only when selected. After that it reopens the last character you worked on. A link ending in `#orc`, `#knight` or `#golem` opens that sample.
 
 ## Scripting API for AI agents
 
@@ -90,9 +90,32 @@ The tool opens the sample orc, in the isometric view facing down, playing Idle o
 
 ## Zoom and the panel tabs
 
-- **Zoom:** the mouse wheel zooms at the pointer; **+** and **−** zoom on the character; **0** or the zoom label goes back to the whole stage. The buttons sit at the top right of the stage. Levels land on whole-pixel sizes so pixel art stays even.
+- **Zoom:** the mouse wheel zooms at the pointer; **+** and **−** zoom on the character; **0** or the zoom label goes back to the whole stage. The buttons sit in the preview toolbar above the stage. Levels land on whole-pixel sizes so pixel art stays even.
 - **Pan:** drag the stage in Animate. In Rig and Edit, drag an empty spot (joints and painting keep their drags), or drag with the middle mouse button anywhere. In Play the view follows your character.
 - **Panel tabs:** the right-hand panel shows one group of cards at a time. Animate has Moves, Polish, Export, Looks and Sprite; Rig has Skeleton, Parts, Face & FX and Sprite; Edit has Pose, Pixels and Describe; Play has Arena and Controls. Each mode remembers the tab you left it on. Arrow keys move between tabs.
+
+## Starting, saving and exporting
+
+The start bar exposes **Use my sprite**, **Import sprite sheets** and the three samples.
+**Frame character** centers the current animation at a useful pixel-aligned zoom; **Fit**
+returns to the whole stage. Saving status is visible under the start bar, alongside a
+project-file backup action. Failed browser writes stay pending and replacing a character
+requires saving successfully or explicitly discarding changes.
+
+Exports show a workload estimate and a cancellable progress dialog. Rendering, trimming,
+GIF encoding and archive creation yield to browser input. Oversized individual frames and
+jobs over the frame-memory budget fail before a file is handed off. Single animations can
+span multiple 4096px sheet pages; frame pivots, hitboxes and events are preserved.
+
+HD sample files load per camera. Loaded looks remain in project backups so switching looks
+does not throw away the other cameras. The optional standalone one-file build still carries
+all bundled artwork for offline use.
+
+Usage events contain only allowlisted formats, character kinds and bundled sample IDs.
+The deployed site leaves reporting disabled on Hobby. After choosing a supported custom-event
+plan, set the Vercel build variable `PUPPETEER_CUSTOM_EVENTS=1` and redeploy. Do Not Track and
+Global Privacy Control disable this reporting. No images, filenames, project names or IDs
+are included in usage events. Ordinary page-view analytics keep their existing behavior.
 
 ## Projects
 

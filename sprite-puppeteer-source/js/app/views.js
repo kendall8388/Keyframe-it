@@ -36,8 +36,10 @@ function withView(dir, fn) {
   stashView(); const cur = VIEWS.cur; if (dir === cur || !VIEWS.list[dir]) return fn();
   const ids = { s: studio.ctl.anim.id, p: play.ctl.anim && play.ctl.anim.id };
   applyViewState(VIEWS.list[dir]); VIEWS.cur = dir; useAnims(BT.id);
-  try { return fn(); }
-  finally { VIEWS.list[dir].mesh = APP.mesh; VIEWS.cur = cur; applyViewState(VIEWS.list[cur]); useAnims(BT.id); studio.ctl.anim = ANIM[ids.s] || ANIM.idle; if (ids.p && ANIM[ids.p]) play.ctl.anim = ANIM[ids.p]; APP.cache.clear(); }
+  const restore = () => { VIEWS.list[dir].mesh = APP.mesh; VIEWS.cur = cur; applyViewState(VIEWS.list[cur]); useAnims(BT.id); studio.ctl.anim = ANIM[ids.s] || ANIM.idle; if (ids.p && ANIM[ids.p]) play.ctl.anim = ANIM[ids.p]; APP.cache.clear(); };
+  let result; try { result = fn(); } catch (error) { restore(); throw error; }
+  if (result && typeof result.then === 'function') return result.finally(restore);
+  restore(); return result;
 }
 async function addView(dir, file) {
   stashView(); const prev = VIEWS.cur, hand = APP.rig.mainHand, hadStyle = { ...VSEL }, keepRc = APP.recolor, looks = { o: APP.rig.outfits, r: APP.rig.recolors };
@@ -69,7 +71,10 @@ const baseEntries = sheetEntries;
 sheetEntries = function () {
   if (!SET.dirs || SET.dirs === 'view') return baseEntries();
   const ids = (SET.which === 'all' ? ANIMS : [studio.ctl.anim]).map(A => A.id); const out = [];
-  for (const d of dirList()) for (const id of ids) out.push({ A: ANIM[id], tag: `${id}_${d.name}`, dir: d.name, render: () => withView(d.view, () => { const A = ANIM[id]; if (!A) return renderAnimFrames(ANIM.idle, { fx: SET.expFx, face: d.face }); const s = renderAnimFrames(A, { fx: SET.expFx, face: d.face }); s.A = A; return s; }) });
+  for (const d of dirList()) for (const id of ids) {
+    const render = renderer => withView(d.view, () => renderer(ANIM[id] || ANIM.idle, { fx: SET.expFx, face: d.face }));
+    out.push({ A: ANIM[id], tag: id + '_' + d.name, dir: d.name, render: () => render(renderAnimFrames), renderAsync: () => render(renderAnimFramesAsync) });
+  }
   return out;
 };
 
