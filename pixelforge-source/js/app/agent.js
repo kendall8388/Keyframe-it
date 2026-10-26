@@ -83,7 +83,7 @@ export function initAgent(api) {
     },
     async loadImage(src, { name } = {}) {
       const f = await toFile(src, name ? `${name}.png` : 'picture.png');
-      await api.openFiles([f]);
+      if (!(await api.openFiles([f]))) throw new Error('The replacement was not opened. Your current project is still here.');
       if (name && S.doc) S.doc.name = name;
       await api.settled();
       document.getElementById('sliceDlg').open && document.getElementById('sliceDlg').close('cancel');
@@ -92,7 +92,7 @@ export function initAgent(api) {
     async loadFrames(srcs, { name, fps } = {}) {
       const files = [];
       for (let i = 0; i < srcs.length; i++) files.push(await toFile(srcs[i], `frame_${String(i).padStart(3, '0')}.png`));
-      await api.openFiles(files, { keepOrder: true });
+      if (!(await api.openFiles(files, { keepOrder: true }))) throw new Error('The replacement was not opened. Your current project is still here.');
       if (S.doc) {
         if (name) S.doc.name = name;
         if (fps) S.doc.fps = fps;
@@ -107,7 +107,7 @@ export function initAgent(api) {
       if (json) {
         const data = typeof json === 'string' ? await (await fetch(json)).json() : json;
         const jf = new File([JSON.stringify(data)], img.name.replace(/\.[a-z0-9]+$/i, '.json'), { type: 'application/json' });
-        await api.openFiles([img, jf]);
+        if (!(await api.openFiles([img, jf]))) throw new Error('The replacement was not opened. Your current project is still here.');
       } else {
         const { decodeImage, sliceGrid, guessGrid } = await import('./io.js');
         const full = await decodeImage(img);

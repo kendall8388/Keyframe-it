@@ -177,3 +177,5 @@
 /* nothing wider than the screen: long words, code and tables wrap or scroll inside themselves */
 @media(max-width:760px){main{overflow-wrap:anywhere}pre,table{max-width:100%}table{display:block;overflow-x:auto}img,video,canvas{max-width:100%}}
 @media(max-width:760px){.site-nav{position:relative}.site-nav .theme-toggle{position:absolute;top:12px;right:16px}.site-nav nav{padding-right:28px}.site-nav::after{content:'';position:absolute;right:0;bottom:14px;width:40px;height:44px;background:linear-gradient(90deg,transparent,var(--paper));pointer-events:none}.site-nav nav .button{margin-left:0}}
+
+.studio-entry{display:grid;grid-template-columns:1.4fr 1fr;gap:30px;align-items:center;border-block:1px solid var(--line);background:var(--panel)}.studio-entry p{color:var(--muted)}.studio-entry .actions{justify-content:flex-start;gap:12px}.studio-entry .actions a:last-child{flex-basis:100%;font-size:14px}@media(max-width:760px){.studio-entry{grid-template-columns:1fr;gap:10px}}

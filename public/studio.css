@@ -76,3 +76,5 @@
 .studio-t-mf { --studio-tool: var(--studio-mf); }
 .studio-t-px { --studio-tool: var(--studio-px); }
 @media (max-width: 600px) { .studio-switch .studio-label { display: none; } .studio-switch { gap: 5px; padding: 0 8px; } .studio-menu { max-width: calc(100vw - 16px); } }
+
+.studio-menu{max-height:calc(100dvh - 16px);overflow:auto}.studio-menu .studio-foot{flex-wrap:wrap}.studio-menu .studio-foot a{flex:1 1 28%;font-size:11px}

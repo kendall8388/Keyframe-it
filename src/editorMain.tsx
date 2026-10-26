@@ -35,9 +35,10 @@ const exampleParam = new URLSearchParams(window.location.search).get('example')?
 
 /** A rigged character sent from Sprite Puppeteer ("Open in Keyframe.it"), as Spine files. */
 async function openFromPuppeteer() {
+  let h: import('./handoff').Handoff | null = null
   try {
-    const { takeHandoff } = await import('./handoff')
-    const h = await takeHandoff('spine')
+    const { takeHandoff, completeHandoff } = await import('./handoff')
+    h = await takeHandoff('spine')
     if (!h) throw new Error('nothing was waiting. Use “Open in Keyframe.it” in Sprite Puppeteer again.')
     const files = h.files.map((f) => new File([f.data], f.path.slice(f.path.lastIndexOf('/') + 1), { type: f.type }))
     const { importSpineFiles } = await import('./importSpine')
@@ -46,15 +47,31 @@ async function openFromPuppeteer() {
     s.loadDoc({ ...doc, name: h.name || doc.name })
     s.setWelcomeOpen(false)
     if (doc.animations.length) useStore.setState({ mode: 'animate', activeAnimationId: doc.animations[0].id, playing: true })
+    const imported = useStore.getState(), { saveProject } = await import('./persistence')
+    await saveProject({ id: imported.projectId, name: imported.projectName, doc: imported.doc, updatedAt: Date.now() })
+    await completeHandoff(h, { projectId: imported.projectId })
     s.pushToast(`“${h.name}” is here from Sprite Puppeteer: ${doc.bones.length - 1} bones, ${doc.animations.length} moves. It's a new project; your other work is in Projects.`, 'info')
     trackEvent('sprite_puppeteer_import')
   } catch (e) {
-    useStore.getState().pushToast('Could not open the Sprite Puppeteer character: ' + (e instanceof Error ? e.message : String(e)), 'error', { sticky: true })
+    if (h) { const { failHandoff } = await import('./handoff'); await failHandoff(h, e).catch(() => {}) }
+    useStore.getState().pushToast('Could not finish the Sprite Puppeteer transfer: ' + (e instanceof Error ? e.message : String(e)) + ' Your transfer is kept in Studio → Transfers for retry.', 'error', { sticky: true })
   }
-  const url = new URL(location.href); url.searchParams.delete('from'); history.replaceState(null, '', url)
+  const url = new URL(location.href); url.searchParams.delete('from'); url.searchParams.delete('transfer'); history.replaceState(null, '', url)
 }
 
 const boot = initTabs().then(async () => {
+  const project = new URLSearchParams(location.search).get('project')
+  if (project) {
+    try {
+      const { loadProject } = await import('./persistence')
+      const record = await loadProject(project)
+      if (!record) throw new Error('That project is no longer in this browser. Your other projects are safe.')
+      await useStore.getState().switchTab(project)
+      useStore.getState().setWelcomeOpen(false)
+    } catch (error) { useStore.getState().pushToast(error instanceof Error ? error.message : 'Could not open that project.', 'error') }
+    const url = new URL(location.href); url.searchParams.delete('project'); history.replaceState(null, '', url)
+    return
+  }
   if (new URLSearchParams(location.search).get('from') === 'puppeteer') return openFromPuppeteer()
   if (new URLSearchParams(location.search).has('remix')) {
     try {

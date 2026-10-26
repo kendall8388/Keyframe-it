@@ -205,13 +205,13 @@ async function putExampleFiles() {
   await DB.putFile(EXAMPLE_ID, 'model.glb', new Blob([glb], { type: 'model/gltf-binary' }));
   await DB.putFile(EXAMPLE_ID, 'thumbnail.png', new Blob([thumb], { type: 'image/png' }));
 }
-/** Adds the example to a first-time library. Resolves to its id when it was added now, else null. */
-export async function seedExample() {
+/** Adds the example on a first visit. Explicit starter links may restore a deleted example. */
+export async function seedExample({ force = false } = {}) {
   let seen;
   try { seen = localStorage.getItem(EXAMPLE_FLAG); } catch { return null; }  // no storage: no library either
   const mark = () => { try { localStorage.setItem(EXAMPLE_FLAG, '1'); } catch { /* ignore */ } };
   const cur = await DB.get('jobs', EXAMPLE_ID);
-  if (seen || cur) {
+  if ((seen && !force) || cur) {
     // already added: bring an older copy up to date, but never bring back a deleted one
     if (cur && (cur.example || 1) < EXAMPLE_VERSION) {
       await putExampleFiles();

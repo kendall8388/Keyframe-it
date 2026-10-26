@@ -13,14 +13,22 @@ setMode(['play', 'rig', 'edit'].includes(SET.mode) ? SET.mode : 'animate');
   const ask = /^#(orc|knight|golem)$/.test(location.hash) ? location.hash.slice(1) : null;
   // #from-keyframe: a character sent from the Keyframe.it editor (bridge.js)
   const fromKf = location.hash === '#from-keyframe' && typeof importFromKeyframe === 'function';
-  const opened = fromKf ? await importFromKeyframe() : ask === 'golem' ? (await loadSample(), true) : ask ? await loadSampleNamed(ask) : false;
-  const restored = opened || await restoreLastProject();
+  const starter = new URLSearchParams(location.search).get('starter');
+  const requested = new URLSearchParams(location.search).get('project');
+  let projectOpened = false;
+  if (requested && !fromKf) {
+    await openProjectById(requested); projectOpened = PROJ.id === requested;
+    const url = new URL(location.href); url.searchParams.delete('project'); history.replaceState(null, '', url);
+  }
+  let opened = projectOpened || (fromKf ? await importFromKeyframe() : ask === 'golem' ? (await loadSample(), true) : ask ? await loadSampleNamed(ask) : false);
+  let restored = opened || await restoreLastProject();
+  if (starter) { const started = await loadStudioStarter(starter); opened = started || opened; restored = started || restored; }
   if (!restored) {
     if (!(await loadSampleNamed('orc'))) await loadSample();
     if (ANIM.idle) { studio.next = null; selectAnim(ANIM.idle); seek(0); studio.playing = true; updatePlayIcon(); }
   }
   syncViewsUI(); syncOutfitUI(); syncProjectChip(); syncExportEstimate(); scheduleCharacterFrame();
-  if (restored && !opened) toast(`Welcome back: ${PROJ.name} is open. Projects has your other characters.`, 4200);
+  if (restored && !opened && !starter) toast(`Welcome back: ${PROJ.name} is open. Projects has your other characters.`, 4200);
   if (!reduceMotion && APP.mode === 'animate' && ANIM.assemble) { studio.next = ANIM[SET.anim] || ANIM.idle; selectAnim(ANIM.assemble); }
 })().catch(e => { toast(e.message); if (!APP.S) loadSample(); });
 let lastTs = 0;

@@ -1,0 +1,132 @@
+[
+  {
+    "id": "one-creative-home",
+    "date": "2026-10-25",
+    "title": "Four tools. One creative home.",
+    "tools": [
+      "studio",
+      "keyframe-it",
+      "sprite-puppeteer",
+      "meshforge",
+      "pixelforge"
+    ],
+    "summary": "Your saved projects, reusable artwork, reliable transfers and new starting points now meet in one Studio.",
+    "changes": [
+      "Resume saved work from all four tools in Your studio, including editable PixelForge projects.",
+      "Keep original files on a local asset shelf and download a portable backup of saved projects and assets.",
+      "Queue transfers between tools, retry failures and keep files until the receiving tool confirms a saved import.",
+      "Try the original Sprout Bot starter and new Sprite Puppeteer, PixelForge and MeshForge walkthroughs.",
+      "See recent releases, send feedback from any tool, and submit a creation for a manually reviewed showcase credit.",
+      "Manage new hosted share links and unpublish them with their private creator keys."
+    ],
+    "links": [
+      [
+        "Open your studio",
+        "/studio"
+      ],
+      [
+        "Try a starter project",
+        "/learn"
+      ],
+      [
+        "Meet the showcase",
+        "/showcase"
+      ]
+    ]
+  },
+  {
+    "id": "sprite-clips-and-previews",
+    "date": "2026-10-25",
+    "title": "Your sprite sheets, with room to edit",
+    "tools": [
+      "sprite-puppeteer"
+    ],
+    "summary": "Bring a PNG sheet, shape its clips, and inspect the result before exporting.",
+    "changes": [
+      "Slice PNG sheets without a JSON file: choose the grid, name clips and assign directions.",
+      "Keep imported frame holds and forward, reverse or ping-pong playback.",
+      "Trim clips, adjust individual frame holds, and reset edits without changing the original image.",
+      "Draw hitboxes and hurtboxes, refine frame events, and choose which animations to export.",
+      "Preview the packed sheet with transparency and optional foot-pivot guides before downloading."
+    ],
+    "links": [
+      [
+        "Try Sprite Puppeteer",
+        "/sprite-puppeteer"
+      ],
+      [
+        "Read the clip editing guide",
+        "/docs/sprite-puppeteer#sheet-clip-editing"
+      ]
+    ]
+  },
+  {
+    "id": "sprite-workflow-and-saving",
+    "date": "2026-10-25",
+    "title": "Clearer starts. Safer saves. Calmer exports.",
+    "tools": [
+      "sprite-puppeteer"
+    ],
+    "summary": "The everyday Sprite Puppeteer workflow has clearer controls and better recovery when browser storage fills up.",
+    "changes": [
+      "Import artwork or choose a sample from the start bar, then frame the character at a useful zoom.",
+      "See whether changes are saved in this browser, download a project backup, and retry a failed save.",
+      "Review export estimates, follow progress, or cancel before a file is handed to the browser.",
+      "HD sample artwork loads one camera at a time instead of loading every view at once."
+    ],
+    "links": [
+      [
+        "Open Sprite Puppeteer",
+        "/sprite-puppeteer"
+      ],
+      [
+        "Projects and saving",
+        "/docs/sprite-puppeteer#projects"
+      ]
+    ]
+  },
+  {
+    "id": "connected-studio-docs",
+    "date": "2026-10-25",
+    "title": "A clearer map of the Studio",
+    "tools": [
+      "studio"
+    ],
+    "summary": "The Studio’s pages now describe the four tools and their relationships more consistently.",
+    "changes": [
+      "Connected page descriptions help search engines and assistants distinguish the four tools.",
+      "Breadcrumbs make it easier to move between the docs and their parent pages.",
+      "Tool descriptions explain which features run in your browser and which optional services use your provider key."
+    ],
+    "links": [
+      [
+        "Explore all four tools",
+        "/#tools"
+      ],
+      [
+        "Browse the docs",
+        "/docs"
+      ]
+    ]
+  },
+  {
+    "id": "meet-the-keyframe-crew",
+    "date": "2026-10-25",
+    "title": "Meet the Keyframe Crew",
+    "tools": [
+      "studio"
+    ],
+    "summary": "A home for the people helping keep the pixels moving.",
+    "changes": [
+      "The Crew page celebrates supporters who have chosen a public credit.",
+      "Four membership mascots give the thank-you a little character.",
+      "Supporting the Studio is optional; the tools stay free to use."
+    ],
+    "links": [
+      [
+        "Meet the Crew",
+        "/crew"
+      ]
+    ]
+  }
+]

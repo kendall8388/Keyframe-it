@@ -12,18 +12,10 @@ const TARGETS = {
 const COMPASS = { down: 'S', down_left: 'SW', left: 'W', up_left: 'NW', up: 'N', up_right: 'NE', right: 'E', down_right: 'SE' };
 const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'move';
 
-function putHandoff(h) {
-  return new Promise((resolve, reject) => {
-    const q = indexedDB.open('keyframe-handoff', 1);
-    q.onupgradeneeded = () => { if (!q.result.objectStoreNames.contains('bundles')) q.result.createObjectStore('bundles'); };
-    q.onerror = () => reject(q.error);
-    q.onsuccess = () => {
-      const d = q.result, tx = d.transaction('bundles', 'readwrite');
-      tx.objectStore('bundles').put(h, 'next');
-      tx.oncomplete = () => { d.close(); resolve(); };
-      tx.onerror = tx.onabort = () => { d.close(); reject(tx.error || new Error('Could not hand the sheets over (storage full?)')); };
-    };
-  });
+async function putHandoff(h) {
+  if (!globalThis.KeyframeTransfers) await import('/studio-transfers.js');
+  if (!globalThis.KeyframeTransfers) throw new Error('Studio transfers could not load. Reload and try again.');
+  return globalThis.KeyframeTransfers.put(h);
 }
 
 /** Sprite Puppeteer's camera set for a MeshForge view and its direction list (null = not supported) */
@@ -109,10 +101,10 @@ export function initPuppeteerSink() {
           const { toast } = await import('../util.js');
           const { files, sets } = buildFiles(slug(name), captures, T.kind === 'pixelforge');
           if (!files.length) { if (tab && !tab.closed) tab.close(); done = true; toast('Sprite Puppeteer plays side-scroller, top-down and isometric sheets in up to 8 directions. Tick one of those views to open it there.', 'info'); return; }
-          await putHandoff({ kind: T.kind, from: 'meshforge', name, files, createdAt: Date.now() });
+          const transfer = await putHandoff({ kind: T.kind, from: 'meshforge', name, files, createdAt: Date.now() });
           done = true;
-          if (tab && !tab.closed) tab.location.replace(T.url);
-          else toast(`Your browser blocked the new tab for ${T.name}. Allow pop-ups for this site and render again.`, 'info');
+          if (tab && !tab.closed) tab.location.replace(transfer.targetHref);
+          else toast(`Your browser blocked the new tab for ${T.name}. Your sheets are kept in Studio → Transfers; open it and choose Retry.`, 'info');
           toast(`Sent to ${T.name}: ${sets.join(', ')}.`, 'ok');
         },
         abort() { if (!done && tab && !tab.closed) tab.close(); done = true; },

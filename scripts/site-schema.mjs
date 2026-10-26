@@ -69,9 +69,10 @@ export function schemaForPage({ path, title, description, faq = [] }) {
   const app = APPLICATIONS.find(app => app.path === path)
   const docApp = APPLICATIONS.find(app => path === `/docs/${app.slug}`)
   const guide = guides.find(guide => path === `/learn/${guide.id}`)
+  const guideApp = APPLICATIONS.find(app => app.slug === guide?.tool) || APPLICATIONS[0]
   const example = examples.find(example => path === `/examples/${example.id}`)
   const marketing = ['/spine-alternative', '/pixi-spine', '/slot-symbol-animation'].includes(path)
-  const collections = ['/', '/docs', '/learn', '/examples']
+  const collections = ['/', '/docs', '/learn', '/examples', '/showcase', '/updates']
   const page = {
     '@type': collections.includes(path) ? 'CollectionPage' : path === '/crew' ? 'AboutPage' : path === '/docs/faq' ? 'FAQPage' : 'WebPage',
     '@id': pageId, name: title, description, url, inLanguage: 'en', isPartOf: ref(WEBSITE_ID), publisher: ref(ORGANIZATION_ID),
@@ -81,12 +82,12 @@ export function schemaForPage({ path, title, description, faq = [] }) {
     page.breadcrumb = ref(`${url}#breadcrumb`)
     nodes.push({ '@type': 'BreadcrumbList', '@id': `${url}#breadcrumb`, itemListElement: breadcrumbTrail(path, title).map((crumb, index) => ({ '@type': 'ListItem', position: index + 1, name: crumb.name, item: ORIGIN + crumb.path })) })
   }
-  const relevant = path === '/' || path === '/docs' ? APPLICATIONS : app ? [app] : docApp ? [docApp] : guide || example || marketing ? [APPLICATIONS[0]] : []
+  const relevant = path === '/' || path === '/docs' ? APPLICATIONS : app ? [app] : docApp ? [docApp] : guide ? [guideApp] : example || marketing ? [APPLICATIONS[0]] : []
   nodes.push(...relevant.map(application))
   if (app && path !== '/') { page.mainEntity = ref(app.id); page.about = ref(app.id) }
   if (path === '/crew') page.about = ref(ORGANIZATION_ID)
   if (guide || docApp || marketing) {
-    const about = docApp || APPLICATIONS[0]
+    const about = docApp || guideApp
     page.mainEntity = ref(`${url}#article`)
     page.about = ref(about.id)
     nodes.push({ '@type': 'TechArticle', '@id': `${url}#article`, headline: title, description, url, inLanguage: 'en',
