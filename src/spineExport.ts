@@ -439,15 +439,31 @@ function bakeAnimation(doc: SkeletonDoc, anim: Animation, byId: Map<string, { se
   const bonesOut: Record<string, unknown> = {}
   for (const b of doc.bones) {
     const setup = byId.get(b.id)!.setup
-    const seq = samples.map((s) => s.get(b.id) ?? setup)
+    // the RAW keyed transform per frame (constrainedLocals decomposes the world matrix, which can't
+    // recover shear or which axis a mirror was keyed on)
+    const rawSeq = times.map((t) => (anim.tracks[b.id] ? sampleTrack(anim, b.id, t, setup) : setup))
+    // decompose() always returns a positive scaleX, so a bone keyed scaleX -1 comes back as rotation+180
+    // with a negative scaleY. Both forms are the same pose, but when a sway crosses 0° that angle crosses
+    // ±180 and the runtime would sweep the bone through 0° between two keys (children flip upside down).
+    // Put the mirror back on the keyed axis: negating both scales is exactly a 180° turn.
+    const seq = samples.map((s, i) => {
+      const l = s.get(b.id) ?? setup, raw = rawSeq[i]
+      return l.scaleX * raw.scaleX < 0 && l.scaleY * raw.scaleY < 0 ? { ...l, rotation: l.rotation + 180, scaleX: -l.scaleX, scaleY: -l.scaleY } : l
+    })
     // Spine timeline values are RELATIVE to setup: rotate/translate are deltas, scale is a ratio.
-    const rotate = seq.map((l, i) => ({ time: rt4(times[i]), angle: r3(normDeg(-(l.rotation - setup.rotation))) }))
+    // Rotation is unwrapped frame to frame: the runtime interpolates key values literally, so wrapping
+    // at ±180 would spin a bone the long way round between two keys (full turns ran backwards).
+    let prevAngle = 0
+    const rotate = seq.map((l, i) => {
+      let angle = normDeg(-(l.rotation - setup.rotation))
+      if (i > 0) angle += 360 * Math.round((prevAngle - angle) / 360)
+      prevAngle = angle
+      return { time: rt4(times[i]), angle: r3(angle) }
+    })
     const translate = seq.map((l, i) => ({ time: rt4(times[i]), x: r3(l.x - setup.x), y: r3(-(l.y - setup.y)) }))
     const scale = seq.map((l, i) => ({ time: rt4(times[i]), x: r3(setup.scaleX ? l.scaleX / setup.scaleX : l.scaleX), y: r3(setup.scaleY ? l.scaleY / setup.scaleY : l.scaleY) }))
-    // shear comes from the RAW keyframe values (constrainedLocals decomposes the world matrix,
-    // which can't recover shear); Spine shear is a CCW delta from setup, like rotate.
-    const shearSeq = times.map((t) => (anim.tracks[b.id] ? sampleTrack(anim, b.id, t, setup) : setup))
-    const shear = shearSeq.map((l, i) => ({ time: rt4(times[i]), x: r3(-((l.shearX ?? 0) - (setup.shearX ?? 0))), y: r3(-((l.shearY ?? 0) - (setup.shearY ?? 0))) }))
+    // shear comes from the raw keyframe values; Spine shear is a CCW delta from setup, like rotate.
+    const shear = rawSeq.map((l, i) => ({ time: rt4(times[i]), x: r3(-((l.shearX ?? 0) - (setup.shearX ?? 0))), y: r3(-((l.shearY ?? 0) - (setup.shearY ?? 0))) }))
     const out: Record<string, unknown> = {}
     // 4.2 renamed the rotate keyframe field from `angle` to `value`.
     if (varies(rotate, (k) => k.angle)) {
