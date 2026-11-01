@@ -42,4 +42,39 @@ describe('export reliability', () => {
       }
     }
   })
+  it('a mirrored bone swaying across 0° never flips its children between baked frames', () => {
+    // scaleX -1 decomposes to rotation ±180 with a negative scaleY; when the sway crosses 0 that angle
+    // crossed ±180 and the runtime swept the bone through 0° between two keys, turning the chain upside down
+    const keys = Array.from({length:31},(_,i)=>({time:i/30,value:setup({scaleX:-1,rotation:6*Math.sin(i/30*Math.PI*2)}),easing:'linear' as const}))
+    const d = doc({bones:[bone('root',null),bone('wisp','root',{scaleX:-1}),bone('tip','wisp',{x:30})],animations:[{id:'a',name:'a',duration:1,tracks:{wisp:{boneId:'wisp',keys}}}]})
+    const data = parseJson(buildSpineSkeleton(d,'4.2'))
+    const skeleton = new core.Skeleton(data)
+    const tip = skeleton.findBone('tip')!
+    for (let i = 0; i <= 120; i++) {
+      const time = i/120
+      skeleton.setToSetupPose()
+      data.animations[0].apply(skeleton,0,time,false,[],1,core.MixBlend.replace,core.MixDirection.mixIn)
+      skeleton.updateWorldTransform(core.Physics.none)
+      const w = poseWorld(d,d.animations[0],time).get('tip')!
+      expect(Math.hypot(tip.worldX - w[4], tip.worldY + w[5])).toBeLessThan(1)
+    }
+  })
+  it('a full spin keeps turning the same way in the export (rotation is unwrapped, not wrapped at ±180)', () => {
+    const keys = [0,120,240,360].map((r,i)=>({time:i/3,value:setup({rotation:r}),easing:'linear' as const}))
+    const d = doc({bones:[bone('root',null),bone('spin','root'),bone('tip','spin',{x:40})],animations:[{id:'a',name:'a',duration:1,tracks:{spin:{boneId:'spin',keys}}}]})
+    const exported = buildSpineSkeleton(d,'4.2')
+    const rotate = ((exported.animations as any).a.bones.spin.rotate) as {time?:number;value:number}[]
+    for (let i = 1; i < rotate.length; i++) expect(Math.abs(rotate[i].value - rotate[i - 1].value)).toBeLessThan(180)
+    const data = parseJson(exported)
+    const skeleton = new core.Skeleton(data)
+    const tip = skeleton.findBone('tip')!
+    for (let i = 0; i <= 120; i++) {
+      const time = i/120
+      skeleton.setToSetupPose()
+      data.animations[0].apply(skeleton,0,time,false,[],1,core.MixBlend.replace,core.MixDirection.mixIn)
+      skeleton.updateWorldTransform(core.Physics.none)
+      const w = poseWorld(d,d.animations[0],time).get('tip')!
+      expect(Math.hypot(tip.worldX - w[4], tip.worldY + w[5])).toBeLessThan(1)
+    }
+  })
 })
