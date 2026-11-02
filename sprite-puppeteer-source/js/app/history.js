@@ -53,7 +53,7 @@ function updateHistoryUI() {
 $('bUndo').onclick = undo; $('bRedo').onclick = redo;
 window.addEventListener('keydown', e => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-  const tg = e.target; if (tg && ((tg.tagName === 'INPUT' && tg.type === 'text') || tg.tagName === 'TEXTAREA')) return;
+  const tg = e.target; if (tg && ((tg.tagName === 'INPUT' && !['range', 'checkbox'].includes(tg.type)) || tg.tagName === 'TEXTAREA')) return;
   const k = e.key.toLowerCase();
   if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
   else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); }

@@ -21,7 +21,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       expect(bounds.width).toBeLessThanOrEqual(viewport.width === 390 ? 320 : 970)
       expect(bounds.width / bounds.height).toBeCloseTo(viewport.width === 390 ? 3.2 : 3.88, 1)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-      expect(await banner.evaluate(el => el.previousElementSibling?.classList.contains('studio-hero') && el.nextElementSibling?.id === 'tools')).toBe(true)
+      expect(await banner.evaluate(el => el.previousElementSibling?.classList.contains('studio-hero') && el.previousElementSibling?.previousElementSibling?.classList.contains('support-band') && el.nextElementSibling?.id === 'tools')).toBe(true)
 
       for (let index = 0; index < 5; index++) {
         const active = banner.locator('[data-sponsor-slide]:not([hidden])')

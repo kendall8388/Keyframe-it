@@ -65,6 +65,7 @@ if (window.touchGestures) touchGestures(view, {
 });
 /* can this press pan the view? (joints, painting and pixel fixes keep their drags) */
 function panAllowed(e) {
+  if (typeof BOX_TOOL === 'object' && BOX_TOOL.armed) return false;
   if (ZOOM.z <= 1.001 || APP.mode === 'play') return false;
   if (e.button === 1) return true; if (e.button !== 0) return false;
   if (APP.mode === 'animate') return true;

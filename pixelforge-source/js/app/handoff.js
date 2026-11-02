@@ -1,6 +1,6 @@
 // Passing work between PixelForge and the other Keyframe.it Studio tools. They share an origin, so
-// one page writes a bundle of files into IndexedDB and opens the other, which takes it (read once,
-// then deleted). Same database, store and record shape as the 2D editor (src/handoff.ts), Sprite
+// one page queues a uniquely identified bundle in IndexedDB and opens the other. Files stay
+// available until the destination confirms a successful import. Same database, store and record shape as the 2D editor (src/handoff.ts), Sprite
 // Puppeteer (js/app/bridge.js) and MeshForge (js/web/puppeteer.js):
 //   { kind, from, name, files: [{ path, type, data: Blob }], createdAt }
 //   kind 'pixelforge' → /pixelforge#from-studio : pictures or sheets (PNG + JSON) to convert here
@@ -8,47 +8,16 @@
 //   kind 'image'      → /sprite-puppeteer#from-keyframe : one sprite to rig
 import { buildSheet, canvasPng, frameCanvas, slug } from './exporter.js';
 
-const DB = 'keyframe-handoff', STORE = 'bundles', KEY = 'next', MAX_AGE = 30 * 60000;
 export const PUPPETEER_URL = '/sprite-puppeteer#from-keyframe';
-
-function open() {
-  return new Promise((res, rej) => {
-    const q = indexedDB.open(DB, 1);
-    q.onupgradeneeded = () => { if (!q.result.objectStoreNames.contains(STORE)) q.result.createObjectStore(STORE); };
-    q.onsuccess = () => res(q.result);
-    q.onerror = () => rej(q.error || new Error('Storage is not available'));
-  });
+async function transfers() {
+  if (!globalThis.KeyframeTransfers) await import('/studio-transfers.js');
+  if (!globalThis.KeyframeTransfers) throw new Error('Studio transfers could not load. Reload and try again.');
+  return globalThis.KeyframeTransfers;
 }
-
-export async function putHandoff(h) {
-  const db = await open();
-  try {
-    await new Promise((res, rej) => {
-      const tx = db.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).put(h, KEY);
-      tx.oncomplete = res;
-      tx.onerror = () => rej(tx.error);
-      tx.onabort = () => rej(tx.error || new Error('Could not hand it over (storage full?)'));
-    });
-  } finally { db.close(); }
-}
-
-/** The waiting bundle if it's one of `kinds` (and fresh); it is deleted either way once it's ours */
-export async function takeHandoff(kinds) {
-  const db = await open();
-  try {
-    return await new Promise((res, rej) => {
-      const tx = db.transaction(STORE, 'readwrite'), st = tx.objectStore(STORE), g = st.get(KEY);
-      let out = null;
-      g.onsuccess = () => {
-        const h = g.result;
-        if (h && kinds.includes(h.kind)) { out = Date.now() - h.createdAt < MAX_AGE ? h : null; st.delete(KEY); }
-      };
-      tx.oncomplete = () => res(out);
-      tx.onerror = () => rej(tx.error);
-    });
-  } finally { db.close(); }
-}
+export async function putHandoff(h) { return (await transfers()).put(h); }
+export async function takeHandoff(kinds) { return (await transfers()).take(kinds); }
+export async function completeHandoff(h, receipt) { if (h?.id) return (await transfers()).complete(h.id, receipt); }
+export async function failHandoff(h, error) { if (h?.id) return (await transfers()).fail(h.id, error); }
 
 /** A tab opened inside the click (later it would be a blocked pop-up), with a note while we work */
 export function openPendingTab(message) {

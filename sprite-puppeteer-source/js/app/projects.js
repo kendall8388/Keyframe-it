@@ -50,7 +50,7 @@ function projectRecord() {
   return { app: 'Sprite Puppeteer', kind: 'project', version: 1, name: PROJ.name || niceName(APP.baseName), body: BT.id, cur: VIEWS.cur,
     settings: { px: SET.px, bgKey: SET.bgKey, colors: SET.colors, detail: SET.detail }, views,
     styles: { ...VSEL }, moves: customFor(BT.id), touchUps: Object.fromEntries(Object.entries(TOUCH).filter(([k]) => k.startsWith(BT.id + '.'))),
-    outfits: APP.rig.outfits || [], recolors: APP.rig.recolors || [], recolor: APP.recolor };
+    frameEdits: APP.frameEdits || {}, outfits: APP.rig.outfits || [], recolors: APP.rig.recolors || [], recolor: APP.recolor };
 }
 /* a cheap fingerprint: the record without the image data itself */
 const recordSig = rec => JSON.stringify({ ...rec, name: 0 }, (k, v) => k === 'images' ? v.map(u => u.length + ':' + u.slice(-24)) : v);
@@ -82,6 +82,7 @@ async function openProjectRecord(p) {
   PROJ.busy = true;
   try {
     if (typeof flipOff === 'function') flipOff();
+    APP.frameEdits = p.frameEdits || {};
     if (p.body && BODY[p.body] && p.body !== BT.id) setBodyType(p.body);
     for (const k of ['px', 'bgKey', 'colors', 'detail']) if (p.settings && p.settings[k] != null) SET[k] = p.settings[k];
     VIEWS.list = {};
@@ -117,28 +118,65 @@ function projectThumb() {
   } catch (e) { return ''; }
 }
 async function saveProjectNow(force) {
-  if (!APP.S || PROJ.saving || PROJ.busy) return false;
+  if (!APP.S || PROJ.busy || EXPORT_JOB) return false;
+  if (PROJ.saving) { await PROJ.pending; return saveProjectNow(force); }
   const rec = projectRecord(), sig = recordSig(rec);
-  if (!force && sig === PROJ.sig) return false;
-  PROJ.saving = true;
-  try {
-    if (!PROJ.id) { PROJ.id = newProjectId(); PROJ.name = PROJ.name || niceName(APP.baseName); rec.name = PROJ.name; }
-    rec.id = PROJ.id; rec.updated = Date.now();
-    const entry = { id: rec.id, name: rec.name, updated: rec.updated, thumb: projectThumb(), views: Object.keys(rec.views).length, body: rec.body, sheets: rec.flip ? Object.keys(rec.flip.sets).length : 0 };
-    await IDB.put(rec, entry); PROJ.sig = sig; PROJ.savedAt = rec.updated; PROJ.ok = true; lsSet('sp-last-project', PROJ.id); syncProjectChip(); return true;
-  } catch (e) { PROJ.ok = false; syncProjectChip(); return false; }
-  finally { PROJ.saving = false; }
+  if (!force && sig === PROJ.sig) { PROJ.dirty = false; PROJ.ok = true; syncProjectChip(); return true; }
+  const revision = PROJ.revision || 0;
+  PROJ.saving = true; syncProjectChip();
+  PROJ.pending = (async () => {
+    try {
+      if (!PROJ.id) { PROJ.id = newProjectId(); PROJ.name = PROJ.name || niceName(APP.baseName); rec.name = PROJ.name; }
+      rec.id = PROJ.id; rec.updated = Date.now();
+      const entry = { id: rec.id, name: rec.name, updated: rec.updated, thumb: projectThumb(), views: Object.keys(rec.views || {}).length, body: rec.body, sheets: rec.flip ? Object.keys(rec.flip.sets).length : 0 };
+      await IDB.put(rec, entry); PROJ.sig = sig; PROJ.savedAt = rec.updated; PROJ.ok = true;
+      PROJ.dirty = (PROJ.revision || 0) !== revision; lsSet('sp-last-project', PROJ.id); return true;
+    } catch (_) { PROJ.ok = false; PROJ.dirty = true; PROJ.retryAt = Date.now() + 15000; return false; }
+    finally { PROJ.saving = false; PROJ.pending = null; syncProjectChip(); }
+  })();
+  return PROJ.pending;
 }
-/* a new character starts a new project; loading your own image saves it straight away */
-function projectReset(saveSoon) { PROJ.id = null; PROJ.name = ''; PROJ.sig = saveSoon ? null : (APP.S ? recordSig(projectRecord()) : null); PROJ.dirty = !!saveSoon; syncProjectChip(); }
-const markDirty = () => { PROJ.dirty = true; };
+function projectReset(saveSoon) {
+  Object.assign(PROJ, { id: null, name: '', savedAt: 0, ok: true, retryAt: 0, revision: 0, sig: saveSoon ? null : (APP.S ? recordSig(projectRecord()) : null), dirty: !!saveSoon });
+  syncProjectChip();
+}
+const markDirty = () => { if (PROJ.busy || EXPORT_JOB) return; PROJ.dirty = true; PROJ.revision = (PROJ.revision || 0) + 1; syncProjectChip(); };
 ['pointerup', 'change', 'keyup'].forEach(t => document.addEventListener(t, markDirty, true));
-setInterval(() => { if (!PROJ.dirty || PROJ.saving || PROJ.busy || APP.mode === 'play' || (typeof EDIT !== 'undefined' && EDIT.drag) || (typeof PIXED !== 'undefined' && PIXED.down)) return; PROJ.dirty = false; saveProjectNow(false); }, 2000);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && PROJ.dirty) { PROJ.dirty = false; saveProjectNow(false); } });
+setInterval(() => { if (!PROJ.dirty || PROJ.saving || PROJ.busy || EXPORT_JOB || Date.now() < (PROJ.retryAt || 0) || APP.mode === 'play' || (typeof EDIT !== 'undefined' && EDIT.drag) || (typeof PIXED !== 'undefined' && PIXED.down)) return; saveProjectNow(false); }, 2000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && PROJ.dirty) saveProjectNow(false); });
+window.addEventListener('beforeunload', event => {
+  if (!APP.S) return;
+  let unsaved = PROJ.saving;
+  try { unsaved = unsaved || recordSig(projectRecord()) !== PROJ.sig; } catch (_) { unsaved = PROJ.dirty; }
+  if (unsaved) { event.preventDefault(); event.returnValue = ''; }
+});
+let replaceDecision = null;
+async function beforeProjectReplace() {
+  if (!APP.S) return true;
+  if (PROJ.busy || EXPORT_JOB || FLIP.busy) { toast('Please finish the current operation first.'); return false; }
+  if (await saveProjectNow(false)) return true;
+  if (PROJ.ok && !PROJ.dirty) return true;
+  if (replaceDecision) return false;
+  $('unsavedNote').textContent = '';
+  $('dlgUnsaved').showModal();
+  return new Promise(resolve => { replaceDecision = resolve; });
+}
+function finishReplace(allow) { const resolve = replaceDecision; replaceDecision = null; $('dlgUnsaved').close(); if (resolve) resolve(allow); }
+$('bUnsavedStay').onclick = () => finishReplace(false);
+$('bUnsavedDiscard').onclick = () => finishReplace(true);
+$('dlgUnsaved').addEventListener('cancel', event => { event.preventDefault(); finishReplace(false); });
+$('bUnsavedBackup').onclick = async () => { try { await $('bProjSaveFile').onclick(); $('unsavedNote').textContent = 'Check that your .puppet.json backup downloaded. Stay here, or explicitly discard the browser changes to continue.'; } catch (error) { $('unsavedNote').textContent = 'Backup failed: ' + (error.message || 'Please try again.'); } };
 
 /* ---------- the Projects dialog ---------- */
 function ago(ts) { const s = (Date.now() - ts) / 1000; return s < 50 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(ts).toLocaleDateString(); }
-function syncProjectChip() { const b = $('bProjects'); if (!b) return; b.title = PROJ.id ? `${PROJ.name} · ${PROJ.ok ? 'saved ' + ago(PROJ.savedAt) : 'not saved: browser storage is blocked'}` : 'Projects'; $('projName').textContent = PROJ.id ? PROJ.name : 'Projects'; }
+function syncProjectChip() {
+  const button = $('bProjects'); if (!button) return;
+  button.title = PROJ.id ? PROJ.name : 'Projects'; $('projName').textContent = PROJ.id ? PROJ.name : 'Projects';
+  const state = PROJ.saving ? 'saving' : !PROJ.ok ? 'error' : PROJ.dirty ? 'pending' : PROJ.savedAt ? 'saved' : 'sample';
+  const status = $('saveStatus'); status.dataset.state = state;
+  status.textContent = { saving: 'Saving…', error: 'Couldn’t save in this browser — save a backup', pending: 'Changes waiting to save', saved: 'Saved in this browser', sample: 'Sample · changes save in this browser' }[state];
+  $('bRetrySave').hidden = state !== 'error';
+}
 async function renderProjectList() {
   const box = $('projList'); let list = [];
   try { list = (await IDB.list()).sort((a, b) => b.updated - a.updated); $('projNote').textContent = 'Characters save themselves in this browser as you work. Project files move them to another browser or computer.'; }
@@ -149,9 +187,9 @@ async function renderProjectList() {
     || '<p class="hint">No saved characters yet. Load your own sprite, or change one of the samples, and it will appear here.</p>';
 }
 async function openProjectById(id) {
-  if (PROJ.dirty || PROJ.sig === null) await saveProjectNow(false);
+  if (!(await beforeProjectReplace())) return;
   const p = await IDB.get(id); if (!p) { toast('That project is gone.'); return; }
-  await openProjectRecord(p); PROJ.id = p.id; PROJ.name = p.name; PROJ.sig = recordSig(projectRecord()); PROJ.savedAt = p.updated; lsSet('sp-last-project', p.id); syncProjectChip();
+  await openProjectRecord(p); PROJ.id = p.id; PROJ.name = p.name; PROJ.sig = recordSig(projectRecord()); PROJ.savedAt = p.updated; PROJ.ok = true; PROJ.dirty = false; PROJ.retryAt = 0; lsSet('sp-last-project', p.id); syncProjectChip();
   toast(`Opened ${p.name}.`);
 }
 $('bProjects').onclick = async () => { if (PROJ.dirty) { PROJ.dirty = false; await saveProjectNow(false); } await renderProjectList(); $('dlgProj').showModal(); };
@@ -173,7 +211,7 @@ $('projList').addEventListener('click', async e => {
   } catch (err) { toast('Storage error: ' + (err.message || err)); }
 });
 $('bProjNew').onclick = () => { $('dlgProj').close(); $('fImg').click(); };
-$('bProjSample').onclick = async () => { $('dlgProj').close(); await saveProjectNow(false); await loadSample(); toast('Sample golem loaded as a new character.'); };
+$('bProjSample').onclick = async () => { $('dlgProj').close(); if (await loadSample()) toast('Sample golem loaded as a new character.'); };
 $('bProjSaveFile').onclick = async () => {
   const rec = projectRecord(); rec.name = PROJ.name || niceName(APP.baseName);
   await offerFile(`${slugId(rec.name).replace(/_/g, '-')}.puppet.json`, new Blob([JSON.stringify(rec)], { type: 'application/json' }), rec.flip ? 'sprite-sheet character' : `${Object.keys(rec.views).length} view${Object.keys(rec.views).length > 1 ? 's' : ''}`);
@@ -181,7 +219,7 @@ $('bProjSaveFile').onclick = async () => {
 };
 $('bProjOpenFile').onclick = () => $('fProj').click();
 async function openProjectFile(o) {
-  if (PROJ.dirty || PROJ.sig === null) await saveProjectNow(false);
+  if (!(await beforeProjectReplace())) return;
   await openProjectRecord(o); PROJ.id = null; PROJ.name = o.name || niceName(APP.baseName); PROJ.sig = null; PROJ.dirty = true; await saveProjectNow(true);
   toast(`Opened ${PROJ.name} from its project file.`);
 }
@@ -200,33 +238,37 @@ function sampleData(name) {
   const S = window.SAMPLE_DATA || (window.SAMPLE_DATA = {}); if (S[name]) return Promise.resolve(S[name]);
   const inline = document.getElementById(`sample-${name}`);   // the one-file build keeps it as JSON in the page
   if (inline) return Promise.resolve(S[name] = JSON.parse(inline.textContent));
-  const tryLoad = src => new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = () => S[name] ? res(S[name]) : rej(new Error('empty')); el.onerror = () => { el.remove(); rej(new Error('missing')); }; document.head.appendChild(el); });
+  const tryLoad = src => new Promise((res, rej) => { const el = document.createElement('script'); const timer = setTimeout(() => { el.remove(); rej(new Error('Loading timed out; try again.')); }, 30000); el.src = src; el.onload = () => { clearTimeout(timer); S[name] ? res(S[name]) : rej(new Error('empty')); }; el.onerror = () => { clearTimeout(timer); el.remove(); rej(new Error('missing')); }; document.head.appendChild(el); });
   return tryLoad(`js/data/${name}.js`).catch(() => tryLoad(`../js/data/${name}.js`));
 }
 /* open a sample as a new, unsaved character (it saves itself once you change something), like the golem */
 async function loadSampleNamed(name) {
   const info = SAMPLE_INFO[name] || { name: niceName(name), blurb: '' };
-  if (PROJ.dirty) { PROJ.dirty = false; await saveProjectNow(false); }
+  if (!(await beforeProjectReplace())) return false;
   toast(`Opening the sample ${info.name.toLowerCase()}…`, 8000);
   let rec; try { rec = await sampleData(name); } catch (e) { toast(`The sample ${info.name.toLowerCase()} is missing: js/data/${name}.js should sit next to the other scripts.`, 6000); return false; }
   if (info.view && rec.flip && rec.flip.sets && rec.flip.sets[info.view.set]) rec = { ...rec, flip: { ...rec.flip, ...info.view } };   // the camera and direction it opens in
   try { await openProjectRecord(rec); } catch (e) { toast(`Couldn't open the sample ${info.name.toLowerCase()}: ${e.message || e}`, 6000); return false; }
-  projectReset(false); toast(`Sample ${info.name.toLowerCase()} loaded${info.blurb ? ': ' + info.blurb : ''}.`, 4200);
+  projectReset(false); if (typeof puppeteerEvent === 'function') puppeteerEvent('sample_open', { sample: name }); toast(`Sample ${info.name.toLowerCase()} loaded${info.blurb ? ': ' + info.blurb : ''}.`, 4200);
   return true;
 }
 /* A sample's other looks live in their own data files, js/data/<name>-<look>[-<part>].js (the orc's HD look is one
    file per camera set, about 25 MB in all), and load the first time someone picks them. The sample's own look comes
    from its record, so a saved copy kept in another look can switch back. Adds the look to every move of FLIP. */
-async function loadSampleLook(style) {
+async function loadSampleLook(style, camera = FLIP.set) {
+  const name = FLIP.name, sets = FLIP.sets, files = FLIP.files;
   const info = SAMPLE_INFO[FLIP.name]; if (!info || !(info.looks || []).includes(style)) return false;
   let srcs;
   if (style === info.looks[0]) {
     const r = await sampleData(FLIP.name);
     srcs = [{ paths: r.paths, images: r.images, looks: Object.fromEntries(Object.entries(r.flip.sets).map(([sid, s]) => [sid, Object.fromEntries(Object.entries(s.anims).filter(([, a]) => a.looks[style]).map(([aid, a]) => [aid, a.looks[style]]))])) }];
   } else {
-    const parts = (info.lookParts && info.lookParts[style]) || [''];
+    const available = (info.lookParts && info.lookParts[style]) || [''];
+    const parts = available.includes(camera) ? [camera] : available.includes('') ? [''] : [];
+    if (!parts.length) return false;
     srcs = await Promise.all(parts.map(pt => sampleData(`${FLIP.name}-${style}${pt ? '-' + pt : ''}`)));
   }
+  if (name !== FLIP.name || sets !== FLIP.sets || files !== FLIP.files) throw new DOMException('Character changed during loading.', 'AbortError');
   for (const src of srcs) {
     for (const [sid, anims] of Object.entries(src.looks)) { const s = FLIP.sets[sid]; if (s) for (const [aid, L] of Object.entries(anims)) if (s.anims[aid]) s.anims[aid].looks[style] = L; }
     src.paths.forEach((p, k) => { if (!FLIP.files.has(p)) FLIP.files.set(p, dataBlob(src.images[k])); });

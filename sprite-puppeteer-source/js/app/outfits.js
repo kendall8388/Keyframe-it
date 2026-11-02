@@ -96,6 +96,6 @@ async function exportCombos() {
       files.push(...sheetFiles(r, name, `${name}/`));
     }
   } finally { sprites.forEach((S, j) => S.layers.forEach((L, k) => L.hidden = saveHidden[j][k])); APP.recolor = saveRc; APP.cache.clear(); studio.dirty = true; }
-  await offerFile(`${APP.baseName}-all-looks.zip`, makeZip(files), `${n} looks · ${total} frames`);
+  await offerFile(`${APP.baseName}-all-looks.zip`, await makeZip(files), `${n} looks · ${total} frames`);
 }
 $('bCombos').onclick = busy($('bCombos'), exportCombos);

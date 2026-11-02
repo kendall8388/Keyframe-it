@@ -26,6 +26,8 @@
     <button class="btn ghost" id="bAI" title="Let an AI agent (Claude, ChatGPT…) drive PixelForge for you">🤖 Use with AI</button>
   </header>
 
+  <div class="pf-savebar"><span id="pfSaveStatus" role="status" aria-live="polite">Your pictures stay in this browser</span><button class="btn ghost" id="pfSave">Save project</button><a class="btn ghost" href="/studio" target="_blank" rel="noopener">Your studio ↗</a></div>
+  <dialog id="pfUnsaved" class="dlg"><h2>Keep your picture first</h2><p>Your browser couldn’t save the current project. Stay here to export a copy or retry saving, or choose to continue without saving.</p><div class="acts"><button class="btn accent" id="pfStay">Stay here</button><button class="btn" id="pfDiscard">Continue without saving</button></div></dialog>
   <main class="app">
     <section class="stage-col">
       <div class="viewbar" role="toolbar" aria-label="View and touch-up tools">

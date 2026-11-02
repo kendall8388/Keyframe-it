@@ -66,7 +66,7 @@ function parseSheetJson(j, stem) {
   const rects = list.map(([k, f]) => { const fr = f.frame || f, ss = f.spriteSourceSize || { x: 0, y: 0 }, so = f.sourceSize || { w: fr.w, h: fr.h };
     return { key: k, r: [fr.x | 0, fr.y | 0, fr.w | 0, fr.h | 0, ss.x | 0, ss.y | 0], sw: so.w | 0, sh: so.h | 0, rot: !!f.rotated, dur: f.duration, pv: f.pivot }; });
   if (rects.some(f => f.rot)) throw new Error('rotated frames are not supported: export the sheet without rotation');
-  let tags = (meta.frameTags || []).filter(t => t && t.name != null && t.to >= t.from).map(t => ({ name: t.name, from: t.from | 0, to: t.to | 0 }));
+  let tags = (meta.frameTags || []).filter(t => t && t.name != null && t.to >= t.from).map(t => ({ name: t.name, from: t.from | 0, to: t.to | 0, playback: t.direction || 'forward' }));
   if (!tags.length) {   // no tags: group by the frame names without their numbers ("walk_E_00", "walk_E_01"…)
     const groups = []; rects.forEach((f, i) => { const g = String(f.key).replace(/\.[a-z]+$/i, '').replace(/[_\-\s]*\d+$/, '') || stem; const last = groups[groups.length - 1]; if (last && last.name === g) last.to = i; else groups.push({ name: g, from: i, to: i }); });
     tags = groups;
@@ -77,7 +77,7 @@ function parseSheetJson(j, stem) {
   else if (f0.pv && isFinite(f0.pv.x)) pivot = [f0.pv.x * cell[0], f0.pv.y * cell[1]];
   const fps = meta.fps || (f0.dur ? Math.round(1000 / f0.dur) : 0);
   return { image: meta.image || null, cell, pivot, fps, loop: meta.loop, notes: meta.notes || '', rows: meta.grid && meta.grid.row_directions,
-    tags: splitTags(tags.map(t => t.name), stem).map((p, i) => ({ ...p, rects: rects.slice(tags[i].from, tags[i].to + 1).map(f => f.r) })) };
+    tags: splitTags(tags.map(t => t.name), stem).map((p, i) => ({ ...p, rects: rects.slice(tags[i].from, tags[i].to + 1).map(f => f.r), durations: rects.slice(tags[i].from, tags[i].to + 1).map(f => +f.dur || 1000 / (fps || 12)), playback: tags[i].playback || 'forward' })) };
 }
 const readJson = async f => JSON.parse(await f.text());
 /* the whole folder → { name, fps, sets, styles } */
@@ -101,7 +101,7 @@ async function parseSheetFolder(files) {
         const dp = f.data ? joinPath(base, f.data) : image.replace(/\.[a-z]+$/i, '.json');
         if (files.has(dp)) try {   // the sheet's own JSON has the exact rectangles and row order
           const js = parseSheetJson(await readJson(files.get(dp)), baseOf(dp).replace(/\.json$/i, ''));
-          if (js) { look = { image, cell: cell || js.cell, pivot: f.pivot_px || js.pivot, dirs: {} }; for (const t of js.tags) { const d = t.dir || (dirs.length === 1 ? dirs[0] : 'E'); look.dirs[d] = t.rects; } }
+          if (js) { look = { image, cell: cell || js.cell, pivot: f.pivot_px || js.pivot, dirs: {} }; for (const t of js.tags) { const d = t.dir || (dirs.length === 1 ? dirs[0] : 'E'); look.dirs[d] = t.rects; (look.durations ||= {})[d] = t.durations; (look.playbacks ||= {})[d] = t.playback; } }
         } catch (e) { warn.push(`${baseOf(dp)}: ${e.message}`); }
         if (!look && cell) {   // no JSON: columns are frames, rows are the set's directions
           look = { image, cell, pivot: f.pivot_px || null, dirs: {} }; const n = a.frames || 1;
@@ -123,7 +123,7 @@ async function parseSheetFolder(files) {
       const parts = dirOf(p).split('/').filter(Boolean), setId = slugAnim(parts[parts.length - 1] || 'side'), style = parts.length > 2 ? slugAnim(parts[parts.length - 2]) : 'default';
       const byAnim = {};
       const pre = commonStem(stems[dirOf(p)]);
-      for (const t of js.tags) { const id = pre && t.anim.startsWith(pre) && t.anim.length > pre.length ? t.anim.slice(pre.length) : t.anim; const L = byAnim[id] || (byAnim[id] = { image: img, cell: js.cell, pivot: js.pivot, dirs: {} }); L.dirs[t.dir || 'E'] = t.rects; }
+      for (const t of js.tags) { const id = pre && t.anim.startsWith(pre) && t.anim.length > pre.length ? t.anim.slice(pre.length) : t.anim; const L = byAnim[id] || (byAnim[id] = { image: img, cell: js.cell, pivot: js.pivot, dirs: {} }); L.dirs[t.dir || 'E'] = t.rects; (L.durations ||= {})[t.dir || 'E'] = t.durations; (L.playbacks ||= {})[t.dir || 'E'] = t.playback; }
       for (const [aid, L] of Object.entries(byAnim)) addLook(setId, aid, style, L, { frames: Object.values(L.dirs)[0].length, loop: js.loop != null ? js.loop : /idle|walk|run|loop|stun|fly|swim|hover/i.test(aid), fps: js.fps, notes: js.notes });
       if (!fps && js.fps) fps = js.fps;
     }
@@ -178,7 +178,7 @@ const flipIdle = set => set.anims.idle ? 'idle' : Object.keys(set.anims)[0];
    pivot (the middle of the footprint), so the feet nearer the camera hang below it as they should */
 function flipAdj(set) {
   const k = FLIP.style + '|' + set.id; if (FLIP.adj[k]) return FLIP.adj[k];
-  const id = flipIdle(set), L = lookOf(set, id), f = flipRaw(set, id, canonRow(set), 0);
+  const id = flipIdle(set), L = lookOf(set, id), f = flipRaw(set, id, flipResolveLook(set, id, canonRow(set)).row, 0);
   const side = set.dirs.every(d => d === 'E' || d === 'W'), low = f && f.bb ? f.low : (L ? L.cell[1] - 1 : 0);
   const autoY = side ? low + 1 : low + 1 - Math.round(f && f.bb ? (f.bb[3] - f.bb[1]) * 0.06 : 0);
   return (FLIP.adj[k] = { side, dy: side && L && L.pivot ? low + 1 - L.pivot[1] : 0, autoY, low });
@@ -194,7 +194,7 @@ function flipLiftOf(set, f) {
 }
 function flipLifts(set, id) {
   const k = `${FLIP.style}|${set.id}|${id}`; if (FLIP.lifts[k]) return FLIP.lifts[k];
-  const L = lookOf(set, id), row = canonRow(set), n = L && L.dirs[row] ? L.dirs[row].length : 0, out = new Float32Array(n);
+  const L = lookOf(set, id), row = L?.dirs[canonRow(set)] ? canonRow(set) : Object.keys(L?.dirs || {})[0], n = L && L.dirs[row] ? L.dirs[row].length : 0, out = new Float32Array(n);
   for (let i = 0; i < n; i++) out[i] = flipLiftOf(set, flipRaw(set, id, row, i));
   return (FLIP.lifts[k] = out);
 }
@@ -213,8 +213,16 @@ function flipResolve(set, want) {
   }
   r.want = want; return (c[want] = r);
 }
+function flipResolveLook(set, id, want) {
+  const L = lookOf(set, id), rd = flipResolve(set, want);
+  return L?.dirs[rd.row] ? rd : flipResolve({ ...set, dirs: Object.keys(L?.dirs || { E: [] }), _rd: null }, want);
+}
 const flipWant = ctl => ctl.dir || (ctl.face < 0 ? 'W' : 'E');
-function flipIndex(A, t) { const n = A.flip.frames, i = Math.floor(t * A.flip.fps + 1e-4); return A.loop ? ((i % n) + n) % n : clamp(i, 0, n - 1); }
+function flipIndex(A, t) {
+  const n = A.flip.frames;
+  if (A.flip.starts) { const time = A.loop ? ((t % A.dur) + A.dur) % A.dur : clamp(t, 0, A.dur); let lo = 0, hi = n; while (lo + 1 < hi) { const mid = (lo + hi) >> 1; if (A.flip.starts[mid] <= time + 1e-7) lo = mid; else hi = mid; } return lo; }
+  const i = Math.floor(t * A.flip.fps + 1e-4); return A.loop ? ((i % n) + n) % n : clamp(i, 0, n - 1);
+}
 /* the part of a frame that reaches out past the idle silhouette in the facing direction (the weapon) */
 function flipHitLocal(set, f) {
   if (!f || !f.bb) return null; if (f.hit !== undefined) return f.hit;
@@ -253,7 +261,7 @@ function flipEvents(set, id, n, fps, notes, proj) {
     if (dn > 0) ev.push({ t: at(dn), type: 'land', amp: 3 });
   }
   if (/death|die|dead|knock/i.test(id)) {   // the thud: the frame the body is nearly as low as it ends up
-    const L = lookOf(set, id), row = canonRow(set), hs = []; for (let i = 0; i < n; i++) { const f = flipRaw(set, id, row, i); hs.push(f && f.bb ? f.bb[3] - f.bb[1] : 0); }
+    const L = lookOf(set, id), row = L?.dirs[canonRow(set)] ? canonRow(set) : Object.keys(L?.dirs || {})[0], hs = []; for (let i = 0; i < n; i++) { const f = flipRaw(set, id, row, i); hs.push(f && f.bb ? f.bb[3] - f.bb[1] : 0); }
     const end = hs[n - 1] || 1; let k = hs.findIndex((h, i) => i > 1 && h <= end * 1.12); if (k < 0) k = Math.round(n * 0.7);
     if (L) ev.push({ t: at(k), type: 'thud', amp: 5 });
   }
@@ -262,11 +270,11 @@ function flipEvents(set, id, n, fps, notes, proj) {
   return ev.sort((a, b) => a.t - b.t);
 }
 const FLIP_SPEED = { walk: 0.75, run: 1.25, crouch_walk: 0.4, sneak: 0.4, walk_back: 0.45, backpedal: 0.45, shuffle_left: 0.4, shuffle_right: 0.4, strafe_left: 0.4, strafe_right: 0.4 };   // body heights per cycle
-function makeFlipAnim(set, id, mv) {
-  const a = set.anims[id], L = lookOf(set, id), row = canonRow(set);
+function makeFlipAnim(set, id, mv, direction = FLIP.dir) {
+  const a = set.anims[id], L = lookOf(set, id), row = flipResolveLook(set, id, direction).row;
   const n = L && L.dirs[row] ? L.dirs[row].length : a.frames, fps = a.fps || FLIP.fps, loop = !!a.loop;
-  const A = { id, name: mv.name, key: mv.key, dur: n / fps, loop, types: '*', group: mv.group, desc: a.notes || '', flip: { id, frames: n, fps, notes: a.notes || '' }, events: [] };
-  if (a.proj) { A.projectile = true; A.key = ''; A.pose = () => ({ y: 0 }); return A; }   // the thrown object on its own: previewed and exported, never played by a key
+  const A = { id, name: mv.name, key: mv.key, dur: n / fps, loop, types: '*', group: mv.group, desc: a.notes || '', flip: { id, camera: set.id, direction, frames: n, fps, notes: a.notes || '' }, events: [] };
+  if (a.proj) { A.projectile = true; A.key = ''; A.pose = () => ({ y: 0 }); return applyAnimationEvents(applySheetPlan(A, set, id, row), direction); }   // the thrown object on its own: previewed and exported, never played by a key
   if (DRIVEN.test(id)) A.driven = true;
   const pid = flipProjFor(set, id, a.notes);
   if (pid) {
@@ -276,11 +284,11 @@ function makeFlipAnim(set, id, mv) {
   }
   A.flip.spin = SPINNY.test(id);
   const lifts = () => { const s = flipCur(); return s && s.anims[id] ? flipLifts(s, id) : []; };
-  A.pose = t => { const l = lifts(); return { y: -(l[flipIndex(A, t)] || 0) / U }; };
-  if (Math.max(0, ...flipLifts(set, id)) > 2) A.airborne = t => (lifts()[flipIndex(A, t)] || 0) > 2;
+  A.pose = t => { const l = lifts(); return { y: -(l[sourceFrame(A, flipIndex(A, t))] || 0) / U }; };
+  if (Math.max(0, ...flipLifts(set, id)) > 2) A.airborne = t => (lifts()[sourceFrame(A, flipIndex(A, t))] || 0) > 2;
   if (FLIP_SPEED[id]) A.move = () => FLIP_SPEED[id] * GOLEM_BH / A.dur;   // body heights per cycle → golem units a second
   A.events = flipEvents(set, id, n, fps, a.notes, A.flip.proj);
-  return A;
+  return applyAnimationEvents(applySheetPlan(A, set, id, row), direction);
 }
 /* every move across the sets, with stable keys */
 function flipMoves() {
@@ -342,15 +350,16 @@ const FLIP_THROW = 1.3;   // how far a thrown object flies out, in body heights
 /* the thrown object at this moment of the throw: out along the facing and, when the notes say it is caught, back */
 function flipProjState(ctl, A, set, rd, te) {
   const P = A.flip.proj, pa = P && set.anims[P.id], L = pa && lookOf(set, P.id); if (!L) return null;
-  const fps = A.flip.fps, tr = P.rel / fps, tc = P.back != null ? P.back / fps : A.dur + 1e-6;
+  const fps = A.flip.fps, tr = frameTime(A, P.rel), tc = P.back != null ? frameTime(A, P.back) : A.dur + 1e-6;
   if (te < tr - 1e-6 || te >= tc) return null;
-  const u = clamp((te - tr) / (tc - tr), 0, 1), rl = flipReleaseLocal(set, A.flip.id, rd.row, P.rel), [px, py] = flipPivot(set, A.flip.id);
+  const u = clamp((te - tr) / (tc - tr), 0, 1), rl = flipReleaseLocal(set, A.flip.id, rd.row, P.sourceRel ?? P.rel), [px, py] = flipPivot(set, A.flip.id);
   const sx = rd.mirror ? Math.round(ctl.place.x + px) - 1 - rl[0] : Math.round(ctl.place.x - px) + rl[0], sy = Math.round(ctl.place.y - py) + rl[1];
   let [vx, vy] = dirVec(rd.want);
   if (flipAdj(set).side) { vx = Math.sign(vx) || (ctl.face < 0 ? -1 : 1); vy = 0; } else vy *= 0.75;   // top-down depth is foreshortened
   const R = APP.S.body.h * FLIP_THROW, d = P.back != null ? R * Math.sin(Math.PI * u) : R * 2.2 * u;
   const prow = flipResolve(set, rd.want), rows = L.dirs[prow.row] ? prow : { row: Object.keys(L.dirs)[0], mirror: rd.mirror };
-  const n = L.dirs[rows.row].length, f = flipRaw(set, P.id, rows.row, Math.floor((te - tr) * (pa.fps || fps) + 1e-4) % n);
+  const clips = A.flip.projectileClips ||= {}, clip = clips[rd.want] ||= makeFlipAnim(set, P.id, FLIP.moves.find(m => m.id === P.id), rd.want);
+  const f = flipRaw(set, P.id, rows.row, sourceFrame(clip, frameAt(clip, (te - tr) % clip.dur)));
   const drop = (ctl.place.y - APP.S.body.h * 0.42 - sy) * (P.back != null ? Math.sin(Math.PI * u) : Math.min(1, u * 2));   // it comes down to chest height on the way out
   return f && f.bb ? { f, x: sx + vx * d, y: sy + vy * d + drop, mirror: rows.mirror, behind: vy < -0.3, pv: flipPivot(set, P.id) } : null;
 }
@@ -363,7 +372,7 @@ function flipScene(buf, ctl, env) {
   if (!set || !set.anims[A.flip.id]) return;   // between characters
   if (A !== ctl._pa || ctl.te < (ctl._pt ?? -1) - 1e-6) ctl._pn = (ctl._pn || 0) + 1;   // a new swing, throw or loop
   ctl._pa = A; ctl._pt = ctl.te;
-  const rd = flipResolve(set, flipWant(ctl)), i = flipIndex(A, ctl.te), f = flipRaw(set, A.flip.id, rd.row, i), alpha = P.alpha == null ? 1 : P.alpha;
+  const rd = flipResolveLook(set, A.flip.id, flipWant(ctl)), i = flipIndex(A, ctl.te), f = flipRaw(set, A.flip.id, rd.row, sourceFrame(A, i)), alpha = P.alpha == null ? 1 : P.alpha;
   if (env.shadow && alpha > 0 && !A.projectile) {
     const B = S.body, lift = flipLiftOf(set, f), k = clamp(1 - lift / (B.h * 0.55), 0.35, 1);
     ellipse(buf, ctl.place.x, ctl.place.y - 0.5, B.w * 0.42 * k, Math.max(2, B.h * (flipAdj(set).side ? 0.03 : 0.07) * k), pack(0, 0, 0), 0.45 * k);
@@ -406,8 +415,8 @@ function flipEventPos(ctl, e) {
   const A = ctl.anim, set = flipCur(); if (!A || !A.flip || e.f == null || (e.type !== 'impact' && e.type !== 'throw')) return [ctl.place.x, ctl.place.y];
   const rd = flipResolve(set, flipWant(ctl)), [px, py] = flipPivot(set, A.flip.id);
   let c;
-  if (e.type === 'throw') c = flipReleaseLocal(set, A.flip.id, rd.row, e.f);
-  else { const f = flipRaw(set, A.flip.id, rd.row, e.f), h = A.flip.spin ? flipSpinHit(set, f) : flipHitLocal(set, f); if (!h) return [ctl.place.x, ctl.place.y]; c = [(h[0] + h[2]) / 2, (h[1] + h[3]) / 2]; }
+  if (e.type === 'throw') c = flipReleaseLocal(set, A.flip.id, rd.row, sourceFrame(A, e.f));
+  else { const f = flipRaw(set, A.flip.id, rd.row, sourceFrame(A, e.f)), h = A.flip.spin ? flipSpinHit(set, f) : flipHitLocal(set, f); if (!h) return [ctl.place.x, ctl.place.y]; c = [(h[0] + h[2]) / 2, (h[1] + h[3]) / 2]; }
   return [rd.mirror ? Math.round(ctl.place.x + px) - 1 - c[0] : Math.round(ctl.place.x - px) + c[0], Math.round(ctl.place.y - py) + c[1]];
 }
 /* Play: a thrown object that reaches the training dummy (the sparring partner is handled with the boxes) */
@@ -426,12 +435,14 @@ function flipComputeExt() {
 }
 
 /* ================= loading ================= */
-async function flipLoadStyle(style) {
+async function flipLoadStyle(style, append = false) {
+  if (!append) {
   for (const img of FLIP.imgs.values()) if (img._blob) URL.revokeObjectURL(img.src);
-  FLIP.imgs = new Map(); FLIP.urls = new Map();
+  FLIP.imgs = new Map();
+  }
   const need = new Set(); for (const s of Object.values(FLIP.sets)) for (const a of Object.values(s.anims)) if (a.looks[style]) need.add(a.looks[style].image);
   await Promise.all([...need].map(async p => {
-    const f = FLIP.files.get(p); if (!f) return;
+    const f = FLIP.files.get(p); if (!f || FLIP.imgs.has(p)) return;
     // wait for the load, not decode(): Chrome holds decode() until a background tab is shown, which left a sheet
     // character opened in one on "loading sprite…" (and a decode() that failed after the load could never recover)
     const img = new Image(); img._blob = true;
@@ -443,7 +454,7 @@ async function flipLoadStyle(style) {
 }
 /* the idle frame as a still sprite: it sizes the stage, scales the effects and names the character */
 function flipPoster() {
-  const set = FLIP.sets.side || flipCur(), id = flipIdle(set), f = flipRaw(set, id, canonRow(set), 0);
+  const set = flipCur(), id = flipIdle(set), f = flipRaw(set, id, canonRow(set), 0);
   if (!f || !f.bb) throw new Error('The idle frame is empty.');
   const c = document.createElement('canvas'); c.width = f.w; c.height = f.h; const x = c.getContext('2d'); const im = x.createImageData(f.w, f.h); new Uint32Array(im.data.buffer).set(f.u32); x.putImageData(im, 0, 0);
   return c;
@@ -454,6 +465,7 @@ async function flipStart(model, pref = {}) {
   try {
     Object.assign(FLIP, { name: model.name, fps: model.fps, sets: model.sets, styles: model.styles });
     for (const s of Object.values(model.sets)) for (const a of Object.values(s.anims)) if (isProjectile(a.id)) a.proj = true;
+    if (model.files && model.files !== FLIP.files) { FLIP.urls = new Map(); APP.frameEdits = {}; }
     if (model.files) FLIP.files = model.files;
     FLIP.style = model.styles.includes(pref.style) ? pref.style : model.styles.includes('pixel') ? 'pixel' : model.styles[0];
     FLIP.set = model.sets[pref.set] ? pref.set : model.sets.side ? 'side' : Object.keys(model.sets)[0];
@@ -478,13 +490,13 @@ async function flipStart(model, pref = {}) {
     if (typeof syncViewsUI === 'function') syncViewsUI();
     if (APP.mode === 'rig' || APP.mode === 'edit') setMode('animate'); else if (APP.mode === 'play') setMode('play');
     selectAnim(ANIM[SET.anim] || ANIM.idle || ANIMS[0]);
-    syncFlipUI(); relayout();
+    syncFlipUI(); relayout(); if (typeof scheduleCharacterFrame === 'function') scheduleCharacterFrame();
   } finally { FLIP.busy = false; }
 }
 /* back to a rigged character (called before a PNG, the sample or a rigged project loads) */
 function flipOff() {
   if (!FLIP.on) return;
-  FLIP.on = false; document.body.dataset.flip = ''; FLIP.home = null;
+  FLIP.cameraRequest = (FLIP.cameraRequest || 0) + 1; FLIP.on = false; document.body.dataset.flip = ''; FLIP.home = null;
   for (const img of FLIP.imgs.values()) if (img._blob) URL.revokeObjectURL(img.src);
   FLIP.imgs = new Map(); FLIP.urls = new Map(); FLIP.files = new Map(); FLIP.cache.clear(); FLIP.bytes = 0; FLIP.sets = {}; FLIP.ext = null;
   studio.ctl.dir = null; play.ctl.dir = null; $('selFps').disabled = false;
@@ -495,20 +507,32 @@ function flipOff() {
 async function loadSheetFiles(list) {
   const files = new Map(); for (const f of list) files.set(relPath(f), f);
   if (!files.size) return false;
+  if (typeof beforeProjectReplace === 'function' && !(await beforeProjectReplace())) return false;
   toast('Reading sprite sheets…', 20000);
   try {
     const model = await parseSheetFolder(files); model.files = files;
-    if (typeof saveProjectNow === 'function' && (PROJ.dirty || PROJ.sig === null)) await saveProjectNow(false);
     await flipStart(model);
     if (typeof projectReset === 'function') projectReset(true);
     const sets = Object.values(FLIP.sets), n = FLIP.moves.length;
     toast(`Loaded ${niceName(FLIP.name)}: ${n} moves in ${sets.length} camera set${sets.length > 1 ? 's' : ''}${FLIP.styles.length > 1 ? `, ${FLIP.styles.length} looks` : ''}.${model.warn.length ? ' Skipped: ' + model.warn.slice(0, 2).join('; ') : ''}`, 5200);
+    if (typeof puppeteerEvent === 'function') puppeteerEvent('import_complete', { kind: 'sheet' });
     return true;
   } catch (e) { toast(e.message || String(e), 6000); return false; }
 }
 /* switch camera set (the arena does this quietly for top-down stages) */
-function flipUseSet(id, quiet) {
+async function flipUseSet(id, quiet) {
   if (!FLIP.sets[id] || id === FLIP.set) return;
+  const request = FLIP.cameraRequest = (FLIP.cameraRequest || 0) + 1, sets = FLIP.sets;
+  if (!lookReady(FLIP.style, id)) {
+    const style = FLIP.style; FLIP.busy = true; syncFlipUI();
+    toast('Loading ' + (FLIP.sets[id].label || id) + ' in ' + lookName(style) + '…', 60000);
+    try {
+      if (!(await loadSampleLook(style, id)) || !lookReady(style, id)) throw new Error('That camera has no artwork for this look.');
+      await flipLoadStyle(style, true);
+    } catch (error) { if (error.name !== 'AbortError') toast('Could not load that camera. ' + error.message, 6000); return; }
+    finally { FLIP.busy = false; syncFlipUI(); }
+  }
+  if (sets !== FLIP.sets || request !== FLIP.cameraRequest) return;
   const ids = { s: studio.ctl.anim && studio.ctl.anim.id, p: play.ctl.anim && play.ctl.anim.id };
   FLIP.set = id; const set = flipCur();
   if (!set.dirs.includes(FLIP.dir) && !set.dirs.includes(MIRROR_DIR[FLIP.dir])) FLIP.dir = defaultDir(set);
@@ -517,22 +541,24 @@ function flipUseSet(id, quiet) {
   if (typeof ARENA === 'object' && ARENA.rival) { const c = ARENA.rival.ctl; c.anim = ANIM[c.anim && c.anim.id] || ANIM.idle; }
   studio.ctl.dir = FLIP.dir; studio.dirty = true;
   buildAnimButtons(); buildPlayKeys(); if (!quiet) selectAnim(studio.ctl.anim);
-  syncFlipUI();
+  flipComputeExt(); syncFlipUI(); if (typeof syncExportEstimate === 'function') syncExportEstimate();
 }
-function flipSetDir(d) { FLIP.dir = d; SET.face = dirVec(d)[0] < -0.1 ? -1 : 1; studio.ctl.face = SET.face; studio.ctl.dir = d; studio.dirty = true; syncFlipUI(); PROJ.dirty = true; }
+function flipSetDir(d) { FLIP.dir = d; SET.face = dirVec(d)[0] < -0.1 ? -1 : 1; studio.ctl.face = SET.face; studio.ctl.dir = d; const id = studio.ctl.anim.id, t = studio.t, playing = studio.playing; refreshAnims(id); studio.t = Math.min(t, studio.ctl.anim.dur - 1e-6); studio.playing = playing; updatePlayIcon(); studio.dirty = true; syncFlipUI(); PROJ.dirty = true; }
 const lookName = st => st.length <= 3 ? st.toUpperCase() : niceName(st);
-const lookReady = st => Object.values(FLIP.sets).some(s => Object.values(s.anims).some(a => a.looks[st] && FLIP.files && FLIP.files.has(a.looks[st].image)));
+const lookReady = (style, camera = FLIP.set) => !!FLIP.sets[camera] && Object.values(FLIP.sets[camera].anims).some(a => a.looks[style] && FLIP.files && FLIP.files.has(a.looks[style].image));
 async function flipUseStyle(style) {
   if (!FLIP.styles.includes(style) || style === FLIP.style || FLIP.busy) return;
+  FLIP.busy = true;
   if (!lookReady(style)) {   // a sample's other look: fetch it once, then it switches like any other
     toast(`Loading the ${lookName(style)} look…`, 60000);
     try { if (!(typeof loadSampleLook === 'function' && await loadSampleLook(style)) || !lookReady(style)) throw new Error('its sheets are missing'); }
-    catch (e) { toast(`The ${lookName(style)} look could not be loaded${e && e.message && e.message !== 'missing' ? ': ' + e.message : ''}. Its data files (js/data/${FLIP.name}-${style}…) should sit next to the other scripts.`, 6000); syncFlipUI(); return; }
+    catch (e) { toast(`The ${lookName(style)} look could not be loaded${e && e.message && e.message !== 'missing' ? ': ' + e.message : ''}. Its data files (js/data/${FLIP.name}-${style}…) should sit next to the other scripts.`, 6000); FLIP.busy = false; syncFlipUI(); return; }
   }
   const keep = { set: FLIP.set, dir: FLIP.dir, style }, files = FLIP.files;
   toast('Loading that look…', 20000);
   try { await flipStart({ name: FLIP.name, fps: FLIP.fps, sets: FLIP.sets, styles: FLIP.styles, files }, keep); toast(`${lookName(style)} look.`); PROJ.dirty = true; }
   catch (e) { toast(e.message); }
+  finally { FLIP.busy = false; syncFlipUI(); }
 }
 /* arena stages pick the camera that suits them, and put yours back when you leave */
 function flipArenaSet() {
@@ -556,10 +582,10 @@ function flipExportDirs() {
   const before = sheetEntries;
   sheetEntries = function () {
     if (!FLIP.on) return before();
-    const ids = (SET.which === 'all' ? ANIMS : [studio.ctl.anim]).map(A => A.id), dirs = flipExportDirs(), one = !SET.dirs || SET.dirs === 'view', out = [];
+    const ids = exportAnimations().map(A => A.id), dirs = flipExportDirs(), one = !SET.dirs || SET.dirs === 'view', out = [];
     for (const d of dirs) for (const id of ids) {
       const face = dirVec(d)[0] < -0.1 ? -1 : 1;
-      out.push({ A: ANIM[id], tag: one ? id : `${id}_${DIR_NAME[d]}`, dir: one ? undefined : DIR_NAME[d], face, render: () => { const s = renderAnimFrames(ANIM[id], { fx: SET.expFx, face, dir: d }); s.A = ANIM[id]; return s; } });
+      out.push({ A: ANIM[id], tag: one ? id : `${id}_${DIR_NAME[d]}`, dir: one ? undefined : DIR_NAME[d], face, renderAsync: () => renderAnimFramesAsync(makeFlipAnim(flipCur(), id, FLIP.moves.find(m => m.id === id), d), { fx: SET.expFx, face, dir: d }), render: () => { return renderAnimFrames(makeFlipAnim(flipCur(), id, FLIP.moves.find(m => m.id === id), d), { fx: SET.expFx, face, dir: d }); } });
     }
     return out;
   };
@@ -570,12 +596,12 @@ function flipRecord() {
   const sets = {};
   for (const [k, s] of Object.entries(FLIP.sets)) {
     const anims = {};
-    for (const [id, a] of Object.entries(s.anims)) { const L = a.looks[FLIP.style]; if (L) anims[id] = { id, frames: a.frames, loop: a.loop, fps: a.fps, notes: a.notes, looks: { [FLIP.style]: { image: L.image, cell: L.cell, pivot: L.pivot, dirs: L.dirs } } }; }
+    for (const [id, a] of Object.entries(s.anims)) { const looks = Object.fromEntries(Object.entries(a.looks).filter(([, look]) => FLIP.urls.has(look.image)).map(([style, look]) => [style, { image: look.image, cell: look.cell, pivot: look.pivot, dirs: look.dirs, durations: look.durations, playbacks: look.playbacks }])); if (Object.keys(looks).length) anims[id] = { id, frames: a.frames, loop: a.loop, fps: a.fps, notes: a.notes, edit: a.edit, looks }; }
     sets[k] = { id: s.id, label: s.label, elev: s.elev, dirs: s.dirs, anims };
   }
   const paths = [...FLIP.urls.keys()];
   return { app: 'Sprite Puppeteer', kind: 'project', version: 1, name: PROJ.name || niceName(FLIP.name), body: 'sheets', cur: FLIP.set, views: {},
-    flip: { name: FLIP.name, fps: FLIP.fps, set: FLIP.home || FLIP.set, style: FLIP.style, dir: FLIP.dir, sets }, paths, images: paths.map(p => FLIP.urls.get(p)) };
+    frameEdits: APP.frameEdits || {}, flip: { name: FLIP.name, fps: FLIP.fps, set: FLIP.home || FLIP.set, style: FLIP.style, dir: FLIP.dir, sets }, paths, images: paths.map(p => FLIP.urls.get(p)) };
 }
 function dataBlob(u) {
   const i = u.indexOf(','), head = u.slice(5, i), bin = atob(u.slice(i + 1)), a = new Uint8Array(bin.length);
@@ -586,7 +612,7 @@ const recMoves = r => new Set(Object.values((r.flip && r.flip.sets) || {}).flatM
 async function openFlipRecord(p) {
   // a saved copy of a sample that has since gained moves is brought up to date (it holds no edits of its own, only the camera and direction)
   const sk = p.flip && typeof SAMPLE_INFO === 'object' && SAMPLE_INFO[p.flip.name] ? p.flip.name : null;
-  if (sk && !p.sample) {
+  if (sk && !p.sample && !Object.keys(p.frameEdits || {}).length && !Object.values(p.flip.sets).some(s => Object.values(s.anims).some(a => a.edit))) {
     const smp = await sampleData(sk).catch(() => null);
     if (smp && smp.flip && smp.flip.style === p.flip.style && recMoves(smp) > recMoves(p)) {
       const gained = recMoves(smp) - recMoves(p);
@@ -597,8 +623,9 @@ async function openFlipRecord(p) {
   }
   const files = new Map();
   p.paths.forEach((path, k) => files.set(path, dataBlob(p.images[k])));   // decoded here: the artifact frame blocks fetch() of data: URLs
-  const f = p.flip, info = typeof SAMPLE_INFO === 'object' && SAMPLE_INFO[f.name], styles = info && info.looks && info.looks.includes(f.style) ? info.looks.slice() : [f.style];   // a sample offers all its looks; the rest load when picked
+  const f = { ...p.flip, sets: structuredClone(p.flip.sets) }, info = typeof SAMPLE_INFO === 'object' && SAMPLE_INFO[f.name], styles = info && info.looks && info.looks.includes(f.style) ? info.looks.slice() : [f.style];   // a sample offers all its looks; the rest load when picked
   await flipStart({ name: f.name, fps: f.fps || 12, sets: f.sets, styles, files }, { set: f.set, style: f.style, dir: f.dir });
+  APP.frameEdits = p.frameEdits || {}; useAnims(BT.id); selectAnim(ANIM[SET.anim] || ANIM.idle);
 }
 
 /* ================= panel ================= */
@@ -621,7 +648,7 @@ function syncFlipUI() {
   const mirrored = shown.length > set.dirs.length;
   $('flipNote').textContent = `${Object.keys(set.anims).length} moves · ${set.dirs.length} drawn direction${set.dirs.length > 1 ? 's' : ''}${mirrored ? ' (⇋ are mirrored)' : ''} · ${FLIP.fps} fps. Frames play exactly as drawn; hit and hurt boxes come from the pixels.`;
 }
-$('flipSets').addEventListener('click', e => { const b = e.target.closest('[data-set]'); if (!b || FLIP.busy) return; FLIP.home = null; flipUseSet(b.dataset.set); PROJ.dirty = true; });
+$('flipSets').addEventListener('click', async e => { const b = e.target.closest('[data-set]'); if (!b || FLIP.busy) return; FLIP.home = null; await flipUseSet(b.dataset.set); PROJ.dirty = true; });
 $('flipDirs').addEventListener('click', e => { const b = e.target.closest('[data-dir]'); if (b) flipSetDir(b.dataset.dir); });
 $('selFlipStyle').addEventListener('change', e => flipUseStyle(e.target.value));
 $('lookbar').addEventListener('click', async e => {

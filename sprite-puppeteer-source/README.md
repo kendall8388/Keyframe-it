@@ -47,6 +47,10 @@ js/app/             the interface
   views.js          side, front, back and ¾ views; 4- and 8-direction export
   importers.js      Aseprite and PSD (Photoshop, Krita, Procreate…) layered import
   parts.js          cut-out parts: export the character cut up by bone, load edited parts back
+  clip-model.js     source-frame sequences, variable timing, frame annotations and export selection
+  sheet-tools.js    clip thumbnails, trim/reverse/holds, hitbox drawing and event markers
+  grid-import.js    PNG grid import without JSON, with clip/direction assignment
+  export-preview.js exact packed-page preview and reuse for downloads
   flip.js           sprite-sheet characters: a folder of rendered sheets played frame by frame
   projects.js       project library with autosave, and project files
   boxes.js          hurtboxes, hitboxes and per-frame events
@@ -82,7 +86,7 @@ Your moves and touch-ups are kept in this browser and saved inside rig files.
 
 ## First launch
 
-The tool opens the sample orc, in the isometric view facing down, playing Idle on the checkerboard. The **Pixel / HD** switch on the stage swaps its look: Pixel is 128 px pixel art, HD the same renders as 256 px painted frames. HD loads the first time you pick it (about 25 MB, from `js/data/orc-hd-<set>.js`, one file per camera set). After that it reopens the last character you worked on. A link ending in `#orc`, `#knight` or `#golem` opens that sample.
+The tool opens the sample orc, in the isometric view facing down, playing Idle on the checkerboard. The **Pixel / HD** switch on the stage swaps its look: Pixel is 128 px pixel art, HD the same renders as 256 px painted frames. HD loads the selected camera on demand from `js/data/orc-hd-<set>.js`; other cameras load only when selected. After that it reopens the last character you worked on. A link ending in `#orc`, `#knight` or `#golem` opens that sample.
 
 ## Scripting API for AI agents
 
@@ -90,9 +94,54 @@ The tool opens the sample orc, in the isometric view facing down, playing Idle o
 
 ## Zoom and the panel tabs
 
-- **Zoom:** the mouse wheel zooms at the pointer; **+** and **−** zoom on the character; **0** or the zoom label goes back to the whole stage. The buttons sit at the top right of the stage. Levels land on whole-pixel sizes so pixel art stays even.
+- **Zoom:** the mouse wheel zooms at the pointer; **+** and **−** zoom on the character; **0** or the zoom label goes back to the whole stage. The buttons sit in the preview toolbar above the stage. Levels land on whole-pixel sizes so pixel art stays even.
 - **Pan:** drag the stage in Animate. In Rig and Edit, drag an empty spot (joints and painting keep their drags), or drag with the middle mouse button anywhere. In Play the view follows your character.
 - **Panel tabs:** the right-hand panel shows one group of cards at a time. Animate has Moves, Polish, Export, Looks and Sprite; Rig has Skeleton, Parts, Face & FX and Sprite; Edit has Pose, Pixels and Describe; Play has Arena and Controls. Each mode remembers the tab you left it on. Arrow keys move between tabs.
+
+## Starting, saving and exporting
+
+The start bar exposes **Use my sprite**, **Import sprite sheets** and the three samples.
+**Frame character** centers the current animation at a useful pixel-aligned zoom; **Fit**
+returns to the whole stage. Saving status is visible under the start bar, alongside a
+project-file backup action. Failed browser writes stay pending and replacing a character
+requires saving successfully or explicitly discarding changes.
+
+Exports show a workload estimate and a cancellable progress dialog. Rendering, trimming,
+GIF encoding and archive creation yield to browser input. Oversized individual frames and
+jobs over the frame-memory budget fail before a file is handed off. Single animations can
+span multiple 4096px sheet pages; frame pivots, hitboxes and events are preserved.
+
+HD sample files load per camera. Loaded looks remain in project backups so switching looks
+does not throw away the other cameras. The optional standalone one-file build still carries
+all bundled artwork for offline use.
+
+Usage events contain only allowlisted formats, character kinds and bundled sample IDs.
+The deployed site leaves reporting disabled on Hobby. After choosing a supported custom-event
+plan, set the Vercel build variable `PUPPETEER_CUSTOM_EVENTS=1` and redeploy. Do Not Track and
+Global Privacy Control disable this reporting. No images, filenames, project names or IDs
+are included in usage events. Ordinary page-view analytics keep their existing behavior.
+
+## Sheet clips, boxes and export previews
+
+**Slice PNG sheet…** imports a grid without JSON. Set rows, columns, margin, spacing and
+frame rate, then name clips by their numbered cell ranges and directions. Aseprite JSON
+imports retain individual frame durations and forward/reverse/ping-pong tag order.
+
+The **Clips** tab trims a sheet clip by source frame, changes playback order/looping and
+sets frame holds. All edits reference the original artwork and can be reset. The
+**Boxes & events** tab draws or numerically adjusts a hurtbox/hitbox over a frame range,
+removes/restores automatic boxes, and adds/clears/restores frame events. A configured
+projectile release can be moved to one frame. Project files carry these annotations.
+
+**Frames → Choose…** exports selected animations. **Preview packed sheet…** displays the
+actual pages with dimensions, PNG sizes, transparency and optional pivot guides. Guides
+are never burned into exports. The same packed result is reused for download while the
+character/settings stay unchanged. Spine exports use a separate skeleton/atlas path.
+
+Each exported frame carries its own duration. Godot and Unity resources retain holds;
+the GameMaker README shows the advance helper needed to play them. GIF delays use the
+format's 10 ms precision. Sheet thumbnails are capped at 256; the full timeline and
+exports still include every frame.
 
 ## Projects
 

@@ -10,6 +10,7 @@ function selectAnim(A, quiet) {
   document.querySelectorAll('.anim').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === A.id ? 'true' : 'false'));
   if (APP.mode === 'edit') { studio.playing = false; }
   updatePlayIcon(); updateHud(); updateExpInfo(); drawTimeline(); buildStyleUI();
+  if (typeof syncSheetTools === 'function') syncSheetTools();
   if (APP.mode === 'edit' && typeof editorSync === 'function') editorSync();
 }
 /* ---------- styles & feel presets ---------- */
@@ -41,12 +42,12 @@ $('styles').addEventListener('keydown', e => {
   e.preventDefault(); e.stopPropagation(); setVariant(A.id, n.id); $('styles').querySelector(`[data-v="${n.id}"]`)?.focus();
 });
 $('selFeel').addEventListener('change', e => { if (e.target.value) applyFeel(e.target.value); });
-function quant(A, t) { if (!SET.stepped) return t; const fs = frameStep(A); return Math.min(A.dur, Math.floor(t / fs + 1e-6) * fs); }
+function quant(A, t) { if (A.flip) return frameTime(A, frameAt(A, t)); if (!SET.stepped) return t; const fs = frameStep(A); return Math.min(A.dur, Math.floor(t / fs + 1e-6) * fs); }
 function studioTick(dt) {
   const ctl = studio.ctl, A = ctl.anim;
   if (APP.mode === 'rig' && !SET.rigPreview) { if (studio.dirty) { renderRig(); studio.dirty = false; } return; }
   let step = dt;
-  if (SET.stepped) { studio.acc += dt; const f = 1 / SET.fps; if (studio.acc < f) { if (!studio.dirty) return; step = 0; } else { const n = Math.min(3, Math.floor(studio.acc / f)); studio.acc -= Math.floor(studio.acc / f) * f; step = n * f; } }
+  if (SET.stepped && !A.flip) { studio.acc += dt; const f = 1 / SET.fps; if (studio.acc < f) { if (!studio.dirty) return; step = 0; } else { const n = Math.min(3, Math.floor(studio.acc / f)); studio.acc -= Math.floor(studio.acc / f) * f; step = n * f; } }
   const env = envStudio();
   if (studio.playing && step > 0) {
     if (studio.hold > 0) {
@@ -80,6 +81,7 @@ function seek(t) {
   const ctl = studio.ctl, A = ctl.anim; studio.playing = false; updatePlayIcon(); studio.hold = 0;
   const env = envStudio(); const fs = frameStep(A); const target = quant(A, clamp(t, 0, A.dur));
   ctl.sim.reset(); ctl.lastT = -1e-6; ctl.prevPose = null; ctl.cloth = null; ctl.clothT = 0;
+  if (A.flip) { const end = frameAt(A, target); for (let i = 0; i <= end; i++) advanceTo(ctl, frameTime(A, i), env, i ? frameDuration(A, i - 1) / SET.speed : 0); studio.t = target; studio.dirty = true; studio.acc = 1; return; }
   const pre = A.loop ? Math.round(A.dur / fs) : 0; const steps = pre + Math.round(target / fs);
   for (let k = 0; k <= steps; k++) {
     const te = A.loop ? ((k * fs) % A.dur) : Math.min(A.dur, k * fs);

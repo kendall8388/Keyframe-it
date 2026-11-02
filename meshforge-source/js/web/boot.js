@@ -8,6 +8,9 @@ import { S } from '../state.js';
 import { initKeyUI } from './keyui.js';
 import { initUseAi } from './useai.js';
 import { initPuppeteerSink } from './puppeteer.js';
+const studioUrl = new URL(location.href);
+const studioProject = studioUrl.searchParams.get('project');
+const studioStarter = studioUrl.searchParams.get('starter');
 
 const realFetch = window.fetch.bind(window);
 window.fetch = (input, init) => {
@@ -34,11 +37,12 @@ async function serviceWorker() {
 }
 
 // first visit: put the example orc in the library (fetched alongside the worker's start-up) and show it
-const seeding = seedExample().catch(e => { console.warn('MeshForge: could not add the example model', e); return null; });
+const seeding = seedExample({ force: !studioProject && studioStarter === 'orc' }).catch(e => { console.warn('MeshForge: could not add the example model', e); return null; });
 window.__meshforgeSeed = seeding;  // agents (window.meshforge.ready) wait for it
 const swOk = await serviceWorker();
 const early = await Promise.race([seeding, new Promise(res => setTimeout(() => res('late'), 3000))]);
-if (early && early !== 'late') S.selectedJob = early;
+if (studioProject) S.selectedJob = studioProject;
+else if (early && early !== 'late') S.selectedJob = early;
 initKeyUI();
 initUseAi();
 await import('../main.js');
@@ -55,4 +59,13 @@ resumeJobs().catch(e => console.warn('MeshForge: could not resume jobs', e));
 if (!swOk) {
   const { toast } = await import('../util.js');
   toast('This browser blocks service workers here (private window?), so thumbnails, textures and downloads from the library may not load. A normal window works best.', 'info');
+}
+
+// Studio dashboard links resume a saved model; the starter explicitly opens the free bundled orc.
+if (studioProject || studioStarter === 'orc') {
+  try {
+    const { api } = await import('../agent.js');
+    await api.ready(); await api.openModel(studioProject || 'ea0000000001');
+  } catch (error) { (await import('../util.js')).toast(error.message || 'Could not open the saved model.'); }
+  studioUrl.searchParams.delete('project'); studioUrl.searchParams.delete('starter'); history.replaceState(null, '', studioUrl);
 }

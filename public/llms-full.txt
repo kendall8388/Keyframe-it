@@ -230,6 +230,19 @@ every page load, no setup):
   (fades, hit-flashes, glow pulses). `deleteColorKey(partName, time)` removes one
   colour key; `clearColorTrack(partName)` wipes the part's whole tint track from the
   active clip — the rescue when stray colour keys are hiding a part.
+- Before rigging, call rigGuide() and renderRig({size:768}). The PNG overlays
+  actual setup joints and bone tips on the artwork and returns worldToImage.
+  Coordinates are setup-world pixels: +x right, +y down, not image-corner pixels.
+- Prefer addBoneBetween(parentName, {name, start:{x,y}, end:{x,y}}). It computes
+  the correct local angle and length from world joint positions, even under rotated
+  or mirrored parents. Upper arm: shoulder→elbow; forearm: elbow→wrist. Thigh:
+  hip→knee; shin: knee→ankle. Parent the lower segment under the upper segment.
+  Root/control bones may be points. Arm and leg segments should follow the limbs.
+- Low-level addBone x/y/rotation are PARENT-LOCAL; omitted rotation defaults to 0.
+  Just placing joint origins leaves every bone pointing along its parent's X axis.
+  Inspect the drawn rig before binding: inspectRig({anatomy:'humanoid'}) gives
+  advisory alignment warnings; renderRig() is the visual check. Existing rigs are
+  never automatically rewritten. Use checkpoint() before adjusting an existing rig.
 - Rig editing: `addBone(parentName, {name?, x?, y?, rotation?, length?})`,
   `splitBone(name, t?)` (insert a joint mid-bone), `setBoneEndpoints(name, {start?,
   end?})` (reposition by WORLD start/end points — children keep their placement),
@@ -305,7 +318,11 @@ adjust/confirm rects → `sliceAsset(sheet, {addToScene: true})` → `cleanAsset
 per piece if edges look fringed. (`sliceAsset` cuts rectangles only; the human
 Slice-sheet UI can also cut oval/lasso/magic-wand-shaped parts — suggest it if a
 rect crop would drag in surrounding art.)
-- `await window.keyframe.loadExample('noir')` — load a demo rig ('noir' is a full
+- `await window.keyframe.loadExample('noir')` — resume the same demo project and
+  preserve its edits; retries reuse its tab. Use `{asNew:true}` as the second argument
+  only when the user wants a fresh copy. Returns `projectId` and `reused`. Load once,
+  then use `buildAnimation`/`poseBone` to edit without reopening the character.
+  ('noir' is a full
   production character: weighted meshes, springs, smoke clips; also 'monkey', 'cat',
   and slot symbols); resolves when the doc is actually in (returns bone/part counts,
   safe to getState() right after)
@@ -562,9 +579,116 @@ assistant can answer questions about Keyframe.it from a single fetch.
 
 ---
 
+# What’s new · Keyframe.it Studio
+Source: https://www.keyframe.it.com/updates
+
+What’s new · Keyframe.it Studio
+-
+-
+-
+-
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeYour studioDocsLearnCrewOpen 2D editor ↗◐
+- Keyframe.it Studio
+- What’s new
+A little more alive, one update at a time
+## What’s new.
+New possibilities, useful fixes and the small details that make creating feel better.
+Suggest the next improvement →See what people make
+All updatesThe StudioKeyframe.itSprite PuppeteerMeshForgePixelForge
+6 updates
+October 25, 2026The StudioKeyframe.itSprite Puppeteer
+### One character. A calmer Studio.
+Agent retries keep the same example project, rigging has clearer joint-to-joint tools, and the homepage orcs take a breather.
+- Repeated agent example requests and example links resume their open project, including edits. A fresh copy is explicit.
+- Close other tabs saves the active project and keeps the other saved projects available.
+- Agents can create bones from world-space joint endpoints, inspect limb alignment and preview the actual skeleton over the artwork.
+- Rigging guidance explains connected limb chains and warns when a low-level bone is created without a direction.
+- Both Pixel and HD orc previews now use fixed-facing idle cycles. Reduced-motion visitors see matching stills.
+Open the 2D editor →See agent workflows →
+October 25, 2026The StudioKeyframe.itSprite PuppeteerMeshForgePixelForge
+### Four tools. One creative home.
+Your saved projects, reusable artwork, reliable transfers and new starting points now meet in one Studio.
+- Resume saved work from all four tools in Your studio, including editable PixelForge projects.
+- Keep original files on a local asset shelf and download a portable backup of saved projects and assets.
+- Queue transfers between tools, retry failures and keep files until the receiving tool confirms a saved import.
+- Try the original Sprout Bot starter and new Sprite Puppeteer, PixelForge and MeshForge walkthroughs.
+- See recent releases, send feedback from any tool, and submit a creation for a manually reviewed showcase credit.
+- Manage new hosted share links and unpublish them with their private creator keys.
+Open your studio →Try a starter project →Meet the showcase →
+October 25, 2026Sprite Puppeteer
+### Your sprite sheets, with room to edit
+Bring a PNG sheet, shape its clips, and inspect the result before exporting.
+- Slice PNG sheets without a JSON file: choose the grid, name clips and assign directions.
+- Keep imported frame holds and forward, reverse or ping-pong playback.
+- Trim clips, adjust individual frame holds, and reset edits without changing the original image.
+- Draw hitboxes and hurtboxes, refine frame events, and choose which animations to export.
+- Preview the packed sheet with transparency and optional foot-pivot guides before downloading.
+Try Sprite Puppeteer →Read the clip editing guide →
+October 25, 2026Sprite Puppeteer
+### Clearer starts. Safer saves. Calmer exports.
+The everyday Sprite Puppeteer workflow has clearer controls and better recovery when browser storage fills up.
+- Import artwork or choose a sample from the start bar, then frame the character at a useful zoom.
+- See whether changes are saved in this browser, download a project backup, and retry a failed save.
+- Review export estimates, follow progress, or cancel before a file is handed to the browser.
+- HD sample artwork loads one camera at a time instead of loading every view at once.
+Open Sprite Puppeteer →Projects and saving →
+October 25, 2026The Studio
+### A clearer map of the Studio
+The Studio’s pages now describe the four tools and their relationships more consistently.
+- Connected page descriptions help search engines and assistants distinguish the four tools.
+- Breadcrumbs make it easier to move between the docs and their parent pages.
+- Tool descriptions explain which features run in your browser and which optional services use your provider key.
+Explore all four tools →Browse the docs →
+October 25, 2026The Studio
+### Meet the Keyframe Crew
+A home for the people helping keep the pixels moving.
+- The Crew page celebrates supporters who have chosen a public credit.
+- Four membership mascots give the thank-you a little character.
+- Supporting the Studio is optional; the tools stay free to use.
+Meet the Crew →
+Made for the little things that move. · Keyframe.it StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+
+
+---
+
+# Made with the Studio · Keyframe.it Studio
+Source: https://www.keyframe.it.com/showcase
+
+Made with the Studio · Keyframe.it Studio
+-
+-
+-
+-
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeYour studioDocsLearnCrewOpen 2D editor ↗◐
+- Keyframe.it Studio
+- Made with the Studio
+Made with Keyframe.it Studio
+## Little things.Real makers.
+Characters, worlds and experiments made with the Studio. Shared by their creators, with credit where it belongs.
+Share something you made →Looking for an editable starter?
+✦Your spot is waiting
+### The showcase is ready for its first creations.
+We’re inviting submissions now. Nothing appears here until its creator opts in and we’ve reviewed it. A first animation, a tiny game or a work-in-progress can belong here.
+Explore the Studio’s own editable examples meanwhile →
+Take a little bow
+### Show us what you’re making.
+Send a public link and the credit you’d like us to use. We review submissions by hand. Submitting does not publish your work or guarantee a feature.
+Your email is for replies only. Published entries show only the information you approve below. Editable project files are never required.
+Project titlePublic creator name
+Public project linkA playable game, video, portfolio or public animation preview.Creator link (optional)Tools usedKeyframe.itSprite PuppeteerMeshForgePixelForge
+Tell us a little about itEmail for a reply (optional, never published)Preview image (optional)Choose up to 3 images, 3 MB total. Only selected files upload when you submit. Uploaded files use publicly accessible, unlisted links.
+I made this work, or have permission to share it, and agree that its preview, title, description, tools, public creator credit and links may appear in the Studio showcase after review.I also want to offer an editable project for others to remix.Editable project linkOnly provide a file you have permission to share and let others remix. This permission is separate from appearing in the showcase.Leave this emptySend for review →
+Want to update or remove a published credit? Contact us here.
+Made for the little things that move. · Keyframe.it StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+
+
+---
+
 # Free Spine Alternative in the Browser — Keyframe.it
 Source: https://www.keyframe.it.com/spine-alternative
 
+- Keyframe.it Studio
+- Free Spine Alternative in the Browser
 ## A free Spine alternative that runs in your browser
 Keyframe.it is a free 2D skeletal animation editor for game sprites. If you want
 Spine-style bone rigging, weighted mesh deformation, and a keyframe timeline — but you don’t want to
@@ -608,6 +732,8 @@ API docs for AI agents
 # Author pixi-spine Animations Free in the Browser — Keyframe.it
 Source: https://www.keyframe.it.com/pixi-spine
 
+- Keyframe.it Studio
+- Author pixi-spine Animations Free in the Browser
 ## Author animations for pixi-spine — free, in the browser
 PixiJS has first-class Spine runtimes, but every tutorial assumes you already own an editor that
 produces Spine files. Keyframe.it closes that gap: rig and animate your character in a
@@ -660,6 +786,8 @@ slot symbol animation
 # Slot Symbol Animation Tool — Idle, Win &amp; Destroy Clips Free — Keyframe.it
 Source: https://www.keyframe.it.com/slot-symbol-animation
 
+- Keyframe.it Studio
+- Slot Symbol Animation Tool — Idle, Win & Destroy Clips Free
 ## Animate slot symbols in your browser — idle, win, drop, destroy
 Slot games need every symbol animated the same way: a subtle idle loop, a big
 win celebration that returns to rest, and a destroy that clears the
@@ -698,7 +826,11 @@ Source: https://www.keyframe.it.com/examples
 Animation examples you can make your own · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐Start with something moving
+-
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeYour studioDocsLearnCrewOpen 2D editor ↗◐
+- Keyframe.it Studio
+- Animation examples you can make your own
+Start with something moving
 ## Animation examples
 Look inside a finished rig. Change one thing. Make it yours.
 AllCharactersGame symbolsAdvanced
@@ -732,7 +864,7 @@ Game symbolsPlay
 Interactive preview loads when visible.
 Game symbolsCherry animation packA cherry symbol with an editable rig and four clips. A compact example for learning timing, bounce and game feedback.
 Explore this example →
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -743,11 +875,16 @@ Source: https://www.keyframe.it.com/examples/monkey
 Breathing monkey — editable animation example · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐← All examplesCharacters
+-
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeYour studioDocsLearnCrewOpen 2D editor ↗◐
+- Keyframe.it Studio
+- Examples
+- Breathing monkey — editable animation example
+← All examplesCharacters
 ## A character with a little life
 A hand-rigged character with a gentle breathing idle and blink. A friendly first project for learning bones and keyframes.
 Edit this animation ↗
-Opens a new project. Your existing work stays in its own tab.
+Resumes your open copy, or starts a new project. Your other work stays in its own tab.
 Breathing monkeyLive animation
 Clip Play
 Interactive preview loads when visible.
@@ -757,7 +894,7 @@ Interactive preview loads when visible.
 - Export a GIF to share, or a Spine bundle to bring the character into your game.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -768,11 +905,16 @@ Source: https://www.keyframe.it.com/examples/gem
 Gem win animation — editable animation example · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐← All examplesGame symbols
+-
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeYour studioDocsLearnCrewOpen 2D editor ↗◐
+- Keyframe.it Studio
+- Examples
+- Gem win animation — editable animation example
+← All examplesGame symbols
 ## Make a game reward sparkle
 A sparkling gem with ready-made idle, land, anticipation and win clips. Explore squash, stretch, glow and a moving shine.
 Edit this animation ↗
-Opens a new project. Your existing work stays in its own tab.
+Resumes your open copy, or starts a new project. Your other work stays in its own tab.
 Gem win animationLive animation
 Clip Play
 Interactive preview loads when visible.
@@ -782,7 +924,7 @@ Interactive preview loads when visible.
 - Export a Spine 4.2 bundle with an atlas and a ready-to-open preview.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -793,11 +935,16 @@ Source: https://www.keyframe.it.com/examples/coin
 Coin animation pack — editable animation example · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐← All examplesGame symbols
+-
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeYour studioDocsLearnCrewOpen 2D editor ↗◐
+- Keyframe.it Studio
+- Examples
+- Coin animation pack — editable animation example
+← All examplesGame symbols
 ## Give a coin a winning moment
 A gold coin with four animation clips, additive glow and sparkle effects. Start with the pack, then make the timing your own.
 Edit this animation ↗
-Opens a new project. Your existing work stays in its own tab.
+Resumes your open copy, or starts a new project. Your other work stays in its own tab.
 Coin animation packLive animation
 Clip Play
 Interactive preview loads when visible.
@@ -807,7 +954,7 @@ Interactive preview loads when visible.
 - Keep the editable project JSON alongside your game-ready export.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -818,11 +965,16 @@ Source: https://www.keyframe.it.com/examples/cat
 Cat character — editable animation example · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐← All examplesCharacters
+-
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeYour studioDocsLearnCrewOpen 2D editor ↗◐
+- Keyframe.it Studio
+- Examples
+- Cat character — editable animation example
+← All examplesCharacters
 ## Explore a complete character rig
 An editable character example for exploring the relationship between artwork, bones and animated poses.
 Edit this animation ↗
-Opens a new project. Your existing work stays in its own tab.
+Resumes your open copy, or starts a new project. Your other work stays in its own tab.
 Cat characterLive animation
 Clip Play
 Interactive preview loads when visible.
@@ -832,7 +984,7 @@ Interactive preview loads when visible.
 - Save a project copy before experimenting with the rig.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -843,11 +995,16 @@ Source: https://www.keyframe.it.com/examples/noir
 Noir character — editable animation example · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐← All examplesAdvanced
+-
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeYour studioDocsLearnCrewOpen 2D editor ↗◐
+- Keyframe.it Studio
+- Examples
+- Noir character — editable animation example
+← All examplesAdvanced
 ## Look inside a production rig
 A more detailed character with weighted meshes, spring motion and smoke clips. Open it when you are ready to explore a larger rig.
 Edit this animation ↗
-Opens a new project. Your existing work stays in its own tab.
+Resumes your open copy, or starts a new project. Your other work stays in its own tab.
 Noir characterLive animation
 Clip Play
 Interactive preview loads when visible.
@@ -857,7 +1014,7 @@ Interactive preview loads when visible.
 - Compare the editor result with the preview included in a Spine export.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -868,11 +1025,16 @@ Source: https://www.keyframe.it.com/examples/cherry
 Cherry animation pack — editable animation example · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐← All examplesGame symbols
+-
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeYour studioDocsLearnCrewOpen 2D editor ↗◐
+- Keyframe.it Studio
+- Examples
+- Cherry animation pack — editable animation example
+← All examplesGame symbols
 ## Build a playful symbol animation
 A cherry symbol with an editable rig and four clips. A compact example for learning timing, bounce and game feedback.
 Edit this animation ↗
-Opens a new project. Your existing work stays in its own tab.
+Resumes your open copy, or starts a new project. Your other work stays in its own tab.
 Cherry animation packLive animation
 Clip Play
 Interactive preview loads when visible.
@@ -882,24 +1044,31 @@ Interactive preview loads when visible.
 - Export a GIF preview and keep the editable project for your next iteration.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
 
-# Learn 2D animation with Keyframe · Keyframe.it Studio
+# Learn game art and animation · Keyframe.it Studio
 Source: https://www.keyframe.it.com/learn
 
-Learn 2D animation with Keyframe · Keyframe.it Studio
+Learn game art and animation · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐From first keyframe to game-ready
+-
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeYour studioDocsLearnCrewOpen 2D editor ↗◐
+- Keyframe.it Studio
+- Learn game art and animation
+From first frame to your game
 ## Make something move.
-Three small projects to help you learn the workflow.
+6 small projects. Four tools. A useful little starting point for your next idea.
 Learn by doingGive a character a breathing idleStart with a rigged monkey, change a pose and export your first loop.
 Learn by doingTake a game symbol from Keyframe to PixiJSPreview a gem, export a Spine bundle and verify it before adding it to your game.
 Learn by doingBuild and review an animation with an AI agentConnect an MCP client, give it a clear brief and inspect the result before export.
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Learn by doingTurn a PNG sprite sheet into a Godot characterStart with Sprout Bot, adjust a clip, and export a Godot 4 scene with its animations and collision data.
+Learn by doingGive an animation one steady pixel-art paletteTry a new palette and outline on an original eight-frame starter, then send the result to Sprite Puppeteer.
+Learn by doingRender a 3D character into sprites for your gameUse MeshForge’s included orc, render a small sprite pack for free, and pass it to PixelForge or Sprite Puppeteer.
+Made for the little things that move. · Keyframe.it StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -910,7 +1079,12 @@ Source: https://www.keyframe.it.com/learn/animate-a-character
 Give a character a breathing idle · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐← All guidesA practical walkthrough
+-
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeYour studioDocsLearnCrewOpen 2D editor ↗◐
+- Keyframe.it Studio
+- Learn
+- Give a character a breathing idle
+← All guidesA practical walkthrough
 ## Give a character a breathing idle
 Start with a rigged monkey, change a pose and export your first loop.
 Open the monkey example ↗
@@ -923,7 +1097,7 @@ Scrub from the last frame back to the first. Their poses should match for a seam
 ### 4. Export and keep an editable copy
 Open Export, choose GIF and render the active animation. Use project JSON to keep an editable backup; a GIF contains rendered frames, not the bones and keyframes. Your project also autosaves in this browser.
 Next experiment: delay a head movement slightly after the body movement. That small offset can make the motion feel less mechanical.
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -934,7 +1108,12 @@ Source: https://www.keyframe.it.com/learn/export-to-pixijs
 Take a game symbol from Keyframe to PixiJS · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐← All guidesA practical walkthrough
+-
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeYour studioDocsLearnCrewOpen 2D editor ↗◐
+- Keyframe.it Studio
+- Learn
+- Take a game symbol from Keyframe to PixiJS
+← All guidesA practical walkthrough
 ## Take a game symbol from Keyframe to PixiJS
 Preview a gem, export a Spine bundle and verify it before adding it to your game.
 Open the gem example ↗
@@ -949,7 +1128,7 @@ Put the skeleton, atlas and textures in your game's public assets folder. Load t
 Export limits: clips bake constraints and secondary motion into keys. Weighted meshes and deformation keys are included. Inverse clipping and attachment crossfades need particular care; compare the exported result with the editor.
 PixiJS integration guide →
 Official spine-pixi documentation →
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -960,10 +1139,16 @@ Source: https://www.keyframe.it.com/learn/animate-with-an-agent
 Build and review an animation with an AI agent · Keyframe.it Studio
 -
 -
-- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeDocsLearnOpen 2D editor ↗◐← All guidesA practical walkthrough
+-
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeYour studioDocsLearnCrewOpen 2D editor ↗◐
+- Keyframe.it Studio
+- Learn
+- Build and review an animation with an AI agent
+← All guidesA practical walkthrough
 ## Build and review an animation with an AI agent
 Connect an MCP client, give it a clear brief and inspect the result before export.
-Open the coin example ↗The Keyframe MCP connector uses a dedicated Chrome profile so projects can persist between sessions. Install Node.js 18 or newer and Google Chrome, then add this server in your MCP client's settings and reconnect it:
+Open the coin example ↗
+The Keyframe MCP connector uses a dedicated Chrome profile so projects can persist between sessions. Install Node.js 18 or newer and Google Chrome, then add this server in your MCP client's settings and reconnect it:
 {"mcpServers":{"keyframe":{"command":"npx","args":["-y","keyframe-mcp"]}}}
 ### 1. Give it a specific brief
 Try this: Open Keyframe and load the coin example into a new project. Inspect the available bones and clips. Make a two-second looping celebration with a gentle squash, rise and settle. Keep the symbol inside the frame. Preserve the existing clips.
@@ -974,4 +1159,111 @@ Ask for a project JSON export and a GIF preview. Use keyframe_open_result to sav
 The connector is free. Model usage follows the pricing of your chosen AI client. The editor's optional built-in AI is a separate feature that uses your own provider key.
 Connector setup and tool reference →
 Browser scripting reference →
-Made for the little things that move. · Keyframe.it StudioDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connector☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+
+
+---
+
+# Turn a PNG sprite sheet into a Godot character · Keyframe.it Studio
+Source: https://www.keyframe.it.com/learn/sprite-sheet-to-godot
+
+Turn a PNG sprite sheet into a Godot character · Keyframe.it Studio
+-
+-
+-
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeYour studioDocsLearnCrewOpen 2D editor ↗◐
+- Keyframe.it Studio
+- Learn
+- Turn a PNG sprite sheet into a Godot character
+← All guidesA practical walkthrough
+## Turn a PNG sprite sheet into a Godot character
+Start with Sprout Bot, adjust a clip, and export a Godot 4 scene with its animations and collision data.
+Open Sprout Bot in Sprite PuppeteerDownload the Sprout Bot starter pack (ZIP)Sprite sheet PNGAseprite-style JSON
+### 1. Open the small starter
+Use the launch button above. Sprout Bot has four Idle frames and four Walk frames, each 32 by 32 pixels. This opens a new character; your existing saved project stays in Projects. Set Speed to 1.00× to see the supplied timing. You can use the same workflow with your own sprite sheet later.
+### 2. Try a clip change
+Choose Idle in Moves, then open Clips. Click a thumbnail and change its frame hold to 300 milliseconds, then click Apply frame hold. Play it to see how a small pause changes the motion. Try Reverse or Ping-pong, or use Reset clip edits to restore the original timing and frame range.
+### 3. Check the feet and boxes
+Open Boxes & events and pause on a frame. Use current box to read the generated hurtbox, or draw a replacement on the stage. Keep the foot pivot steady. If you change a box, apply it to the intended frame range and check that it follows the character.
+### 4. Select and preview the export
+Open Export. Set Pixel scale to 1×, Directions to This view only, and Format to Godot 4. Under Frames, choose Choose… and tick Idle and Walk. Preview packed sheet to check the transparent background, page size and foot pivots, then choose Download selected format.
+### 5. Open the result in Godot 4
+Extract the ZIP and keep its files together inside your Godot project under res://. Open the included .tscn scene and inspect the AnimatedSprite2D clips. The README explains the helper script, foot pivots, hurtbox and hitbox areas. Test Idle and Walk in your scene before adding movement code.
+### 6. Keep an editable copy
+Back in Sprite Puppeteer, use Save backup to download a .puppet.json project. The game export contains the result for Godot; the project backup keeps the character and your editable clip, box and event changes.
+The original Sprout Bot artwork and animation data are CC0 1.0. You can use or change this starter, including in a commercial game. This dedication does not change the license of game engines, runtimes or other Studio examples.
+Sprite Puppeteer docs →
+Sprout Bot license →
+CC0 1.0 dedication →
+Made for the little things that move. · Keyframe.it StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+
+
+---
+
+# Give an animation one steady pixel-art palette · Keyframe.it Studio
+Source: https://www.keyframe.it.com/learn/pixel-art-animation
+
+Give an animation one steady pixel-art palette · Keyframe.it Studio
+-
+-
+-
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeYour studioDocsLearnCrewOpen 2D editor ↗◐
+- Keyframe.it Studio
+- Learn
+- Give an animation one steady pixel-art palette
+← All guidesA practical walkthrough
+## Give an animation one steady pixel-art palette
+Try a new palette and outline on an original eight-frame starter, then send the result to Sprite Puppeteer.
+Open Sprout Bot in PixelForgeDownload the original CC0 starter packOriginal sprite sheet PNGFrame data JSON
+### 1. Start with an animation
+Launch Sprout Bot above. This original starter is already pixel art, which makes it easy to see exactly what a palette change does. Play the animation and inspect the frames. You can later repeat these steps with a render, GIF or sheet of your own.
+### 2. Keep the pixel grid
+On Look, choose Clean and set Width to 32 pixels. Compare the output with the original using Split. Keep the supplied transparent background instead of replacing it. The starter has 32-pixel cells, so shrinking further changes its silhouette.
+### 3. Choose a palette for every frame
+Open Colours and try a classic palette such as PICO-8 or Game Boy. Make the eyes, face and feet distinct from the body. Use the same palette across the animation rather than choosing unrelated colours for each frame.
+### 4. Check motion before adding detail
+Play the result and watch the leaf, eyes and feet. If an outline overwhelms the little character, reduce or disable it on Finish. Pause on individual frames and use the pencil only where a small correction helps. Compare the last frame with the first for a loop that feels intentional.
+### 5. Export or keep working in the Studio
+On File, export Sprite sheet or Everything (ZIP) to keep the images with frame data. Open in Sprite Puppeteer sends the animation onward for clip editing and play-testing. Save the original starter ZIP too, so you can always return to the untouched artwork.
+For your own painted or 3D-rendered animations, the same shared-palette approach helps prevent colours from flickering from frame to frame. The included Sprout Bot artwork and data are CC0 1.0.
+PixelForge docs →
+Try the Godot export walkthrough →
+Sprout Bot license →
+Made for the little things that move. · Keyframe.it StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+
+
+---
+
+# Render a 3D character into sprites for your game · Keyframe.it Studio
+Source: https://www.keyframe.it.com/learn/model-to-game-sprites
+
+Render a 3D character into sprites for your game · Keyframe.it Studio
+-
+-
+-
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeYour studioDocsLearnCrewOpen 2D editor ↗◐
+- Keyframe.it Studio
+- Learn
+- Render a 3D character into sprites for your game
+← All guidesA practical walkthrough
+## Render a 3D character into sprites for your game
+Use MeshForge’s included orc, render a small sprite pack for free, and pass it to PixelForge or Sprite Puppeteer.
+Open the included orc in MeshForge
+### 1. Open the included model
+The launch button opens MeshForge’s bundled orc example with its animation clips. This walkthrough uses local viewing, animation playback and sprite rendering; it does not generate a new model or call a paid service. No provider key is needed for these steps.
+### 2. Pick one useful animation
+Use the playback bar to choose Idle or Walk, then play and scrub the clip. Orbit the viewer to understand the model’s front and its silhouette. Starting with one animation makes your first render quick to inspect.
+### 3. Render a modest first pack
+Choose Sprites. Start with a side view, one animation, a small frame size and a modest frame count. Use a transparent background for sprites you want to place over your own game scene. Preview the framing and keep the character’s feet inside the image.
+### 4. Choose the next tool
+In the sprite dialog, use Then open in. Choose PixelForge if you want a smaller pixel-art palette and outline, or Sprite Puppeteer if you want to inspect directions, refine clips and boxes, or play-test the character. These hand-offs stay inside your browser.
+### 5. Inspect the result and export
+In the receiving tool, play the animation and check the feet, loop seam and any weapon or loose parts. In Sprite Puppeteer, pick the engine format you need and preview the packed sheet before downloading. Test the exported result in your game before rendering a larger set of clips and directions.
+### 6. Repeat with your own model
+When the small test looks right, add directions or more animations. For a public release, use a model you own or have permission to use. The bundled orc’s source notes describe its Meshy 6 origin and Blender rigging; the CC0 dedication for the separate Sprout Bot starter does not apply to that model.
+Render one view and a few frames first. Once framing and motion look right in your game, expand the pack. Generating a new model, paid rigging and optional AI services are separate actions that use your own provider key.
+MeshForge docs →
+Bundled orc source notes →
+Pixel-art animation walkthrough →
+Sprite Puppeteer docs →
+Made for the little things that move. · Keyframe.it StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee

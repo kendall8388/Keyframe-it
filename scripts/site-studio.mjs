@@ -37,13 +37,28 @@ export const STUDIO_FAQ = [
 
 const docsFor = (slug) => JSON.parse(readFileSync(`content/docs/${slug}.json`, 'utf8'))
 const toolBadge = (t) => `<span class="tool-badge t-${t.id}"><i aria-hidden="true"></i>${t.name}</span>`
-const strip = (html) => html.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
 const faqList = (items) => items.map(([q, a]) => `<details class="faq-item"><summary>${q}</summary><div>${a}</div></details>`).join('')
-const faqLd = (items) => JSON.stringify({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: items.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: strip(a) } })) }).replace(/</g, '\\u003c')
+
+/** A fixed-facing breathing loop, with a still image when visitors prefer less motion. */
+export function puppeteerOrcPreview(look = 'pixel') {
+  if (look !== 'pixel' && look !== 'hd') throw new Error('Unknown orc preview look')
+  const description = look === 'pixel' ? 'pixel-art' : 'HD painted'
+  return `<picture><source media="(prefers-reduced-motion: reduce)" srcset="/sprite-puppeteer-orc-${look}-still.webp" type="image/webp"><img${look === 'pixel' ? ' class="px"' : ''} src="/sprite-puppeteer-orc-${look}-idle.webp" width="216" height="174" alt="The sample orc in a gentle, fixed-facing idle pose, ${description} look" loading="lazy" decoding="async"></picture>`
+}
 
 export const COFFEE_URL = 'https://buymeacoffee.com/0daygames'
 /** A thank-you band: the tools are free, a coffee helps keep them that way */
-export const support = `<section class="section support-band" aria-labelledby="support-title"><div class="support-card"><span class="support-cup" aria-hidden="true">☕</span><div><p class="eyebrow">Free, and staying that way</p><h2 id="support-title">Made something with the Studio?</h2><p>All four tools are free, with no account. If they saved you time on your game, a coffee helps pay for hosting and keeps new features coming.</p></div><a class="button primary" href="${COFFEE_URL}" target="_blank" rel="noopener" data-event="coffee_open" data-placement="home">Buy me a coffee ↗</a></div></section>`
+const crewArtwork = [
+  ['pixel-pal', 'Pixel Pal', 'A cheerful mint Pixel Pal mascot waving'],
+  ['keyframe-keeper', 'Keyframe Keeper', 'A smiling purple Keyframe Keeper diamond mascot'],
+  ['timeline-legend', 'Timeline Legend', 'A crowned golden Timeline Legend mascot with a cape'],
+  ['keyframe-whale', 'Keyframe Whale', 'A cheerful blue Keyframe Whale holding a purple gem'],
+]
+const crewSlides = crewArtwork.map(([id, title, alt], index) => {
+  const deferred = index ? 'data-' : ''
+  return `<div data-crew-slide data-title="${title}" role="group" aria-roledescription="slide" aria-label="${index + 1} of 4: ${title}"${index ? ' hidden' : ''}><a class="crew-invite-art" href="/crew" data-event="crew_open" data-placement="home-art" data-id="${id}" aria-label="Meet the Keyframe Crew: ${title}"><img ${deferred}src="/crew/${id}.webp" ${deferred}srcset="/crew/${id}.webp 800w, /crew/${id}-large.webp 1200w" sizes="(max-width: 760px) calc(100vw - 88px), 440px" width="800" height="480" alt="${alt}" loading="${index ? 'lazy' : 'eager'}"${index ? '' : ' fetchpriority="high"'} decoding="async"></a></div>`
+}).join('')
+export const support = `<section class="section support-band" aria-labelledby="support-title"><div class="crew-invite"><div><p class="eyebrow">The Keyframe Crew</p><h2 id="support-title">Free tools.<br>A mighty little crew.</h2><p>All four tools are free. Meet the people helping with hosting, improvements, and the next “I wonder if we could…” idea.</p><div class="actions"><a class="button crew-invite-button" href="/crew" data-event="crew_open" data-placement="home">Meet the Keyframe Crew <span aria-hidden="true">→</span></a><a class="crew-invite-coffee" href="${COFFEE_URL}" target="_blank" rel="noopener" data-event="coffee_open" data-placement="home">Buy me a coffee ↗</a></div><p class="crew-invite-note">Your name in the credits. Your support behind the scenes.</p></div><div class="crew-invite-carousel" data-crew-carousel role="region" aria-roledescription="carousel" aria-label="Keyframe Crew membership images"><div class="crew-invite-stage">${crewSlides}</div><div class="crew-invite-controls" data-crew-controls hidden><button type="button" data-crew-previous aria-label="Previous membership image">←</button><span data-crew-counter aria-hidden="true">1 / 4</span><button type="button" data-crew-next aria-label="Next membership image">→</button><button type="button" data-crew-pause aria-label="Pause membership image rotation" aria-pressed="false">Pause</button></div><span class="sponsor-announcement" data-crew-announcement aria-live="polite" aria-atomic="true"></span></div></div></section>`
 
 /** The home page body (inside #static-intro, after the nav) */
 export function landing({ preview, examples, guideCards, puppeteer, meshforge, pixelforge }) {
@@ -67,7 +82,7 @@ export function landing({ preview, examples, guideCards, puppeteer, meshforge, p
     g(byId.mf, 'The orc, in 3D', 'Rigged in Blender, 18 moves. Open him, try a new move with the AI animator, or render him as sprite sheets.', '/meshforge', '<img src="/studio-meshforge-orc-walk.webp" width="240" height="228" alt="The rigged 3D orc walking in place" loading="lazy" decoding="async">', 'Open in MeshForge ↗'),
     g(byId.pp, 'The knight', 'Drawn sprite sheets in side, isometric and top-down views, 14 moves, pixel and HD looks. Take him into the arena.', '/sprite-puppeteer#knight', '<img class="px" src="/studio-knight-attack.webp" width="164" height="242" alt="The pixel-art knight attacking" loading="lazy" decoding="async">', 'Meet the knight ↗'),
     g(byId.pp, 'The golem', 'One pixel-art picture with a skeleton dropped in. 25 moves, from a ground slam to falling apart and putting himself back together.', '/sprite-puppeteer#golem', '<img class="px" src="/studio-golem-slam.webp" width="256" height="250" alt="The rigged pixel-art golem slamming the ground" loading="lazy" decoding="async">', 'Rig the golem ↗'),
-    g(byId.pp, 'The orc, in pixels', 'The same orc rendered from MeshForge as sprite sheets, playable in Sprite Puppeteer’s arena.', '/sprite-puppeteer', '<img class="px" src="/sprite-puppeteer-orc-pixel.webp" width="216" height="174" alt="The pixel-art orc spinning his axe" loading="lazy" decoding="async">', 'Play the orc ↗'),
+    g(byId.pp, 'The orc, in pixels', 'The same orc rendered from MeshForge as sprite sheets, playable in Sprite Puppeteer’s arena.', '/sprite-puppeteer', puppeteerOrcPreview('pixel'), 'Play the orc ↗'),
     g(byId.px, 'The knight, re-forged', '66 painted frames turned into outlined pixel art on one 16-colour palette, steady from frame to frame.', '/pixelforge#knight', '<img class="px w200" src="/pixelforge-knight.gif" width="200" height="200" alt="The knight as pixel art, animated" loading="lazy" decoding="async">', 'Forge the knight ↗'),
     g(byId.px, 'Noir, pixel-perfect', 'A drawn character, background removed and shrunk to 58 pixels wide. Drag the split to compare.', '/pixelforge#sample', '<img class="px w116" src="/pixelforge-noir-pixel.png" width="116" height="228" alt="The noir character as pixel art" loading="lazy" decoding="async">', 'Try it ↗'),
     `<article class="gallery-card" data-category="Keyframe.it">${preview(ex('noir'))}<div class="card-copy">${toolBadge(byId.kf)}<h3>Noir</h3><p>19 drawn parts on a skeleton with weighted meshes and springs. She breathes, smokes and shifts her weight.</p><a href="/?example=noir" data-event="example_open" data-id="noir" data-placement="gallery">Edit this animation ↗</a></div></article>`,
@@ -86,7 +101,7 @@ export function landing({ preview, examples, guideCards, puppeteer, meshforge, p
 
   const docs = `<section class="section" aria-labelledby="docs-title"><div class="section-heading"><div><p class="eyebrow">Docs, guides and answers</p><h2 id="docs-title">Learn any of the four.</h2></div><a href="/docs">All docs →</a></div><div class="docs-cards">${TOOLS.map((t) => `<a class="docs-card t-${t.id}" href="/docs/${t.slug}">${toolBadge(t)}<b>${t.name} docs</b><small>Getting started, every feature, exports, shortcuts and FAQ.</small></a>`).join('')}</div><div class="grid">${guideCards}</div></section><section class="article studio-faq" aria-labelledby="faq-title"><p class="eyebrow">Questions</p><h2 id="faq-title">Frequently asked</h2>${faqList(STUDIO_FAQ.slice(0, 7))}<p><a href="/docs/faq">All questions, for every tool →</a></p></section>`
 
-  return `<main id="main">${hero}${sponsorBanner()}${tools}${flow}${gallery}${deep(byId.kf, 0, keyframe)}${deep(byId.pp, 1, puppeteer)}${deep(byId.mf, 2, meshforge)}${deep(byId.px, 3, pixelforge)}${ai}${support}${docs}</main>`
+  return `<main id="main">${support}${hero}${sponsorBanner()}${tools}<section class="section studio-entry"><div><p class="eyebrow">A home for your next little idea</p><h2>Keep the whole Studio close.</h2><p>Pick up saved work from any tool, keep source artwork on your shelf and follow a character from first image to final export.</p></div><div class="actions"><a class="button primary" href="/studio">Open your studio →</a><a class="button" href="/updates">See what’s new</a><a href="/showcase">Made with the Studio →</a></div></section>${flow}${gallery}${deep(byId.kf, 0, keyframe)}${deep(byId.pp, 1, puppeteer)}${deep(byId.mf, 2, meshforge)}${deep(byId.px, 3, pixelforge)}${ai}${docs}</main>`
 }
 
 /** Docs pages: [{ path, title, description, body, head, pageType }] */
@@ -108,14 +123,14 @@ export function docsPages() {
     const prev = all[(i + all.length - 1) % all.length], next = all[(i + 1) % all.length]
     const items = d.faq.map((f) => [f.q, f.a])
     pages.push({
-      path: `/docs/${t.slug}`, title: `${d.name} docs`, description: d.summary, head: items.length ? `<script type="application/ld+json">${faqLd(items)}</script>` : '',
+      path: `/docs/${t.slug}`, title: `${d.name} docs`, description: d.summary, faq: items,
       body: `<main id="main" class="docs-page t-${t.id}"><div class="docs-head"><a class="fine" href="/docs">← All docs</a><p class="eyebrow">${toolBadge(t)}</p><h1>${d.name}</h1><p class="lead">${d.tagline}</p><div class="actions"><a class="button tool-button" href="${d.open}" data-event="${t.event}" data-placement="docs">Open ${d.name} ↗</a><a class="button" href="#faq">FAQ</a></div></div><div class="docs-layout"><nav class="docs-toc" aria-label="On this page"><b>On this page</b>${toc}</nav><article class="docs-body">${d.sections.map((s) => `<section id="${s.id}"><h2>${s.title}</h2>${s.html}</section>`).join('')}${items.length ? `<section id="faq"><h2>Frequently asked</h2>${faqList(items)}<p>More answers about the whole Studio in the <a href="/docs/faq">FAQ</a>.</p></section>` : ''}<p class="docs-coffee">${d.name} is free. If it helped, you can <a href="${COFFEE_URL}" target="_blank" rel="noopener" data-event="coffee_open" data-placement="docs">buy me a coffee ☕</a>.</p><nav class="docs-next" aria-label="Other tools"><a href="/docs/${prev.t.slug}">← ${prev.t.name} docs</a><a href="/docs/${next.t.slug}">${next.t.name} docs →</a></nav></article></div></main>`,
     })
   }
   const allFaq = [...STUDIO_FAQ, ...all.flatMap(({ d }) => d.faq.map((f) => [f.q, f.a]))]
   pages.push({
     path: '/docs/faq', title: 'FAQ', description: 'Answers about Keyframe.it Studio and its tools: pricing, privacy, saving, browsers, game engines, AI agents, Keyframe.it, Sprite Puppeteer, MeshForge and PixelForge.',
-    head: `<script type="application/ld+json">${faqLd(allFaq)}</script>`,
+    faq: allFaq,
     body: `<main id="main" class="article docs-faq"><a class="fine" href="/docs">← All docs</a><p class="eyebrow">Questions</p><h1>Frequently asked</h1><p class="lead">About the Studio as a whole, then each tool.</p><nav class="faq-jump" aria-label="Jump to">${['Studio', ...TOOLS.map((t) => t.name)].map((n, k) => `<a href="#faq-${k ? TOOLS[k - 1].slug : 'studio'}">${n}</a>`).join('')}</nav><section id="faq-studio"><h2>Keyframe.it Studio</h2>${faqList(STUDIO_FAQ)}</section>${all.map(({ t, d }) => `<section id="faq-${t.slug}" class="t-${t.id}"><h2>${toolBadge(t)}</h2>${faqList(d.faq.map((f) => [f.q, f.a]))}<p><a href="/docs/${t.slug}">The full ${d.name} guide →</a></p></section>`).join('')}</main>`,
   })
   return pages

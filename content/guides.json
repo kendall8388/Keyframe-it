@@ -1,5 +1,276 @@
 [
- {"id":"animate-a-character","title":"Give a character a breathing idle","summary":"Start with a rigged monkey, change a pose and export your first loop.","example":"monkey","sections":[["Open the example and watch a loop","Open the monkey example below. Play its idle clip, then pause and scrub the timeline. Notice which parts move together. The hierarchy connects each piece of artwork to the bone that moves it."],["Make a small change","Select a body bone in the hierarchy and switch to Animate mode. Select an existing keyframe near the middle of the idle clip. Make a small change to vertical position or scale in the inspector. Start with a subtle change; large breathing movements tend to look like jumping."],["Check the seam","Scrub from the last frame back to the first. Their poses should match for a seamless loop. If your edit makes the character snap, undo it and change a middle pose instead. Play several loops and check that feet and other planted parts stay steady."],["Export and keep an editable copy","Open Export, choose GIF and render the active animation. Use project JSON to keep an editable backup; a GIF contains rendered frames, not the bones and keyframes. Your project also autosaves in this browser."]],"tip":"Next experiment: delay a head movement slightly after the body movement. That small offset can make the motion feel less mechanical."},
- {"id":"export-to-pixijs","title":"Take a game symbol from Keyframe to PixiJS","summary":"Preview a gem, export a Spine bundle and verify it before adding it to your game.","example":"gem","sections":[["Choose the motion","Open the gem example and switch clips in the timeline. Adjust the scale or timing of a win keyframe, then play the clip again. Save the editable project JSON alongside your game assets."],["Match the runtime version","Open Export and select Spine. Choose Spine 4.2 for a compatible Spine 4.2 runtime, such as spine-pixi-v8 with PixiJS 8. Choose 3.8 for a compatible legacy runtime. The skeleton version and runtime version must agree; follow the runtime documentation for installation and licensing."],["Inspect the bundle","The ZIP contains a skeleton, an atlas, texture pages and a test.html preview. Extract the files together. Serve the folder with a local web server and open the preview to check the clips, transparency and framing before integrating them into your game."],["Bring it into the game","Put the skeleton, atlas and textures in your game's public assets folder. Load them with your chosen Spine runtime, then play a clip using the name shown in the editor. Keep relative texture paths intact."]],"tip":"Export limits: clips bake constraints and secondary motion into keys. Weighted meshes and deformation keys are included. Inverse clipping and attachment crossfades need particular care; compare the exported result with the editor.","links":[["PixiJS integration guide","/pixi-spine"],["Official spine-pixi documentation","https://esotericsoftware.com/spine-pixi"]]},
- {"id":"animate-with-an-agent","title":"Build and review an animation with an AI agent","summary":"Connect an MCP client, give it a clear brief and inspect the result before export.","example":"coin","intro":"The Keyframe MCP connector uses a dedicated Chrome profile so projects can persist between sessions. Install Node.js 18 or newer and Google Chrome, then add this server in your MCP client's settings and reconnect it:","code":"{\"mcpServers\":{\"keyframe\":{\"command\":\"npx\",\"args\":[\"-y\",\"keyframe-mcp\"]}}}","sections":[["Give it a specific brief","Try this: Open Keyframe and load the coin example into a new project. Inspect the available bones and clips. Make a two-second looping celebration with a gentle squash, rise and settle. Keep the symbol inside the frame. Preserve the existing clips."],["Ask for evidence","Ask the agent to run keyframe_check_animation and keyframe_contact_sheet, then render a motion preview. Check the loop seam, framing and timing. A successful tool call does not guarantee a good animation; refine the brief and inspect the result."],["Keep the editable result","Ask for a project JSON export and a GIF preview. Use keyframe_open_result to save and open visible Chrome for manual edits. The connector's profile is separate from your usual browser; import the project JSON there to transfer the project."]],"tip":"The connector is free. Model usage follows the pricing of your chosen AI client. The editor's optional built-in AI is a separate feature that uses your own provider key.","links":[["Connector setup and tool reference","https://www.npmjs.com/package/keyframe-mcp"],["Browser scripting reference","/llms.txt"]]}
+ {
+  "id": "animate-a-character",
+  "title": "Give a character a breathing idle",
+  "summary": "Start with a rigged monkey, change a pose and export your first loop.",
+  "example": "monkey",
+  "sections": [
+   [
+    "Open the example and watch a loop",
+    "Open the monkey example below. Play its idle clip, then pause and scrub the timeline. Notice which parts move together. The hierarchy connects each piece of artwork to the bone that moves it."
+   ],
+   [
+    "Make a small change",
+    "Select a body bone in the hierarchy and switch to Animate mode. Select an existing keyframe near the middle of the idle clip. Make a small change to vertical position or scale in the inspector. Start with a subtle change; large breathing movements tend to look like jumping."
+   ],
+   [
+    "Check the seam",
+    "Scrub from the last frame back to the first. Their poses should match for a seamless loop. If your edit makes the character snap, undo it and change a middle pose instead. Play several loops and check that feet and other planted parts stay steady."
+   ],
+   [
+    "Export and keep an editable copy",
+    "Open Export, choose GIF and render the active animation. Use project JSON to keep an editable backup; a GIF contains rendered frames, not the bones and keyframes. Your project also autosaves in this browser."
+   ]
+  ],
+  "tip": "Next experiment: delay a head movement slightly after the body movement. That small offset can make the motion feel less mechanical."
+ },
+ {
+  "id": "export-to-pixijs",
+  "title": "Take a game symbol from Keyframe to PixiJS",
+  "summary": "Preview a gem, export a Spine bundle and verify it before adding it to your game.",
+  "example": "gem",
+  "sections": [
+   [
+    "Choose the motion",
+    "Open the gem example and switch clips in the timeline. Adjust the scale or timing of a win keyframe, then play the clip again. Save the editable project JSON alongside your game assets."
+   ],
+   [
+    "Match the runtime version",
+    "Open Export and select Spine. Choose Spine 4.2 for a compatible Spine 4.2 runtime, such as spine-pixi-v8 with PixiJS 8. Choose 3.8 for a compatible legacy runtime. The skeleton version and runtime version must agree; follow the runtime documentation for installation and licensing."
+   ],
+   [
+    "Inspect the bundle",
+    "The ZIP contains a skeleton, an atlas, texture pages and a test.html preview. Extract the files together. Serve the folder with a local web server and open the preview to check the clips, transparency and framing before integrating them into your game."
+   ],
+   [
+    "Bring it into the game",
+    "Put the skeleton, atlas and textures in your game's public assets folder. Load them with your chosen Spine runtime, then play a clip using the name shown in the editor. Keep relative texture paths intact."
+   ]
+  ],
+  "tip": "Export limits: clips bake constraints and secondary motion into keys. Weighted meshes and deformation keys are included. Inverse clipping and attachment crossfades need particular care; compare the exported result with the editor.",
+  "links": [
+   [
+    "PixiJS integration guide",
+    "/pixi-spine"
+   ],
+   [
+    "Official spine-pixi documentation",
+    "https://esotericsoftware.com/spine-pixi"
+   ]
+  ]
+ },
+ {
+  "id": "animate-with-an-agent",
+  "title": "Build and review an animation with an AI agent",
+  "summary": "Connect an MCP client, give it a clear brief and inspect the result before export.",
+  "example": "coin",
+  "intro": "The Keyframe MCP connector uses a dedicated Chrome profile so projects can persist between sessions. Install Node.js 18 or newer and Google Chrome, then add this server in your MCP client's settings and reconnect it:",
+  "code": "{\"mcpServers\":{\"keyframe\":{\"command\":\"npx\",\"args\":[\"-y\",\"keyframe-mcp\"]}}}",
+  "sections": [
+   [
+    "Give it a specific brief",
+    "Try this: Open Keyframe and load the coin example into a new project. Inspect the available bones and clips. Make a two-second looping celebration with a gentle squash, rise and settle. Keep the symbol inside the frame. Preserve the existing clips."
+   ],
+   [
+    "Ask for evidence",
+    "Ask the agent to run keyframe_check_animation and keyframe_contact_sheet, then render a motion preview. Check the loop seam, framing and timing. A successful tool call does not guarantee a good animation; refine the brief and inspect the result."
+   ],
+   [
+    "Keep the editable result",
+    "Ask for a project JSON export and a GIF preview. Use keyframe_open_result to save and open visible Chrome for manual edits. The connector's profile is separate from your usual browser; import the project JSON there to transfer the project."
+   ]
+  ],
+  "tip": "The connector is free. Model usage follows the pricing of your chosen AI client. The editor's optional built-in AI is a separate feature that uses your own provider key.",
+  "links": [
+   [
+    "Connector setup and tool reference",
+    "https://www.npmjs.com/package/keyframe-mcp"
+   ],
+   [
+    "Browser scripting reference",
+    "/llms.txt"
+   ]
+  ]
+ },
+ {
+  "id": "sprite-sheet-to-godot",
+  "tool": "sprite-puppeteer",
+  "title": "Turn a PNG sprite sheet into a Godot character",
+  "summary": "Start with Sprout Bot, adjust a clip, and export a Godot 4 scene with its animations and collision data.",
+  "open": {
+   "href": "/sprite-puppeteer?starter=sprout",
+   "label": "Open Sprout Bot in Sprite Puppeteer"
+  },
+  "downloads": [
+   {
+    "href": "/starters/sprout-sprite-pack.zip",
+    "label": "Download the Sprout Bot starter pack (ZIP)"
+   },
+   {
+    "href": "/starters/sprout-sheet.png",
+    "label": "Sprite sheet PNG"
+   },
+   {
+    "href": "/starters/sprout-sheet.json",
+    "label": "Aseprite-style JSON"
+   }
+  ],
+  "sections": [
+   [
+    "Open the small starter",
+    "Use the launch button above. Sprout Bot has four Idle frames and four Walk frames, each 32 by 32 pixels. This opens a new character; your existing saved project stays in Projects. Set Speed to 1.00× to see the supplied timing. You can use the same workflow with your own sprite sheet later."
+   ],
+   [
+    "Try a clip change",
+    "Choose Idle in Moves, then open Clips. Click a thumbnail and change its frame hold to 300 milliseconds, then click Apply frame hold. Play it to see how a small pause changes the motion. Try Reverse or Ping-pong, or use Reset clip edits to restore the original timing and frame range."
+   ],
+   [
+    "Check the feet and boxes",
+    "Open Boxes & events and pause on a frame. Use current box to read the generated hurtbox, or draw a replacement on the stage. Keep the foot pivot steady. If you change a box, apply it to the intended frame range and check that it follows the character."
+   ],
+   [
+    "Select and preview the export",
+    "Open Export. Set Pixel scale to 1×, Directions to This view only, and Format to Godot 4. Under Frames, choose Choose… and tick Idle and Walk. Preview packed sheet to check the transparent background, page size and foot pivots, then choose Download selected format."
+   ],
+   [
+    "Open the result in Godot 4",
+    "Extract the ZIP and keep its files together inside your Godot project under res://. Open the included .tscn scene and inspect the AnimatedSprite2D clips. The README explains the helper script, foot pivots, hurtbox and hitbox areas. Test Idle and Walk in your scene before adding movement code."
+   ],
+   [
+    "Keep an editable copy",
+    "Back in Sprite Puppeteer, use Save backup to download a .puppet.json project. The game export contains the result for Godot; the project backup keeps the character and your editable clip, box and event changes."
+   ]
+  ],
+  "tip": "The original Sprout Bot artwork and animation data are CC0 1.0. You can use or change this starter, including in a commercial game. This dedication does not change the license of game engines, runtimes or other Studio examples.",
+  "links": [
+   [
+    "Sprite Puppeteer docs",
+    "/docs/sprite-puppeteer"
+   ],
+   [
+    "Sprout Bot license",
+    "/starters/LICENSE.txt"
+   ],
+   [
+    "CC0 1.0 dedication",
+    "https://creativecommons.org/publicdomain/zero/1.0/"
+   ]
+  ]
+ },
+ {
+  "id": "pixel-art-animation",
+  "tool": "pixelforge",
+  "title": "Give an animation one steady pixel-art palette",
+  "summary": "Try a new palette and outline on an original eight-frame starter, then send the result to Sprite Puppeteer.",
+  "open": {
+   "href": "/pixelforge?starter=sprout",
+   "label": "Open Sprout Bot in PixelForge"
+  },
+  "downloads": [
+   {
+    "href": "/starters/sprout-sprite-pack.zip",
+    "label": "Download the original CC0 starter pack"
+   },
+   {
+    "href": "/starters/sprout-sheet.png",
+    "label": "Original sprite sheet PNG"
+   },
+   {
+    "href": "/starters/sprout-sheet.json",
+    "label": "Frame data JSON"
+   }
+  ],
+  "sections": [
+   [
+    "Start with an animation",
+    "Launch Sprout Bot above. This original starter is already pixel art, which makes it easy to see exactly what a palette change does. Play the animation and inspect the frames. You can later repeat these steps with a render, GIF or sheet of your own."
+   ],
+   [
+    "Keep the pixel grid",
+    "On Look, choose Clean and set Width to 32 pixels. Compare the output with the original using Split. Keep the supplied transparent background instead of replacing it. The starter has 32-pixel cells, so shrinking further changes its silhouette."
+   ],
+   [
+    "Choose a palette for every frame",
+    "Open Colours and try a classic palette such as PICO-8 or Game Boy. Make the eyes, face and feet distinct from the body. Use the same palette across the animation rather than choosing unrelated colours for each frame."
+   ],
+   [
+    "Check motion before adding detail",
+    "Play the result and watch the leaf, eyes and feet. If an outline overwhelms the little character, reduce or disable it on Finish. Pause on individual frames and use the pencil only where a small correction helps. Compare the last frame with the first for a loop that feels intentional."
+   ],
+   [
+    "Export or keep working in the Studio",
+    "On File, export Sprite sheet or Everything (ZIP) to keep the images with frame data. Open in Sprite Puppeteer sends the animation onward for clip editing and play-testing. Save the original starter ZIP too, so you can always return to the untouched artwork."
+   ]
+  ],
+  "tip": "For your own painted or 3D-rendered animations, the same shared-palette approach helps prevent colours from flickering from frame to frame. The included Sprout Bot artwork and data are CC0 1.0.",
+  "links": [
+   [
+    "PixelForge docs",
+    "/docs/pixelforge"
+   ],
+   [
+    "Try the Godot export walkthrough",
+    "/learn/sprite-sheet-to-godot"
+   ],
+   [
+    "Sprout Bot license",
+    "/starters/LICENSE.txt"
+   ]
+  ]
+ },
+ {
+  "id": "model-to-game-sprites",
+  "tool": "meshforge",
+  "title": "Render a 3D character into sprites for your game",
+  "summary": "Use MeshForge’s included orc, render a small sprite pack for free, and pass it to PixelForge or Sprite Puppeteer.",
+  "open": {
+   "href": "/meshforge?starter=orc",
+   "label": "Open the included orc in MeshForge"
+  },
+  "sections": [
+   [
+    "Open the included model",
+    "The launch button opens MeshForge’s bundled orc example with its animation clips. This walkthrough uses local viewing, animation playback and sprite rendering; it does not generate a new model or call a paid service. No provider key is needed for these steps."
+   ],
+   [
+    "Pick one useful animation",
+    "Use the playback bar to choose Idle or Walk, then play and scrub the clip. Orbit the viewer to understand the model’s front and its silhouette. Starting with one animation makes your first render quick to inspect."
+   ],
+   [
+    "Render a modest first pack",
+    "Choose Sprites. Start with a side view, one animation, a small frame size and a modest frame count. Use a transparent background for sprites you want to place over your own game scene. Preview the framing and keep the character’s feet inside the image."
+   ],
+   [
+    "Choose the next tool",
+    "In the sprite dialog, use Then open in. Choose PixelForge if you want a smaller pixel-art palette and outline, or Sprite Puppeteer if you want to inspect directions, refine clips and boxes, or play-test the character. These hand-offs stay inside your browser."
+   ],
+   [
+    "Inspect the result and export",
+    "In the receiving tool, play the animation and check the feet, loop seam and any weapon or loose parts. In Sprite Puppeteer, pick the engine format you need and preview the packed sheet before downloading. Test the exported result in your game before rendering a larger set of clips and directions."
+   ],
+   [
+    "Repeat with your own model",
+    "When the small test looks right, add directions or more animations. For a public release, use a model you own or have permission to use. The bundled orc’s source notes describe its Meshy 6 origin and Blender rigging; the CC0 dedication for the separate Sprout Bot starter does not apply to that model."
+   ]
+  ],
+  "tip": "Render one view and a few frames first. Once framing and motion look right in your game, expand the pack. Generating a new model, paid rigging and optional AI services are separate actions that use your own provider key.",
+  "links": [
+   [
+    "MeshForge docs",
+    "/docs/meshforge"
+   ],
+   [
+    "Bundled orc source notes",
+    "/meshforge/assets/examples/README.md"
+   ],
+   [
+    "Pixel-art animation walkthrough",
+    "/learn/pixel-art-animation"
+   ],
+   [
+    "Sprite Puppeteer docs",
+    "/docs/sprite-puppeteer"
+   ]
+  ]
+ }
 ]

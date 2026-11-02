@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react'
 import { useStore } from '../store'
 import { Checkpoints } from './Checkpoints'
 
@@ -9,10 +10,21 @@ export function ProjectTabs() {
   const switchTab = useStore((s) => s.switchTab)
   const closeTab = useStore((s) => s.closeTab)
   const newTab = useStore((s) => s.newTab)
+  const closeOtherTabs = useStore((s) => s.closeOtherTabs)
   const rename = useStore((s) => s.setProjectName)
+  const [closing, setClosing] = useState(false)
+  const strip = useRef<HTMLDivElement>(null)
 
   return (
-    <div className="proj-tabs">
+    <div className="proj-tabs" ref={strip}>
+      {tabs.length > 1 && <button className="proj-tabs-tidy" disabled={closing}
+        title="Save this project, then close the other tabs. Saved projects stay in Projects and Your studio."
+        onClick={async () => {
+          setClosing(true)
+          try {
+            if (await closeOtherTabs()) requestAnimationFrame(() => strip.current?.querySelector<HTMLButtonElement>('.proj-tab.on .proj-tab-select')?.focus())
+          } finally { setClosing(false) }
+        }}>{closing ? 'Saving…' : 'Close other tabs'}</button>}
       {tabs.map((t) => (
         <div
           key={t.id}

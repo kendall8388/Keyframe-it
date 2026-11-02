@@ -3,12 +3,16 @@ import { buildSlotSymbolDoc } from './symbol'
 import { inject, track } from '@vercel/analytics'
 import { referralSource } from './referral'
 import { initializeSponsorBanner } from './sponsorBanner'
+import { initializeBannerCarousel } from './bannerCarousel'
 const production = location.hostname === 'www.keyframe.it.com' || location.hostname === 'keyframe.it.com'
 if (production) inject({ mode: 'production' })
 const event = (name: string, data?: Record<string, string>) => { if (production) try { track(name, { ...data, referral: referralSource() }) } catch { /* blocked analytics should not affect previews */ } }
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const saveData = !!(navigator as Navigator & {connection?: {saveData?: boolean}}).connection?.saveData
-const disposeSponsors = Array.from(document.querySelectorAll<HTMLElement>('[data-sponsor-banner]')).map(initializeSponsorBanner)
+const disposeBanners = [
+  ...Array.from(document.querySelectorAll<HTMLElement>('[data-sponsor-banner]')).map(initializeSponsorBanner),
+  ...Array.from(document.querySelectorAll<HTMLElement>('[data-crew-carousel]')).map(root => initializeBannerCarousel(root, { prefix: 'crew', pauseLabel: 'Pause membership image rotation', startLabel: 'Start membership image rotation', itemLabel: 'Membership image' })),
+]
 type PreviewState = {player: Player; playing: boolean}
 const players = new Map<HTMLElement, PreviewState>()
 const visible = new Set<HTMLElement>()
@@ -66,7 +70,7 @@ const onMotion = () => {if(motion.matches) for(const [element,state] of players)
 document.addEventListener('visibilitychange',onVisibility)
 motion.addEventListener('change',onMotion)
 document.addEventListener('keyframe:editor-open', () => {
-  for (const dispose of disposeSponsors) dispose()
+  for (const dispose of disposeBanners) dispose()
   disposed=true;requests.abort();loadObserver.disconnect();playObserver.disconnect();motion.removeEventListener('change',onMotion);document.removeEventListener('visibilitychange',onVisibility)
   for(const state of players.values()) state.player.destroy()
   players.clear();docs.clear();visible.clear()
@@ -77,7 +81,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach(button => 
   document.querySelectorAll<HTMLElement>('[data-category]').forEach(card => { card.hidden = button.dataset.filter !== 'All' && card.dataset.category !== button.dataset.filter })
 }))
 document.addEventListener('click', e => { const link = (e.target as Element).closest<HTMLAnchorElement>('a[data-event]'); if (link) event(link.dataset.event!, { example: link.dataset.id ?? '', placement: link.dataset.placement ?? location.pathname }) })
-event(document.body.dataset.page === 'gallery' ? 'gallery_view' : document.body.dataset.page === 'example' ? 'example_page_view' : document.body.dataset.page === 'learn' ? 'tutorial_view' : 'landing_view')
+event(document.body.dataset.page === 'crew' ? 'crew_view' : document.body.dataset.page === 'gallery' ? 'gallery_view' : document.body.dataset.page === 'example' ? 'example_page_view' : document.body.dataset.page === 'learn' ? 'tutorial_view' : 'landing_view')
 
 /* "The parts, as drawn": every image of a rig laid out loose on a canvas, the before to the live preview's after */
 type Part = { img: HTMLImageElement; w: number; h: number }

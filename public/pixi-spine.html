@@ -18,35 +18,7 @@
     <meta property="og:image" content="https://www.keyframe.it.com/og-image.png" />
     <meta name="twitter:card" content="summary_large_image" />
 
-    <!-- HowTo mirrors the visible numbered workflow below; Breadcrumb gives search engines
-         (and AI answer engines) the site's shape from a single page fetch. -->
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "HowTo",
-      "name": "Author a Spine-compatible animation for pixi-spine, free in the browser",
-      "description": "Rig and animate 2D art in Keyframe.it, export a Spine-compatible bundle, and load it in PixiJS v8 with spine-pixi-v8.",
-      "totalTime": "PT30M",
-      "estimatedCost": { "@type": "MonetaryAmount", "currency": "USD", "value": "0" },
-      "tool": [{ "@type": "HowToTool", "name": "Keyframe.it (free, browser-based)" }],
-      "step": [
-        { "@type": "HowToStep", "name": "Bring in art", "text": "Drop in images, import a PSD (layers become parts), or slice a sprite sheet with the built-in slicer (boxes, lasso, magic wand).", "url": "https://www.keyframe.it.com/pixi-spine#step1" },
-        { "@type": "HowToStep", "name": "Rig", "text": "Draw bones over the art, attach parts, add IK for planted feet or aimed hands. Auto-mesh and auto-weights make parts bend at joints.", "url": "https://www.keyframe.it.com/pixi-spine#step2" },
-        { "@type": "HowToStep", "name": "Animate", "text": "Keyframe on a dope sheet with a curve editor, add spring physics for hair, tails and cloth, and use image-swap tracks for blinks and expressions.", "url": "https://www.keyframe.it.com/pixi-spine#step3" },
-        { "@type": "HowToStep", "name": "Export", "text": "Choose Spine 4.2 for spine-pixi-v8 or Spine 3.8 for older pipelines. The bundle ships with a test.html preview so you can verify it before integrating.", "url": "https://www.keyframe.it.com/pixi-spine#step4" }
-      ]
-    }
-    </script>
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "BreadcrumbList",
-      "itemListElement": [
-        { "@type": "ListItem", "position": 1, "name": "Keyframe.it", "item": "https://www.keyframe.it.com/" },
-        { "@type": "ListItem", "position": 2, "name": "Author animations for pixi-spine", "item": "https://www.keyframe.it.com/pixi-spine" }
-      ]
-    }
-    </script>
+    <!-- Technical article and navigation schema are generated during the build. -->
     <style>
       :root { color-scheme: dark; --bg: #141a23; --text: #c9d4e0; --head: #eef4fa; --head2: #dfe9f2; --link: #6db3ff; --strong: #e8eef5; --line: #232d3b; --line2: #2a3648; --th: #1a2230; --code-bg: #10161f; --code: #cfe0f0; --muted: #8fa3b8; }
       :root[data-theme="light"] { color-scheme: light; --bg: #f6f3ec; --text: #2f3440; --head: #141820; --head2: #1f2530; --link: #1d63b0; --strong: #141820; --line: #ddd5c5; --line2: #d3cbbb; --th: #efe9dc; --code-bg: #fffdf8; --code: #2b3340; --muted: #5f5b52; }
@@ -64,13 +36,15 @@
       .theme-toggle { width: 36px; height: 36px; border-radius: 8px; border: 1px solid var(--line2); background: transparent; color: var(--head); font-size: 16px; cursor: pointer; }
       @media (max-width: 600px) { main { padding: 24px 16px 48px; overflow-wrap: anywhere; } table { display: block; overflow-x: auto; font-size: 13.5px; } td, th { padding: 6px 8px; } pre { overflow-x: auto; } .top { padding: 12px 16px; } main .cta { display: block; text-align: center; } }
     </style>
-  </head>
+  <link rel="stylesheet" href="/breadcrumbs.css">
+<script type="application/ld+json" id="site-schema">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://www.keyframe.it.com/#organization","name":"Keyframe.it Studio","url":"https://www.keyframe.it.com/","description":"A studio of free browser tools for game art, animation, sprites and 3D characters.","logo":{"@type":"ImageObject","@id":"https://www.keyframe.it.com/#logo","url":"https://www.keyframe.it.com/icon-512.png","contentUrl":"https://www.keyframe.it.com/icon-512.png","width":512,"height":512}},{"@type":"WebSite","@id":"https://www.keyframe.it.com/#website","name":"Keyframe.it Studio","alternateName":["Keyframe.it"],"url":"https://www.keyframe.it.com/","inLanguage":"en","publisher":{"@id":"https://www.keyframe.it.com/#organization"}},{"@type":"WebPage","@id":"https://www.keyframe.it.com/pixi-spine#webpage","name":"Author pixi-spine Animations Free in the Browser","description":"Make skeletal animations for PixiJS without buying an editor: rig and animate in Keyframe.it, export a Spine-compatible bundle, and load it with spine-pixi-v8 or pixi-spine.","url":"https://www.keyframe.it.com/pixi-spine","inLanguage":"en","isPartOf":{"@id":"https://www.keyframe.it.com/#website"},"publisher":{"@id":"https://www.keyframe.it.com/#organization"},"breadcrumb":{"@id":"https://www.keyframe.it.com/pixi-spine#breadcrumb"},"mainEntity":{"@id":"https://www.keyframe.it.com/pixi-spine#article"},"about":{"@id":"https://www.keyframe.it.com/#app-keyframe-it"}},{"@type":"BreadcrumbList","@id":"https://www.keyframe.it.com/pixi-spine#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Keyframe.it Studio","item":"https://www.keyframe.it.com/"},{"@type":"ListItem","position":2,"name":"Author pixi-spine Animations Free in the Browser","item":"https://www.keyframe.it.com/pixi-spine"}]},{"@type":"WebApplication","@id":"https://www.keyframe.it.com/#app-keyframe-it","name":"Keyframe.it","url":"https://www.keyframe.it.com/?editor=1","description":"Free browser-based 2D skeletal animation editor. Rig layered art with bones and weighted meshes, animate with keyframes, IK and springs, and export Spine bundles, sprite sheets, GIFs or video. Optional AI features use your own provider key.","applicationCategory":"DesignApplication","applicationSubCategory":"2D skeletal animation","applicationSuite":"Keyframe.it Studio","operatingSystem":"Windows, macOS, Linux","browserRequirements":"Requires JavaScript and a current Chrome, Edge, Firefox or Safari browser. Editing is designed for a mouse and keyboard.","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","url":"https://www.keyframe.it.com/?editor=1"},"featureList":["Bones, weighted meshes, inverse kinematics and springs","Keyframe timeline and motion presets","Layered PSD import","Spine 3.8 and 4.2, sprite sheet, GIF and video exports","Browser scripting API and MCP connector for AI agents"],"inLanguage":"en","publisher":{"@id":"https://www.keyframe.it.com/#organization"},"isPartOf":{"@id":"https://www.keyframe.it.com/#website"},"softwareHelp":{"@id":"https://www.keyframe.it.com/docs/keyframe-it#webpage"}},{"@type":"TechArticle","@id":"https://www.keyframe.it.com/pixi-spine#article","headline":"Author pixi-spine Animations Free in the Browser","description":"Make skeletal animations for PixiJS without buying an editor: rig and animate in Keyframe.it, export a Spine-compatible bundle, and load it with spine-pixi-v8 or pixi-spine.","url":"https://www.keyframe.it.com/pixi-spine","inLanguage":"en","mainEntityOfPage":{"@id":"https://www.keyframe.it.com/pixi-spine#webpage"},"isPartOf":{"@id":"https://www.keyframe.it.com/#website"},"author":{"@id":"https://www.keyframe.it.com/#organization"},"publisher":{"@id":"https://www.keyframe.it.com/#organization"},"about":{"@id":"https://www.keyframe.it.com/#app-keyframe-it"},"image":"https://www.keyframe.it.com/og-image.png"}]}</script>
+</head>
   <body>
     <div class="top">
       <a class="brand" href="/"><img src="/logo.png" alt="" height="20" style="vertical-align:-4px" /> Keyframe.it Studio</a>
       <span class="top-r"><a class="cta" href="/" style="margin:0">Open the editor — it’s free</a><button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch between light and dark mode">◐</button></span>
     </div>
-    <main>
+    <main><nav class="site-breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="/">Keyframe.it Studio</a></li><li><span aria-current="page">Author pixi-spine Animations Free in the Browser</span></li></ol></nav>
       <h1>Author animations for pixi-spine — free, in the browser</h1>
       <p>PixiJS has first-class Spine runtimes, but every tutorial assumes you already own an editor that
       produces Spine files. <strong>Keyframe.it</strong> closes that gap: rig and animate your character in a

@@ -5,7 +5,7 @@ const SET = { speed: 1, I: 1, glow: 1, stepped: true, smear: true, fx: true, bon
 const APP = { S: null, rig: null, mesh: null, ver: 0, mode: 'animate', defaultJ: null, dims: null, bgCanvas: null, cache: new Map(), isSample: false, baseName: 'golem' };
 let U = 1;                 // sprite size unit (sample golem = 1)
 const STORE_KEY = 'sprite-puppeteer:v1';
-try { const s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); if (s) for (const k of ['speed', 'I', 'glow', 'stepped', 'smear', 'fx', 'bones', 'bg', 'fps', 'scale', 'which', 'expFx', 'weights', 'soft', 'dummy', 'anim', 'mode', 'stiff', 'flutter', 'detail', 'colors', 'hitStop', 'overshoot', 'follow', 'rotsprite', 'clean', 'outline', 'onion', 'paths', 'autoFace', 'dirs', 'viewSteps', 'boxes', 'format', 'arena', 'rival']) if (k in s) SET[k] = s[k]; if (s && s.styles) Object.assign(VSEL, s.styles); } catch (e) { }
+try { const s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); if (s) for (const k of ['speed', 'I', 'glow', 'stepped', 'smear', 'fx', 'bones', 'bg', 'fps', 'scale', 'which', 'selectedMoves', 'expFx', 'weights', 'soft', 'dummy', 'anim', 'mode', 'stiff', 'flutter', 'detail', 'colors', 'hitStop', 'overshoot', 'follow', 'rotsprite', 'clean', 'outline', 'onion', 'paths', 'autoFace', 'dirs', 'viewSteps', 'boxes', 'format', 'arena', 'rival']) if (k in s) SET[k] = s[k]; if (s && s.styles) Object.assign(VSEL, s.styles); } catch (e) { }
 /* Settings version 2 made the checkerboard the default stage. Settings were always saved whole, so a 'crypt'
    nobody picked looks the same as one somebody did: everyone moves to the checkerboard once, and can switch back. */
 try { const s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); if (s && !(s.v >= 2)) SET.bg = 'checker'; } catch (e) { }
@@ -35,7 +35,7 @@ function stageDims(mode, cont) {
   const ground = H - below;
   return { W, H, Wmin, Hmin: HminA, ground, s, px: mode === 'play' ? Math.round(W * 0.34) : Math.round(W / 2) };
 }
-function frameStep(A) { if (A.flip) return 1 / A.flip.fps; const fs = SET.speed / SET.fps; if (!A.loop) return fs; const N = Math.max(1, Math.round(A.dur / fs)); return A.dur / N; }
+function frameStep(A) { if (A.flip) return A.dur / A.flip.frames; const fs = SET.speed / SET.fps; if (!A.loop) return fs; const N = Math.max(1, Math.round(A.dur / fs)); return A.dur / N; }
 function frameCount(A) { if (A.flip) return A.flip.frames; const fs = SET.speed / SET.fps; return A.loop ? Math.max(1, Math.round(A.dur / fs)) : Math.floor(A.dur / fs + 1e-6) + 1; }
 
 /* ================= controller ================= */
@@ -66,11 +66,12 @@ function fxCtx(ctl, env, F, P) {
   };
 }
 function advanceTo(ctl, te, env, dtReal) {
+  if (ctl.anim?.flip && APP.mode === 'play' && !env.export) syncSheetController(ctl);
   const A = ctl.anim, from = ctl.lastT; const J = APP.rig.J, pv = pivot();
   ctl.sim.fxOn = env.fx;
   const fire = e => {
     const Pe = evalPose(ctl, e.t, env.I, true); const F = finalMats(Pe, J, pv, ctl.place);
-    const pos = A.flip ? flipEventPos(ctl, e) : e.at ? jointPos(F, J, hj(A, e.at)) : [ctl.place.x, ctl.place.y];
+    const pos = e.manual ? [ctl.place.x + (e.x || 0), ctl.place.y + (e.y || 0)] : A.flip ? flipEventPos(ctl, e) : e.at ? jointPos(F, J, hj(A, e.at)) : [ctl.place.x, ctl.place.y];
     const h = FX[e.type]; if (h) h(ctl.sim, e, pos, fxCtx(ctl, env, F, Pe));
     if (env.onEvent) env.onEvent(e, pos, ctl);
   };

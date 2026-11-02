@@ -9,8 +9,10 @@ import { LOOKS, applyLook } from './presets.js';
 import { readFiles, decodeImage, cut, guessGrid, sliceGrid, IMAGE_RE, PALETTE_RE } from './io.js';
 import { Viewer } from './view.js';
 import { frameCanvas, canvasPng, download, buildSheet, gifBlob, zipAll, paletteZip, slug } from './exporter.js';
-import { putHandoff, takeHandoff, openPendingTab, bundleFiles, puppeteerSheets, puppeteerImage, PUPPETEER_URL } from './handoff.js';
+import { putHandoff, takeHandoff, completeHandoff, failHandoff, openPendingTab, bundleFiles, puppeteerSheets, puppeteerImage, PUPPETEER_URL } from './handoff.js';
 import { initAgent } from './agent.js';
+import { initProjects } from './projects.js';
+let projects = null;
 
 const $ = (id) => document.getElementById(id);
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -130,8 +132,9 @@ function placement(i) {
 }
 
 /** Put a set of frames on the stage */
-export async function setDoc(doc, { keepSettings = true, note = '', remap = null } = {}) {
+export async function setDoc(doc, { keepSettings = true, note = '', remap = null, settings = null, preserveSize = false } = {}) {
   if (!doc || !doc.frames || !doc.frames.length) throw new Error('There are no frames to open');
+  if (!remap && doc !== S.doc && projects) await projects.beforeReplace();
   stopPlay();
   const old = S.doc;
   S.doc = doc;
@@ -152,9 +155,10 @@ export async function setDoc(doc, { keepSettings = true, note = '', remap = null
   lastChange = { key: null, at: 0 };
   srcCanvases = [];
   if (!keepSettings) S.settings = normalize({});
+  if (settings) S.settings = normalize(settings);
   // a sensible width for this picture when it's much smaller than the setting
   const f0 = doc.frames[0];
-  if (S.settings.size.width > f0.w) S.settings.size.width = Math.max(8, Math.min(f0.w, 64));
+  if (!preserveSize && S.settings.size.width > f0.w) S.settings.size.width = Math.max(8, Math.min(f0.w, 64));
   $('docName').value = doc.name || '';
   post({ type: 'frames', frames: doc.frames.map((f) => ({ w: f.w, h: f.h, data: f.data })) });
   post({ type: 'detect', id: 0, index: 0 });
@@ -214,35 +218,41 @@ function onDetect(scale) {
 // ---------------------------------------------------------------- opening things
 async function openFiles(list, { add = false, keepOrder = false } = {}) {
   const files = [...list];
-  if (!files.length) return;
+  if (!files.length) return false;
   // a palette file on its own: use it as the palette
   if (files.every((f) => PALETTE_RE.test(f.name) && !IMAGE_RE.test(f.name))) { await importPalette(files[0]); return; }
   showBusy('Reading…');
   try {
     const r = await readFiles(files, { keepOrder });
-    if (r.palettes.length && r.frames.length) await importPalette(r.palettes[0], true);
     if (!r.frames.length) { toast(r.warn[0] || 'Nothing in there that PixelForge can open. Try a PNG, JPG, WebP or GIF.', 5000, true); return; }
+    const palette = r.palettes.length ? await readPalette(r.palettes[0]) : null;
+    const settings = palette ? { ...clone(S.settings), palette: { ...S.settings.palette, mode: 'custom', custom: palette.map(toHex) } } : null;
     if (add && S.doc) {
       const d = S.doc, start = d.frames.length;
       d.frames.push(...r.frames);
       for (const t of r.tags) d.tags.push({ ...t, from: t.from + start, to: t.to + start });
       if (d.kind === 'image') d.kind = r.frames.every((f) => f.w === d.frames[0].w && f.h === d.frames[0].h) ? 'animation' : 'batch';
-      await setDoc(d, { note: `Added ${r.frames.length} ${r.frames.length > 1 ? 'pictures' : 'picture'}.`, remap: (k) => k });
-      return;
+      await setDoc(d, { settings, note: `Added ${r.frames.length} ${r.frames.length > 1 ? 'pictures' : 'picture'}.`, remap: (k) => k });
+      return true;
     }
     const doc = { name: r.name, kind: r.kind, frames: r.frames, tags: r.tags, groups: r.groups, fps: r.fps, from: '' };
     const msg = r.kind === 'animation' ? `${r.frames.length} frames, one animation.` : r.kind === 'batch' ? `${r.frames.length} separate pictures, same settings for all.` : '';
-    await setDoc(doc, { note: [msg, r.warn.length ? `Skipped: ${r.warn.slice(0, 2).join('; ')}` : ''].filter(Boolean).join(' ') });
+    await setDoc(doc, { settings, note: [msg, r.warn.length ? `Skipped: ${r.warn.slice(0, 2).join('; ')}` : ''].filter(Boolean).join(' ') });
     if (r.kind === 'image' && !r.groups.length) maybeSlice();
-  } catch (e) { toast(e.message || String(e), 6000, true); }
+    return true;
+  } catch (e) { toast(e.message || String(e), 6000, true); return false; }
   finally { if (!S.running) $('busy').hidden = true; }
 }
 
-async function importPalette(file, quiet = false) {
+async function readPalette(file) {
   let colors = null;
   if (IMAGE_RE.test(file.name)) { const img = await decodeImage(file); colors = paletteFromPixels(img.data); }
   else colors = parsePaletteText(await file.text());
-  if (!colors || colors.length < 2) { toast('That palette has fewer than 2 colours (or, for a picture, more than 256).', 5000, true); return; }
+  if (!colors || colors.length < 2) { toast('That palette has fewer than 2 colours (or, for a picture, more than 256).', 5000, true); return null; }
+  return colors;
+}
+async function importPalette(file, quiet = false) {
+  const colors = await readPalette(file); if (!colors) return;
   change((s) => { s.palette.mode = 'custom'; s.palette.custom = colors.map(toHex); }, 'palette');
   setTab('colours');
   if (!quiet) toast(`Palette: ${colors.length} colours from ${file.name}.`);
@@ -253,11 +263,11 @@ async function loadSample() {
   try {
     const img = await decodeImage(await (await fetch('/og-image.png')).blob());
     const f = cut(img, 900, 40, 280, 560);
-    change((s) => Object.assign(s, applyLook(s, LOOKS[0])), null, true);
-    S.settings.size = { ...S.settings.size, width: 56, lock: true, pad: 1 };
-    S.settings.background = { ...S.settings.background, mode: 'auto' };
+    const settings = applyLook(S.settings, LOOKS[0]);
+    settings.size = { ...settings.size, width: 56, lock: true, pad: 1 };
+    settings.background = { ...settings.background, mode: 'auto' };
     await setDoc({ name: 'noir', kind: 'image', frames: [{ ...f, name: 'noir' }], tags: [], groups: [], fps: 12, from: '' },
-      { note: 'The sample: Keyframe.it’s noir character, background removed. Try the Looks, or drag the split to compare.' });
+      { settings, note: 'The sample: Keyframe.it’s noir character, background removed. Try the Looks, or drag the split to compare.' });
     setView('split');
   } catch (e) { $('busy').hidden = true; toast(`The sample didn’t load: ${e.message}`, 5000, true); }
 }
@@ -285,11 +295,11 @@ async function loadSampleAnimation() {
       tags.push({ name: `${move}_E`, from: start, to: frames.length - 1 });
       groups.push({ path: `knight/side/${move}.png`, from: start, to: frames.length - 1, pivot: { x: L.pivot[0] / cw, y: L.pivot[1] / ch }, fps: 12 });
     }
-    change((s) => Object.assign(s, applyLook(s, LOOKS[1])), null, true);
-    S.settings.size = { ...S.settings.size, width: 48, lock: true, pad: 1, trim: true };
-    S.settings.background.mode = 'off';
+    const settings = applyLook(S.settings, LOOKS[1]);
+    settings.size = { ...settings.size, width: 48, lock: true, pad: 1, trim: true };
+    settings.background.mode = 'off';
     await setDoc({ name: 'knight', kind: 'animation', frames, tags, groups, fps: 12, from: '' },
-      { note: `The sample: ${frames.length} painted frames of Sprite Puppeteer’s knight. Press play, then try Retro 8 or Game Boy.` });
+      { settings, note: `The sample: ${frames.length} painted frames of Sprite Puppeteer’s knight. Press play, then try Retro 8 or Game Boy.` });
     play();
   } catch (e) { $('busy').hidden = true; toast(`The sample animation didn’t load: ${e.message}`, 5000, true); }
 }
@@ -964,9 +974,10 @@ export async function sendToPuppeteer({ sameTab = false } = {}) {
     const frames = finalFrames(), pal = S.result.palette, name = S.doc.name || 'sprite';
     const anim = S.doc.kind === 'animation';
     const files = anim ? await puppeteerSheets(name, frames, pal, puppeteerGroups(), S.doc.tags, S.doc.fps || 12) : await puppeteerImage(name, frames[S.cur], pal);
-    await putHandoff({ kind: anim ? 'sheets' : 'image', from: 'pixelforge', name, files, createdAt: Date.now() });
-    if (sameTab) setTimeout(() => location.assign(PUPPETEER_URL), 50);
-    else if (tab && !tab.closed) { tab.location.replace(PUPPETEER_URL); toast('Opened in Sprite Puppeteer (new tab).'); }
+    const transfer = await putHandoff({ kind: anim ? 'sheets' : 'image', from: 'pixelforge', name, files, createdAt: Date.now() });
+    $('exPuppeteerLink').href = transfer.targetHref;
+    if (sameTab) setTimeout(() => location.assign(transfer.targetHref), 50);
+    else if (tab && !tab.closed) { tab.location.replace(transfer.targetHref); toast('Opened in Sprite Puppeteer (new tab).'); }
     else { $('exPuppeteerLink').hidden = false; toast('Your browser blocked the new tab. Use the link under the button.', 5000); }
     return { ok: true, kind: anim ? 'sheets' : 'image', files: files.map((f) => f.path) };
   } catch (e) {
@@ -1154,17 +1165,27 @@ async function takeIncoming() {
   if (location.hash !== '#from-studio') return false;
   history.replaceState(null, '', location.pathname + location.search);
   let h = null;
-  try { h = await takeHandoff(['pixelforge']); } catch (e) { toast(`Couldn’t read the hand-over: ${e.message || e}`, 6000, true); return false; }
-  if (!h || !h.files || !h.files.length) { toast('Nothing was waiting to open. Send it again from the other tool.', 6000); return false; }
-  const r = await readFiles(bundleFiles(h));
-  if (!r.frames.length) { toast(r.warn[0] || 'The hand-over had no pictures in it.', 6000, true); return false; }
-  const from = { meshforge: 'MeshForge', keyframe: 'the 2D editor', puppeteer: 'Sprite Puppeteer' }[h.from] || h.from || '';
-  const kind = r.frames.length > 1 ? 'animation' : 'image';
-  if (S.settings.size.width > 128) S.settings.size.width = 64;
-  await setDoc({ name: h.name || r.name, kind, frames: r.frames, tags: r.tags, groups: r.groups, fps: r.fps, from },
-    { note: `${h.name || 'Your sprite'} is here from ${from}: ${r.frames.length} frame${r.frames.length > 1 ? 's' : ''}. Pick a look, then send it on to Sprite Puppeteer from Export.` });
-  if (kind === 'animation') play();
-  return true;
+  try {
+    h = await takeHandoff(['pixelforge']);
+    if (!h || !h.files || !h.files.length) throw new Error('Nothing was waiting to open. Check Studio → Transfers for pending work.');
+    const r = await readFiles(bundleFiles(h));
+    if (!r.frames.length) throw new Error(r.warn[0] || 'The transfer had no pictures in it.');
+    const from = { meshforge: 'MeshForge', keyframe: 'the 2D editor', puppeteer: 'Sprite Puppeteer', studio: 'your Studio asset shelf' }[h.from] || h.from || '';
+    const kind = r.frames.length > 1 ? 'animation' : 'image';
+    if (S.settings.size.width > 128) S.settings.size.width = 64;
+    await setDoc({ name: h.name || r.name, kind, frames: r.frames, tags: r.tags, groups: r.groups, fps: r.fps, from },
+      { note: `${h.name || 'Your sprite'} is here from ${from}: ${r.frames.length} frame${r.frames.length > 1 ? 's' : ''}. Pick a look, then send it on to Sprite Puppeteer from Export.` });
+    if (projects && !(await projects.save(true))) throw new Error('PixelForge could not save the imported project in this browser.');
+    await completeHandoff(h, { projectId: projects?.id });
+    if (kind === 'animation') play();
+    return true;
+  } catch (error) {
+    await failHandoff(h, error).catch(() => {});
+    toast(`Couldn’t open the transfer: ${error.message || error}. Your files are kept in Studio → Transfers so you can retry.`, 8000, true);
+    return false;
+  } finally {
+    const url = new URL(location.href); url.searchParams.delete('transfer'); history.replaceState(null, '', url);
+  }
 }
 
 // ---------------------------------------------------------------- start
@@ -1174,10 +1195,17 @@ setTool('move');
 syncControls();
 syncHistory();
 initAgent({ S, run, showUI, paintPixels, touchedFrames, setDoc, change, settled, finalFrame, finalFrames, exportFile, sendToPuppeteer, setFrame, settingsCode, readCode, openFiles, toast, LOOKS, applyLook, PALETTES, DEFAULTS, normalize, frameCanvas, resCanvas, srcCanvas, frameInfo, layout, viewer, setView, play, stopPlay });
-takeIncoming().catch((e) => toast(e.message || String(e), 6000, true));
-// links from the home page: /pixelforge#sample, /pixelforge#knight
-if (location.hash === '#sample' || location.hash === '#knight') {
-  const h = location.hash;
-  history.replaceState(null, '', location.pathname + location.search);
-  (h === '#knight' ? loadSampleAnimation : loadSample)();
-}
+projects = initProjects({ S, setDoc, settled, toast, resCanvas, normalize, run });
+(async () => {
+  if (await takeIncoming()) return;
+  const starter = new URL(location.href).searchParams.get('starter');
+  if (starter === 'sprout') {
+    await window.pixelforge.loadSheet('/starters/sprout-sheet.png', { json: '/starters/sprout-sheet.json', name: 'Studio sprout' });
+    await projects.save(true); const url = new URL(location.href); url.searchParams.delete('starter'); history.replaceState(null, '', url); return;
+  }
+  if (location.hash === '#sample' || location.hash === '#knight') {
+    const hash = location.hash; history.replaceState(null, '', location.pathname + location.search);
+    await (hash === '#knight' ? loadSampleAnimation : loadSample)(); return;
+  }
+  await projects.restore();
+})().catch(e => toast(e.message || String(e), 6000, true));

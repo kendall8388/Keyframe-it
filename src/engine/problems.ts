@@ -60,6 +60,13 @@ function animIsEmpty(a: SkeletonDoc['animations'][number]): boolean {
   if (anyKeys(a.ikTracks as Record<string, { keys: unknown[] }>)) return false
   if (anyKeys(a.sliderTracks)) return false
   if (anyKeys(a.transformTracks)) return false
+  // slot-only clips (tint/fade, dark colour, image swaps, draw order, IK mix) still do something —
+  // e.g. a per-mode colour clip played on its own track
+  if (anyKeys(a.colorTracks)) return false
+  if (anyKeys(a.darkColorTracks)) return false
+  if (anyKeys(a.attachmentTracks)) return false
+  if (anyKeys(a.ikMixTracks as Record<string, { keys: unknown[] }>)) return false
+  if (a.drawOrderTrack?.keys.length) return false
   if (a.events && a.events.length) return false
   if (a.rootMotion && (a.rootMotion.x || a.rootMotion.y)) return false
   return true

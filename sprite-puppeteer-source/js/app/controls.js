@@ -2,6 +2,7 @@
 /* Mode tabs, animation buttons, inspector controls, rig file save/load. */
 /* ================= modes & controls ================= */
 function setMode(m) {
+  if (typeof BOX_TOOL === 'object') { BOX_TOOL.armed = false; BOX_TOOL.drag = null; $('bDrawBox').setAttribute('aria-pressed', 'false'); }
   if (APP.mode === 'play' && m !== 'play' && typeof arenaLeave === 'function') arenaLeave();
   APP.mode = m; SET.mode = m; saveSettings(); document.body.dataset.mode = m;
   document.querySelectorAll('.modes button').forEach(b => b.setAttribute('aria-selected', b.dataset.mode === m ? 'true' : 'false'));
@@ -12,7 +13,7 @@ function setMode(m) {
   if (m !== 'edit' && typeof setPixOn === 'function' && PIXED.on) setPixOn(false);
   if (m === 'play') { play.keys = {}; play.queue = null; play.ctl.face = 1; play.ctl.prevPose = null; playStart('idle', 0); play.ctl.pose = null; }
   if (APP.S) relayout();
-  if (m === 'play') { stageEl.focus({ preventScroll: true }); }
+  if (m === 'play') { if (typeof zoomFit === 'function') zoomFit(); if (typeof puppeteerEvent === 'function') puppeteerEvent('play_test', { kind: typeof FLIP === 'object' && FLIP.on ? 'sheet' : 'rigged' }); stageEl.focus({ preventScroll: true }); }
   updateHud();
 }
 document.querySelectorAll('.modes button').forEach(b => b.onclick = () => setMode(b.dataset.mode));

@@ -12,6 +12,16 @@ const anim = (over: Partial<Animation>): Animation => ({
 })
 
 describe('export-compatibility lints', () => {
+  it('only calls a clip empty when it keys nothing at all (colour/swap-only clips count)', () => {
+    const base = { bones: [bone('root', null)], images: [image('i1'), image('i2')], slots: [slot('s1', 'root', 'i1', 0)] }
+    const empty = (a: Animation) => findProblems(doc({ ...base, animations: [a] })).some((p) => p.id.startsWith('anim-empty-'))
+    expect(empty(anim({}))).toBe(true)
+    expect(empty(anim({ colorTracks: { s1: { slotId: 's1', keys: [{ time: 0, r: 1, g: 0.2, b: 0.2, a: 1, easing: 'linear' }] } } }))).toBe(false)
+    expect(empty(anim({ darkColorTracks: { s1: { slotId: 's1', keys: [{ time: 0, r: 0.1, g: 0, b: 0, a: 1, easing: 'linear' }] } } }))).toBe(false)
+    expect(empty(anim({ attachmentTracks: { s1: { slotId: 's1', keys: [{ time: 0, imageId: 'i2' }] } } }))).toBe(false)
+    expect(empty(anim({ drawOrderTrack: { keys: [{ time: 0, order: ['s1'] }] } }))).toBe(false)
+  })
+
   it('flags duplicate image names and fixes them by renaming', () => {
     const d = doc({
       bones: [bone('root', null)],

@@ -31,12 +31,13 @@ export function PuppeteerModal() {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [ready, setReady] = useState(false)
+  const [transferUrl, setTransferUrl] = useState('')
 
   useEffect(() => {
     if (!open) return
     setPicked(Object.fromEntries(doc.animations.map((a) => [a.id, true])))
     setLoops(Object.fromEntries(doc.animations.map((a) => [a.id, clipLoops(a)])))
-    setError(''); setBusy(''); setReady(false)
+    setError(''); setBusy(''); setReady(false); setTransferUrl('')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
   if (!open) return null
@@ -58,10 +59,11 @@ export function PuppeteerModal() {
         onProgress: (d, t) => setBusy(`Rendering frame ${d} of ${t}…`),
       })
       setBusy('Handing over…')
-      await putHandoff({ kind: forge ? 'pixelforge' : 'sheets', from: 'keyframe', name: projectName || 'character', files: r.files, createdAt: Date.now() })
+      const transfer = await putHandoff({ kind: forge ? 'pixelforge' : 'sheets', from: 'keyframe', name: projectName || 'character', files: r.files, createdAt: Date.now() })
+      setTransferUrl(transfer.targetHref)
       trackEvent(forge ? 'pixelforge_send' : 'sprite_puppeteer_send', { clips: chosen.length, frames: r.frames, size })
       if (tab && !tab.closed) {
-        tab.location.replace(url)
+        tab.location.replace(transfer.targetHref)
         useStore.getState().setPuppeteerOpen(false)
         useStore.getState().pushToast(`Sent ${chosen.length} clip${chosen.length > 1 ? 's' : ''} to ${toolName} (new tab).`, 'info')
       } else {
@@ -125,7 +127,7 @@ export function PuppeteerModal() {
           {ready && (
             <p className="hint" role="status">
               Ready. Your browser blocked the new tab, so open it here:{' '}
-              <a className="pp-open" href={url} target="_blank" rel="opener" onClick={() => useStore.getState().setPuppeteerOpen(false)}>Open in {toolName} ↗</a>
+              <a className="pp-open" href={transferUrl || url} target="_blank" rel="opener" onClick={() => useStore.getState().setPuppeteerOpen(false)}>Open in {toolName} ↗</a>
             </p>
           )}
           <div className="export-actions">

@@ -1,0 +1,15 @@
+Sprout Bot — Keyframe.it Studio original starter
+
+The original Sprout Bot artwork (sprout-sheet.svg, sprout-sheet.png,
+sprout-preview.png) and its animation data (sprout-sheet.json) are dedicated
+to the public domain under CC0 1.0 Universal.
+
+You may use, modify and share this starter, including in commercial projects.
+No attribution is required. If you want to credit it: Keyframe.it Studio.
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+Legal text: https://creativecommons.org/publicdomain/zero/1.0/legalcode
+
+This dedication applies to this Sprout Bot starter only. It does not change
+the rights or license of other examples, user artwork, provider models or
+third-party runtimes used with Keyframe.it Studio.

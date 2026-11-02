@@ -169,6 +169,46 @@ export async function renderFramePng(doc: SkeletonDoc, anim: Animation | null, t
   return { dataUrl: canvas.toDataURL('image/png'), width: cellW, height: cellH }
 }
 
+/** Setup artwork and the actual bone segments in one coordinate-labelled agent preview. */
+export async function renderRigPng(doc: SkeletonDoc, opts: { size?: number; labels?: boolean } = {}, skinId: string | null = null) {
+  const size = opts.size ?? 768
+  if (!Number.isInteger(size) || size < 256 || size > 1024) throw new Error('Rig preview size must be an integer from 256 to 1024.')
+  if (opts.labels !== undefined && typeof opts.labels !== 'boolean') throw new Error('labels must be true or false.')
+  const { inspectRig } = await import('./agentRig')
+  const report = inspectRig(doc)
+  // The new-bone API uses rest/setup coordinates, so the picture must use those too.
+  const setupDoc = { ...doc, ikConstraints: [], pathConstraints: [], transformConstraints: [], sliders: [] }
+  await prepareAgentImages(setupDoc)
+  const art = animationBounds(setupDoc, null, skinId)
+  const points = report.bones.flatMap(b => [b.start, b.end])
+  if (Number.isFinite(art.x + art.y + art.w + art.h)) points.push({ x: art.x, y: art.y }, { x: art.x + art.w, y: art.y + art.h })
+  if (!points.length) points.push({ x: -50, y: -50 }, { x: 50, y: 50 })
+  const minX = Math.min(...points.map(p => p.x)), maxX = Math.max(...points.map(p => p.x))
+  const minY = Math.min(...points.map(p => p.y)), maxY = Math.max(...points.map(p => p.y))
+  const scale = (size - 100) / Math.max(maxX - minX, maxY - minY, 1)
+  const base: Mat = [scale, 0, 0, scale, size / 2 - scale * (minX + maxX) / 2, size / 2 - scale * (minY + maxY) / 2]
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = size
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#11131b'; ctx.fillRect(0, 0, size, size)
+  ctx.fillStyle = '#f6f2e9'; ctx.font = '14px system-ui'; ctx.fillText('Setup rig · +x right · +y down', 14, 23)
+  drawPose(ctx, setupDoc, null, 0, base, skinId)
+  for (const bone of report.bones) {
+    const [sx, sy] = applyToPoint(base, bone.start.x, bone.start.y), [ex, ey] = applyToPoint(base, bone.end.x, bone.end.y)
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.lineWidth = 5; ctx.strokeStyle = '#11131bcc'; ctx.stroke()
+    ctx.lineWidth = 2; ctx.strokeStyle = '#72d6ff'; ctx.stroke()
+    for (const [x, y, fill] of [[sx, sy, '#ffd36e'], [ex, ey, '#72d6ff']] as const) {
+      ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill()
+    }
+    if (opts.labels !== false) {
+      ctx.font = '11px system-ui'; ctx.lineWidth = 3; ctx.strokeStyle = '#11131b'; ctx.strokeText(bone.name, Math.min(size - 100, sx + 7), Math.max(40, sy - 7))
+      ctx.fillStyle = '#f6f2e9'; ctx.fillText(bone.name, Math.min(size - 100, sx + 7), Math.max(40, sy - 7))
+    }
+  }
+  ctx.fillStyle = '#adb0bf'; ctx.font = '11px system-ui'; ctx.fillText('Gold: joint start  ·  Blue: bone tip  ·  Rest pose, constraints off', 14, size - 14)
+  return { dataUrl: canvas.toDataURL('image/png'), width: size, height: size, worldToImage: base, bones: report.bones,
+    coordinates: 'Setup-world pixels. Convert image coordinates through the inverse worldToImage matrix. Artwork includes the active skin; animation, IK and other constraints are disabled in this inspection view.' }
+}
+
 /** Render a whole clip to an animated-GIF data URL — lets an agent judge MOTION. */
 export async function renderClipGif(doc: SkeletonDoc, anim: Animation, opts: { fps?: number; size?: number; skinId?: string | null } = {}): Promise<{ dataUrl: string; frames: number; width: number; height: number }> {
   await prepareAgentImages(doc)

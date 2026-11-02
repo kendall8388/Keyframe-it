@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://www.keyframe.it.com/updates</loc></url>
+  <url><loc>https://www.keyframe.it.com/showcase</loc></url>
+  <url><loc>https://www.keyframe.it.com/feedback</loc></url>
   <url><loc>https://www.keyframe.it.com/</loc></url>
+  <url><loc>https://www.keyframe.it.com/crew</loc></url>
   <url><loc>https://www.keyframe.it.com/spine-alternative</loc></url>
   <url><loc>https://www.keyframe.it.com/pixi-spine</loc></url>
   <url><loc>https://www.keyframe.it.com/slot-symbol-animation</loc></url>
@@ -24,4 +28,7 @@
   <url><loc>https://www.keyframe.it.com/learn/animate-a-character</loc></url>
   <url><loc>https://www.keyframe.it.com/learn/export-to-pixijs</loc></url>
   <url><loc>https://www.keyframe.it.com/learn/animate-with-an-agent</loc></url>
+  <url><loc>https://www.keyframe.it.com/learn/sprite-sheet-to-godot</loc></url>
+  <url><loc>https://www.keyframe.it.com/learn/pixel-art-animation</loc></url>
+  <url><loc>https://www.keyframe.it.com/learn/model-to-game-sprites</loc></url>
 </urlset>

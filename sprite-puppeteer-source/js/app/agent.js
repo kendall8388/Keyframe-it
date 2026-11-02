@@ -13,6 +13,7 @@
   const touched = () => { PROJ.dirty = true; };
   /* wait until a character is loaded and nothing is mid-load */
   async function settle() {
+    need(!EXPORT_JOB, 'An export is running. Wait for it to finish or cancel it first.');
     for (let i = 0; i < 1200 && (!APP.S || PROJ.busy || (typeof FLIP === 'object' && FLIP.busy)); i++) await wait(50);
     need(APP.S, 'No character is loaded yet. Try loadSample("orc") or loadImage(dataUrl).');
   }
@@ -39,7 +40,7 @@
     const A = studio.ctl.anim, S = APP.S;
     return {
       ok: true, character: PROJ.name || (S && S.name) || APP.baseName, kind: isSheet() ? 'sprite-sheet' : 'rigged', body: BT.id, mode: APP.mode,
-      project: { id: PROJ.id, saved: !!PROJ.id, dirty: !!PROJ.dirty, sample: !PROJ.id },
+      project: { id: PROJ.id, saved: !!PROJ.id && PROJ.ok && PROJ.savedAt > 0, dirty: !!PROJ.dirty, sample: !PROJ.id },
       size: S ? { w: S.body.w, h: S.body.h } : null,
       move: A ? { id: A.id, name: A.name, playing: !!studio.playing, time: r3(studio.t), dur: r3(A.dur) } : null,
       moves: ANIMS.map(moveInfo),
@@ -159,7 +160,7 @@
     async setView(opts = {}) {
       await settle();
       if (isSheet()) {
-        if (opts.set != null) { need(FLIP.sets[opts.set], `Camera sets: ${Object.keys(FLIP.sets).join(', ')}.`); flipUseSet(opts.set); }
+        if (opts.set != null) { need(FLIP.sets[opts.set], `Camera sets: ${Object.keys(FLIP.sets).join(', ')}.`); await flipUseSet(opts.set); }
         if (opts.dir != null) {
           const set = flipCur(), d = String(opts.dir).toUpperCase(); const ok = set.dirs.includes(d) || set.dirs.includes(MIRROR_DIR[d]);
           need(ok, `${set.label || FLIP.set} directions: ${[...new Set(set.dirs.concat(set.dirs.map(x => MIRROR_DIR[x]).filter(Boolean)))].join(', ')}.`); flipSetDir(d);
@@ -172,7 +173,7 @@
       if (opts.facing != null) { need(opts.facing === 1 || opts.facing === -1, 'facing is 1 (right) or -1 (left).'); setControl('facing', opts.facing); }
       return state();
     },
-    /* sprite sheets: switch look (the sample orc has pixel and hd; hd loads the first time, about 25 MB) */
+    /* sprite sheets: switch look (the sample orc has pixel and hd; HD loads per camera on demand) */
     async setLook(look) {
       await settle(); need(isSheet(), 'Looks belong to sprite-sheet characters. Rigged characters use setStyle for move styles.');
       need(FLIP.styles.includes(look), `Looks: ${FLIP.styles.join(', ')}.`);
@@ -181,6 +182,7 @@
       return state();
     },
     async setSettings(patch = {}) {
+      need(!EXPORT_JOB, 'An export is running. Wait for it to finish or cancel it first.');
       need(patch && typeof patch === 'object', 'Pass an object, for example {bg: "checker", fps: 12}.');
       for (const [k, v] of Object.entries(patch)) setControl(k, v);
       return { ok: true, settings: settingsNow() };
@@ -210,6 +212,7 @@
       return { ok: true, id: c.id, name: c.name, key: c.key, dur: c.dur, loop: c.loop, keys: c.keys.length, events: c.events.length, replaced: !!old, note: 'Values outside a channel\'s range were clamped. Check it with renderContactSheet.' };
     },
     async deleteMove(id) {
+      need(!EXPORT_JOB, 'An export is running. Wait for it to finish or cancel it first.');
       const c = CUSTOM.list.find(x => x.id === id); need(c, `Only custom moves can be deleted. Custom moves: ${CUSTOM.list.map(x => x.id).join(', ') || 'none'}.`);
       pushHistory('delete move'); CUSTOM.list.splice(CUSTOM.list.indexOf(c), 1); for (const k of Object.keys(TOUCH)) if (k.split('.')[1] === c.id) delete TOUCH[k];
       saveCustomLocal(); refreshKeep('idle'); touched(); return { ok: true, deleted: id };
@@ -223,7 +226,7 @@
     /* ---------- images ---------- */
     async renderFrame(opts = {}) {
       await settle(); const A = findMove(opts.move), { s, box } = renderMove(A);
-      const i = opts.frame != null ? clamp(Math.round(+opts.frame), 0, s.frames.length - 1) : clamp(Math.round((+opts.time || 0) / frameStep(A)), 0, s.frames.length - 1);
+      const i = opts.frame != null ? clamp(Math.round(+opts.frame), 0, s.frames.length - 1) : frameAt(A, +opts.time || 0);
       const c = frameCanvas(s, s.frames[i], box, clamp(Math.round(+opts.scale || 2), 1, 8), !!opts.background);
       return { ok: true, move: A.id, frame: i, frames: s.frames.length, time: r3(s.frames[i].te), width: c.width, height: c.height, dataUrl: png(c) };
     },
@@ -250,7 +253,7 @@
 
     /* ---------- files ---------- */
     async exportFile(opts = {}) {
-      await settle(); const fmt = String(opts.format || 'sheet');
+      await settle(); need(!EXPORT_JOB, 'An export is running. Wait for it to finish or cancel it first.'); const fmt = String(opts.format || 'sheet');
       const FMT = ['sheet', 'godot', 'unity', 'gm', 'frames', 'spine', 'gif', 'project'];
       need(FMT.includes(fmt), `Formats: ${FMT.join(', ')}.`);
       if (fmt === 'project') {
@@ -260,12 +263,12 @@
       }
       need(!(fmt === 'spine' && isSheet()), 'Spine needs a rigged character. Sprite-sheet characters export as sheet, godot, unity, gm or frames.');
       if (opts.move != null || fmt === 'gif') { const A = findMove(opts.move); if (A !== studio.ctl.anim) { studio.next = null; selectAnim(A); } }
-      const keep = { format: SET.format, which: SET.which, dirs: SET.dirs };
+      const keep = { format: SET.format, which: SET.which, dirs: SET.dirs, selectedMoves: SET.selectedMoves };
       if (fmt !== 'gif') SET.format = fmt;
-      if (opts.moves) { need(['current', 'all'].includes(opts.moves), 'moves is "current" or "all".'); SET.which = opts.moves === 'all' ? 'all' : 'one'; }
+      if (opts.moves) { need(Array.isArray(opts.moves) || ['current', 'all', 'selected'].includes(opts.moves), 'moves is current, all, selected, or an array of move IDs.'); if (Array.isArray(opts.moves)) { need(opts.moves.every(id => ANIM[id]), 'Choose move IDs from listMoves.'); SET.selectedMoves = opts.moves.slice(); SET.which = 'selected'; } else SET.which = opts.moves === 'all' ? 'all' : opts.moves === 'selected' ? 'selected' : 'one'; }
       if (opts.dirs) { need(['view', '4', '8'].includes(String(opts.dirs)), 'dirs is "view", "4" or "8".'); SET.dirs = String(opts.dirs); }
       let got;
-      try { got = await capture(() => fmt === 'gif' ? exportGif() : exportChosen()); }
+      try { got = await capture(() => runExportJob(() => fmt === 'gif' ? exportGif() : exportChosen(), fmt, false)); }
       finally { Object.assign(SET, keep); }
       need(got, 'The export produced no file.');
       return { ok: true, detail: got.detail || '', artifact: { name: got.name, mimeType: got.blob.type || (got.name.endsWith('.gif') ? 'image/gif' : 'application/zip'), dataUrl: await blobToDataUrl(got.blob) } };
@@ -282,7 +285,7 @@
     },
     async saveProject(opts = {}) {
       await settle(); if (opts.name) PROJ.name = String(opts.name).slice(0, 60);
-      PROJ.dirty = false; await saveProjectNow(true); need(PROJ.id, 'Browser storage is blocked, so projects cannot be saved here. Use exportFile({format:"project"}).');
+      PROJ.dirty = false; await saveProjectNow(true); need(PROJ.id && PROJ.ok && PROJ.savedAt > 0, 'Browser storage is blocked, so projects cannot be saved here. Use exportFile({format:"project"}).');
       lsSet('sp-last-project', PROJ.id); syncProjectChip(); return { ok: true, projectId: PROJ.id, name: PROJ.name };
     },
   };
@@ -308,7 +311,7 @@
     ['renderFrame', '({move, frame|time, scale, background})', 'One frame as a PNG (transparent unless background).'],
     ['renderContactSheet', '({move, samples, scale, columns})', 'Labelled grid of frames, each cell about 220 px: the best way to judge a move.'],
     ['renderStage', '()', 'The stage as shown, background included.'],
-    ['exportFile', '({format, move, moves, dirs})', 'format: sheet, godot, unity, gm, frames, spine (rigged only), gif (one move) or project. moves: current or all. dirs: view, 4 or 8.'],
+    ['exportFile', '({format, move, moves, dirs})', 'format: sheet, godot, unity, gm, frames, spine (rigged only), gif (one move) or project. moves: current, all, selected or an array of move IDs. dirs: view, 4 or 8.'],
     ['listProjects / openProject / saveProject', '(id) / ({name})', 'This browser\'s project library.'],
     ['help', '()', 'This list.'],
   ];

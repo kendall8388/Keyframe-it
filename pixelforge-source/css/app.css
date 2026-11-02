@@ -176,3 +176,7 @@ dialog::backdrop{background:rgba(10,10,14,.45)}
   .viewbar .spacer{display:none}
   .seg button{padding:4px 8px}
 }
+
+.pf-savebar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-bottom:10px}.pf-savebar .btn{font-size:11px;min-height:30px;padding:4px 8px}#pfSaveStatus[data-state=error]{color:var(--warn,#cc6b43)}#pfUnsaved{max-width:min(460px,calc(100vw - 32px));border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:24px}#pfUnsaved::backdrop{background:#10131a99}
+/* Keep the native closed-dialog state when the shared dialog layout uses flex. */
+#pfUnsaved:not([open]){display:none}

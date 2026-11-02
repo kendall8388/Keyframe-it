@@ -22,7 +22,7 @@
       html += '<a role="menuitem" class="studio-t-' + t.cls + '" data-id="' + t.id + '" href="' + t.href + '"><i class="dot"></i><b>' + t.name + '</b><span class="here"></span><small>' + t.what + '</small></a>';
     });
     html += '<a role="menuitem" class="studio-coffee" href="https://buymeacoffee.com/0daygames" target="_blank" rel="noopener"><span aria-hidden="true">☕</span><span><b>Buy me a coffee</b><small>Every tool here is free. A coffee keeps them that way.</small></span></a>';
-    html += '<div class="studio-foot"><a role="menuitem" href="/">Studio home</a><a role="menuitem" data-docs href="/docs">Docs</a><a role="menuitem" href="/docs/faq">FAQ</a></div>';
+    html += '<div class="studio-foot"><a role="menuitem" href="/studio" target="_blank" rel="noopener">Your studio</a><a role="menuitem" href="/updates" target="_blank" rel="noopener">What’s new</a><a role="menuitem" href="/showcase" target="_blank" rel="noopener">Showcase</a><a role="menuitem" href="/shares" target="_blank" rel="noopener">Shared links</a><a role="menuitem" data-studio-feedback href="/feedback" target="_blank" rel="noopener">Feedback</a><a role="menuitem" href="/">Studio home</a><a role="menuitem" data-docs href="/docs">Docs</a><a role="menuitem" href="/docs/faq">FAQ</a></div>';
     menu.innerHTML = html;
     document.body.appendChild(menu);
     menu.addEventListener('keydown', function (e) {
@@ -52,6 +52,8 @@
       if (here || cur === 'site') { a.removeAttribute('target'); a.removeAttribute('rel'); }
       else { a.target = '_blank'; a.rel = 'noopener'; }
     });
+    var feedback = menu.querySelector('[data-studio-feedback]');
+    feedback.href = '/feedback?tool=' + ({keyframe:'keyframe-it',puppeteer:'sprite-puppeteer',meshforge:'meshforge',pixelforge:'pixelforge'}[cur] || 'studio');
     var t = TOOLS.filter(function (x) { return x.id === cur; })[0];
     menu.querySelector('[data-docs]').href = t ? t.docs : '/docs';
     menu.hidden = false;
