@@ -1,0 +1,24 @@
+GETQUICKSIGNS BANNER ADS
+Created October 11, 2026
+
+5 desktop creatives: 970 x 250 pixels.
+5 mobile creatives: 320 x 100 pixels.
+Themes: general custom signs, custom neon, acrylic signs, custom banners, yard signs.
+
+desktop/ and mobile/: ready-to-upload JPG and PNG files.
+retina/: double-resolution PNG files; display at 970 x 250 or 320 x 100.
+Preview.png: all 10 creatives for review.
+gallery.html: browser preview.
+Generation-prompts.txt: final prompt set; artwork made with the built-in image generation tool.
+
+JPG files are approximately 58-75 KB desktop and 14-16 KB mobile.
+Use JPG for smaller upload size, PNG when preferred by the publisher.
+Use only one format per placement.
+
+Ask the publisher to link each ad to https://getquicksigns.com/ or the relevant product/category page. The image itself does not contain a clickable link.
+Retina mobile images are 640 x 200 but should display at 320 x 100.
+Retina desktop images are 1940 x 500 but should display at 970 x 250.
+Do not stretch or crop text when placing ads. Keep the native aspect ratio.
+
+Product scenes are generated advertising illustrations. No prices, discounts, shipping offers or delivery guarantees are included.
+

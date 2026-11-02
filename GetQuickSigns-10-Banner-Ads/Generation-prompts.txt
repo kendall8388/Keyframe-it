@@ -1,0 +1,96 @@
+Created with the built-in image generation tool, using the existing GetQuickSigns logo as a reference.
+Final artwork was exported to the requested banner sizes without stretching.
+
+01-custom-signs / desktop
+Use case: ads-marketing. Create a finished extremely wide GetQuickSigns web banner within a letterboxed image.
+CRITICAL CANVAS: output 2000x800. The actual ad occupies ONLY the central 2000x516 band, from y=142 to y=658. Top 142px and bottom 142px must be pure solid black empty padding. This padding will be trimmed for a 970x250 desktop ad. Everything including logo, text, CTA and product must be within the central band, with 40px internal margin. No tall stacked layout.
+Reference image: preserve exact GetQuickSigns logo branding.
+Within central band: horizontal three-part layout: left 45% contains logo at top and two-line headline, middle/right product display, small CTA and URL along lower left. Electric blue #0066FF, near black #101318, crisp white, subtle diagonal blue stripes. Professional restrained advertising. Logo reasonably sized so headline is dominant.
+Visual: A polished product arrangement of a blue vinyl banner on a display frame, a printed rigid business sign and a small yard sign. Blue and white abstract sample designs with no additional text. Premium studio photo rendering, no people.
+Exact headline: "BIG IDEAS. BOLD SIGNS.". CTA button: "SHOP SIGNS". URL: "getquicksigns.com". No other promotional text, no price or offers. One banner only. Products must fit fully within 516px-tall ad strip; do not extend into blank padding.
+
+================
+
+01-custom-signs / mobile
+Use case: ads-marketing. Create ONE GetQuickSigns MOBILE banner. Reference: existing logo, retain exact white GET/SIGNS electric-blue QUICK italic branding.
+Output 2000x800 with actual advertisement in central 2000x625 horizontal band, solid black empty padding above/below. Final banner will be 320x100 pixels. Design specifically for readability at that SMALL size.
+Layout: left 65% has logo along top, LARGE bold headline "CUSTOM SIGNS" in one line below, and a compact blue button reading "SHOP SIGNS" at bottom. Right 35% shows product hero. Very minimal copy: only logo, headline and button. DO NOT include URL or any other small copy. Logo and headline must stay very clear when shrunk to 320 pixels. Headlines equivalent to 20px text in final. CTA equivalent to 12px.
+Product: A polished product arrangement of a blue vinyl banner on a display frame, a printed rigid business sign and a small yard sign. Blue and white abstract sample designs with no additional text. Premium studio photo rendering, no people.
+Black #101318 background, electric blue #0066FF accents, white type. Polished premium photoreal advertising, restrained diagonal blue accent, no unrelated objects. Everything within central band with comfortable margins. No prices, offers or shipping claims. Do not show multiple ads.
+
+================
+
+02-neon / desktop
+Use case: ads-marketing. Make one polished GetQuickSigns desktop web ad. Output 2000x800, LETTERBOXED: all artwork is in a CENTRAL 2000x516 horizontal strip. Above and below it leave about 142px of solid black empty padding, which will be trimmed. No objects or text in padding. Final banner ratio 970:250.
+Reference is company logo: preserve exact GETQUICKSIGNS typography, spelling, blue QUICK and white GET/SIGNS.
+Ad strip layout: left 53% contains compact logo near upper left, large elegant bold white headline across two lines, bright blue CTA pill and website below. Right 47% has a beautiful product hero. All within the central strip, safe internal margins. Modern strong brand design, charcoal black #101318, electric blue #0066FF, white, restrained diagonal accents. 
+Product hero: A spectacular electric blue LED neon cursive word 'hello' mounted on clear cut-to-shape acrylic against dark charcoal wall. Realistic luminous flexible LED neon tubing, subtle glow. The only word on the product is hello.
+Exact headline: "BRING YOUR BRAND TO LIGHT.".
+Button: "EXPLORE NEON".
+URL: "getquicksigns.com".
+No offers, price, delivery claims, or other promotional text. Premium professional advertising finish. Text crisp and legible at 970x250, no collage or multiple banners.
+
+================
+
+02-neon / mobile
+Use case: ads-marketing. Create ONE GetQuickSigns MOBILE banner. Reference: existing logo, retain exact white GET/SIGNS electric-blue QUICK italic branding.
+Output 2000x800 with actual advertisement in central 2000x625 horizontal band, solid black empty padding above/below. Final banner will be 320x100 pixels. Design specifically for readability at that SMALL size.
+Layout: left 65% has logo along top, LARGE bold headline "CUSTOM NEON" in one line below, and a compact blue button reading "EXPLORE NEON" at bottom. Right 35% shows product hero. Very minimal copy: only logo, headline and button. DO NOT include URL or any other small copy. Logo and headline must stay very clear when shrunk to 320 pixels. Headlines equivalent to 20px text in final. CTA equivalent to 12px.
+Product: A spectacular electric blue LED neon cursive word 'hello' mounted on clear cut-to-shape acrylic against dark charcoal wall. Realistic luminous flexible LED neon tubing, subtle glow. The only word on the product is hello.
+Black #101318 background, electric blue #0066FF accents, white type. Polished premium photoreal advertising, restrained diagonal blue accent, no unrelated objects. Everything within central band with comfortable margins. No prices, offers or shipping claims. Do not show multiple ads.
+
+================
+
+03-acrylic / desktop
+Use case: ads-marketing. Make one polished GetQuickSigns desktop web ad. Output 2000x800, LETTERBOXED: all artwork is in a CENTRAL 2000x516 horizontal strip. Above and below it leave about 142px of solid black empty padding, which will be trimmed. No objects or text in padding. Final banner ratio 970:250.
+Reference is company logo: preserve exact GETQUICKSIGNS typography, spelling, blue QUICK and white GET/SIGNS.
+Ad strip layout: left 53% contains compact logo near upper left, large elegant bold white headline across two lines, bright blue CTA pill and website below. Right 47% has a beautiful product hero. All within the central strip, safe internal margins. Modern strong brand design, charcoal black #101318, electric blue #0066FF, white, restrained diagonal accents. 
+Product hero: A premium rectangular clear acrylic office sign with four brushed silver corner standoffs, polished glasslike edges, abstract blue geometric emblem, mounted on elegant charcoal wall. No extra readable lettering on the acrylic sample.
+Exact headline: "A POLISHED FIRST IMPRESSION.".
+Button: "SHOP ACRYLIC".
+URL: "getquicksigns.com".
+No offers, price, delivery claims, or other promotional text. Premium professional advertising finish. Text crisp and legible at 970x250, no collage or multiple banners.
+
+================
+
+03-acrylic / mobile
+Use case: ads-marketing. Create ONE finished MOBILE GetQuickSigns banner. Reference: exact existing white and electric-blue GETQUICKSIGNS logo.
+Output 2000x800, all advertising content in central 2000x625 strip, blank black padding above and below to be removed. Final display 320x100. Mobile legibility is essential.
+Left 62%: company logo at top, LARGE bold single-line headline "ACRYLIC SIGNS", then blue CTA button "SHOP ACRYLIC". Right 38%: product hero. Only this copy and logo; no URL or fine print. Headline should read at equivalent 20px at final320wide, button12px. Keep all essentials clear of edges.
+Product: A premium rectangular clear acrylic office sign with four brushed silver corner standoffs, polished glasslike edges, abstract blue geometric emblem, mounted on elegant charcoal wall. No extra readable lettering on the acrylic sample.
+Black #101318, electric blue #0066FF, white. Premium vivid photo rendering, diagonal blue edge accents, spacious minimalist composition. No prices, delivery claims, discount or extra copy. Single image not a multi-ad sheet.
+
+================
+
+04-banners / desktop
+Use case: ads-marketing. One finished premium GetQuickSigns desktop ad, extremely wide. Output 2000x800 with solid black empty letterbox padding TOP AND BOTTOM. Actual complete advertisement must fit central 2000x500 band y150 to650. Top/bottom padding will be removed for 970x250 delivery.
+Reference image is exact brand logo. Preserve GETQUICKSIGNS angular italic white/blue branding.
+All content inset within central band: logo small at upper left, huge two-line headline left, CTA and URL lower left, vivid product hero right 45%. Black #101318, electric blue #0066FF, white. Sleek diagonal accents, polished studio advertising, uncluttered.
+Hero scene: A crisp wide horizontal blue and white printed vinyl banner stretched flat, hemmed edges and metal corner grommets, realistic studio lighting. Sample banner reads 'GRAND OPENING' in huge clean white capitals on blue, no other product text.
+Text exactly: "MAKE YOUR MESSAGE BIG.", button "SHOP BANNERS", "getquicksigns.com". No other advertising copy. Do not add prices, guarantees, shipping promises. No content outside middle band. One standalone ad.
+
+================
+
+04-banners / mobile
+Use case: ads-marketing. Create ONE finished MOBILE GetQuickSigns banner. Reference: exact existing white and electric-blue GETQUICKSIGNS logo.
+Output 2000x800, all advertising content in central 2000x625 strip, blank black padding above and below to be removed. Final display 320x100. Mobile legibility is essential.
+Left 62%: company logo at top, LARGE bold single-line headline "CUSTOM BANNERS", then blue CTA button "SHOP BANNERS". Right 38%: product hero. Only this copy and logo; no URL or fine print. Headline should read at equivalent 20px at final320wide, button12px. Keep all essentials clear of edges.
+Product: A crisp wide horizontal blue and white printed vinyl banner stretched flat, hemmed edges and metal corner grommets, realistic studio lighting. Sample banner reads 'GRAND OPENING' in huge clean white capitals on blue, no other product text.
+Black #101318, electric blue #0066FF, white. Premium vivid photo rendering, diagonal blue edge accents, spacious minimalist composition. No prices, delivery claims, discount or extra copy. Single image not a multi-ad sheet.
+
+================
+
+05-yard-signs / desktop
+Use case: ads-marketing. One finished premium GetQuickSigns desktop ad, extremely wide. Output 2000x800 with solid black empty letterbox padding TOP AND BOTTOM. Actual complete advertisement must fit central 2000x500 band y150 to650. Top/bottom padding will be removed for 970x250 delivery.
+Reference image is exact brand logo. Preserve GETQUICKSIGNS angular italic white/blue branding.
+All content inset within central band: logo small at upper left, huge two-line headline left, CTA and URL lower left, vivid product hero right 45%. Black #101318, electric blue #0066FF, white. Sleek diagonal accents, polished studio advertising, uncluttered.
+Hero scene: Two professional rectangular blue and white corrugated yard signs mounted on wire H stakes, a restrained strip of fresh green grass beneath, dark studio background, main sample sign says 'YOUR BUSINESS' in bold white letters, secondary sign has abstract blue graphics. Premium realistic product photography.
+Text exactly: "GET NOTICED. RIGHT HERE.", button "SHOP YARD SIGNS", "getquicksigns.com". No other advertising copy. Do not add prices, guarantees, shipping promises. No content outside middle band. One standalone ad.
+
+================
+
+05-yard-signs / mobile
+Use case: ads-marketing. One finished GetQuickSigns mobile web banner. Output 2000x800 with complete artwork in CENTRAL 2000x625 horizontal strip; black empty padding above/below, to trim for 320x100 final size. Reference image exact company logo, preserve its spelling and white/blue angular italic style.
+Layout built to be legible at tiny 320x100: left 62% holds logo top, very large bold headline "YARD SIGNS" middle and bright blue button "SHOP YARD SIGNS" beneath. Right38% holds hero product. ONLY logo headline and CTA, no URL, fineprint, prices or offers.
+Scene: Two professional rectangular blue and white corrugated yard signs mounted on wire H stakes, a restrained strip of fresh green grass beneath, dark studio background, main sample sign says 'YOUR BUSINESS' in bold white letters, secondary sign has abstract blue graphics. Premium realistic product photography.
+High contrast white/electricblue #0066FF on black #101318, subtle blue diagonal accent, polished professional studio photography. Generous safe margins in central strip. Single standalone banner.
