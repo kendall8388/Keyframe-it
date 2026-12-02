@@ -7,6 +7,9 @@ Four browser tools for game art and animation, available at [keyframe.it.com](ht
 - **MeshForge:** view, rig and animate 3D models, then render sprite sheets. Optional AI generation uses your own provider key.
 - **PixelForge:** convert pictures and animation to pixel art, adjust palettes and touch up pixels.
 
+The original Python-server edition of MeshForge is also MIT licensed in its own
+[audited public repository](https://github.com/kendall8388/meshforge).
+
 Projects and artwork are normally processed and saved locally in the browser. Your Studio brings saved projects, assets, transfers and backups together. Optional AI services, hosted previews and submitted feedback make the network requests described in the app.
 
 ## License

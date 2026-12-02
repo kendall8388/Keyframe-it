@@ -179,3 +179,14 @@
 @media(max-width:760px){.site-nav{position:relative}.site-nav .theme-toggle{position:absolute;top:12px;right:16px}.site-nav nav{padding-right:28px}.site-nav::after{content:'';position:absolute;right:0;bottom:14px;width:40px;height:44px;background:linear-gradient(90deg,transparent,var(--paper));pointer-events:none}.site-nav nav .button{margin-left:0}}
 
 .studio-entry{display:grid;grid-template-columns:1.4fr 1fr;gap:30px;align-items:center;border-block:1px solid var(--line);background:var(--panel)}.studio-entry p{color:var(--muted)}.studio-entry .actions{justify-content:flex-start;gap:12px}.studio-entry .actions a:last-child{flex-basis:100%;font-size:14px}@media(max-width:760px){.studio-entry{grid-template-columns:1fr;gap:10px}}
+
+/* A quiet announcement in the Studio's four tool colours. */
+.open-source-banner{grid-column:1/-1;display:flex;align-items:center;gap:22px;min-width:0;padding:22px 26px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(115deg,color-mix(in srgb,var(--gold) 9%,var(--panel)),var(--panel));box-shadow:inset 3px 0 var(--gold)}
+.open-source-banner .eyebrow{margin:0 0 5px;font-size:11px}
+.open-source-banner p:not(.eyebrow){margin:0;font-size:20px;font-weight:700;letter-spacing:-.025em;line-height:1.35}
+.open-source-banner small{display:block;margin-top:5px;color:var(--muted);font-size:13px}
+.open-source-banner .button{margin-left:auto;flex-shrink:0;min-height:44px;font-size:14px;white-space:nowrap}
+.open-source-mark{display:grid;grid-template-columns:repeat(2,14px);gap:5px;flex-shrink:0;transform:rotate(-8deg)}
+.open-source-mark i{width:14px;height:14px;border-radius:3px;background:var(--gold-fill)}
+.open-source-mark i:nth-child(2){background:#c65a18}.open-source-mark i:nth-child(3){background:#6477ff}.open-source-mark i:nth-child(4){background:#c53376}
+@media(max-width:760px){.open-source-banner{flex-wrap:wrap;gap:16px;padding:20px}.open-source-banner>div{flex:1;min-width:0}.open-source-banner p:not(.eyebrow){font-size:19px}.open-source-banner .button{flex-basis:100%;margin-left:0}.open-source-banner small{line-height:1.5}}

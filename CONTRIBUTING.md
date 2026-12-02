@@ -1,5 +1,10 @@
 # Contributing to Keyframe.it Studio
 
+Fork the repository, make a branch and open a pull request against `main`.
+The maintainer reviews proposed changes to the official Studio; merging into
+`main` triggers its Vercel deployment. Changes in your fork do not alter the
+official site. Use mock providers and delivery services in contribution checks.
+
 Use Node.js 24 LTS and `npm ci`. Run `npm run dev` for the local site, `npm test`
 for editor checks, and `npm run build` before proposing a change. Browser checks
 use the production build: `npx playwright install chromium`, then `npm run e2e`.
