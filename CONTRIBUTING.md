@@ -5,6 +5,21 @@ The maintainer reviews proposed changes to the official Studio; merging into
 `main` triggers its Vercel deployment. Changes in your fork do not alter the
 official site. Use mock providers and delivery services in contribution checks.
 
+New here? [Find a small first task](https://www.keyframe.it.com/contribute) or
+browse [open starter issues](https://github.com/kendall8388/Keyframe-it/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22).
+Documentation, accessibility, original examples and testing are welcome alongside
+code. Each starter issue includes relevant files and acceptance checks. Leave a
+comment before starting so contributors can avoid overlapping work.
+
+Our current contribution themes are friendlier first steps, dependable exports
+and clearer workflows between tools and game engines. Propose substantial changes
+in an issue before building them. The maintainer can request changes or decline
+a proposal; opening a pull request does not guarantee a merge or a release date.
+
+Public GitHub contribution history credits merged work. Tell us in your pull
+request if you want a particular display name used in additional release-note
+credits. We welcome reproducible reports and review feedback as well as commits.
+
 Use Node.js 24 LTS and `npm ci`. Run `npm run dev` for the local site, `npm test`
 for editor checks, and `npm run build` before proposing a change. Browser checks
 use the production build: `npx playwright install chromium`, then `npm run e2e`.

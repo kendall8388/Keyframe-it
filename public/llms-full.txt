@@ -1,10 +1,18 @@
-# Keyframe.it
+# Keyframe.it Studio
 
-> Keyframe.it is a free, browser-based 2D skeletal animation editor for game-ready sprites. Rig artwork with bones, deform it with weighted meshes, animate on a keyframe timeline, and export straight to pixi-spine — no install required. It is especially suited to animating slot-machine and game symbols.
+> Four free browser tools for game art: Keyframe.it for 2D skeletal animation, Sprite Puppeteer for sprite animation and play-testing, MeshForge for 3D rigging and sprite rendering, and PixelForge for pixel art. Core editing works without an account. Optional AI generation uses the visitor's provider key and may cost money.
+
+## Open source and contributions
+
+- Contribution hub and small starter tasks: https://www.keyframe.it.com/contribute
+- Studio source, including all four browser tools and the MCP connector: https://github.com/kendall8388/Keyframe-it
+- Original local Python-server MeshForge: https://github.com/kendall8388/meshforge
+- Keyframe-authored code and owner-cleared original artwork use MIT. Sprout Bot is CC0. Third-party components retain their own licenses.
+- Contributions can include code, accessibility, documentation, original examples and testing. Contributor merges require maintainer review and passing checks.
 
 ## What it is
 
-Keyframe.it runs entirely in a modern web browser. It is aimed at game developers, slot/casino-game artists, and 2D animators who want a fast, free alternative for rigging and animating 2D sprites and exporting them to game engines via the Spine runtime (pixi-spine).
+The core Keyframe.it editor runs in a modern browser for game developers and 2D animators. It rigs artwork with bones and weighted meshes, builds keyframe animation and exports Spine-compatible bundles, sprites, GIFs and video. The Studio also includes Sprite Puppeteer, MeshForge and PixelForge, described below.
 
 ## Key features
 
@@ -579,6 +587,84 @@ assistant can answer questions about Keyframe.it from a single fetch.
 
 ---
 
+# Help build the Studio · Keyframe.it Studio
+Source: https://www.keyframe.it.com/contribute
+
+Help build the Studio · Keyframe.it Studio
+-
+-
+-
+-
+- Skip to contentKeyframe.itStudioSprite PuppeteerMeshForgePixelForgeYour studioDocsLearnCrewOpen 2D editor ↗◐
+- Keyframe.it Studio
+- Help build the Studio
+Open source. Open invitation.
+## Help buildthe next frame.
+Four creative tools. A thousand little possibilities. Bring your code, your curiosity, or a knack for explaining things.
+Find your first task ↓Explore the Studio source ↗
+MIT for our code and original artwork. No account or key needed to try the tools. Contributions are reviewed before they reach the official project.
+Watch the Sprite Puppeteer workflowMade with the real tools A sample sprite → a walk cycle → the arena → a Godot export. Download the example export.
+There’s a way in for you
+### Small contributions make things move.
+⌘Code & accessibilityMake a control clearer, fix a focused bug, or help someone use the tools with a keyboard.
+✎Docs & examplesExplain the step you wished someone had explained. A small guide or original example goes a long way.
+✓Testing & feedbackTry an export in your game engine, check another browser, or share a tiny reproduction of a snag.
+A useful place to begin
+### Pick one little thing.
+Each task has starting files, a clear finish and a way to check your work. Open its GitHub issue for the current status and conversation.
+All open Studio starter tasks ↗All open MeshForge starter tasks ↗
+AccessibilityKeyframe.it Studio
+Give PixelForge's icon-only touch-up buttons descriptive accessible namesMake the move, pencil, eraser, fill, pick and restore controls easy to identify with assistive technology.
+Start in pixelforge-source/index.html
+See the task and checks ↗TestsKeyframe.it Studio
+Cover mixed frame delays in the GIF encoder's regression testsAdd a tiny, deterministic test that protects animation timing when frames have different durations.
+Start in src/engine/gif.ts
+See the task and checks ↗DocumentationKeyframe.it Studio
+Illustrate and verify the existing Godot 4 sprite export walkthroughAdd tested engine-side steps and clear screenshots to the existing Sprout Bot export guide.
+Start in content/guides.json
+See the task and checks ↗DocumentationKeyframe.it Studio
+Add a short keyboard-only review checklist for Studio contributorsGive contributors a repeatable way to check focus, dialogs and escape behavior before proposing interface changes.
+Start in CONTRIBUTING.md
+See the task and checks ↗Python testsMeshForge · Python edition
+Test that redirected model downloads never forward the provider keyExtend the existing mocked download check to cover a CDN redirect without making any real network requests.
+Start in tests/test_release.py
+See the task and checks ↗Shell / documentationMeshForge · Python edition
+Add a small macOS/Linux launcher alongside the Windows launcherMake starting an already-installed local MeshForge environment a single command on macOS and Linux.
+Start in start-meshforge.bat
+See the task and checks ↗
+Want to help with something else? Describe the idea first so we can agree on a manageable scope.
+Your first pull request
+### A proposal. A conversation. A better tool.
+You keep your own copy of the code. A pull request is your invitation to bring a change into the official project.
+Studio setup and contribution guide ↗Standalone MeshForge contribution guide ↗
+- Choose a taskRead its scope and leave a comment if you’d like to take it on. Check whether someone is already working on it.
+- Make a small changeFork the repository, work on a branch and follow the checks in its contribution guide. Mock providers keep tests free.
+- Open a pull requestShow what changed and how you checked it. A draft is welcome when you want early feedback.
+- Review it togetherThe maintainer can request edits, approve and merge. Contributor merges require owner review and passing checks.
+Where help matters next
+### A few frames on the horizon.
+01 · Friendlier first stepsMore people making things.Clearer controls, useful keyboard behavior and examples that make the first five minutes easier.
+02 · Dependable hand-offsArt that reaches the game.Regression checks and tested engine workflows that help exports arrive with the right timing and pixels.
+03 · Share what you learnBetter paths through the tools.Short guides, reproducible bug reports and original sample projects other makers can build on.
+These are contribution themes, not release-date promises. Issues and maintainer review determine what ships.
+Credit where it’s due
+### Every helpful frame has a maker.
+Code, documentation, testing and examples all count. Merged contributions appear in the public project history; release notes can celebrate the people behind them.
+We’ll grow these community credits as contributions land. Tell us in your pull request how you’d like any additional public credit to appear.
+Studio contributors ↗MeshForge contributors ↗Maintained by @kendall8388. Meet the people supporting hosting and improvements in the Keyframe Crew.
+Two repositories. One creative family.
+### Find your corner of the Studio.
+Keyframe.it StudioThe four browser tools, shared Studio, web pages and MCP connector. Start here for the live website.
+View Studio on GitHub ↗Node.js 24 · TypeScript / JavaScript
+Original MeshForgeThe local Python-server edition, its browser tools and complete remesher build sources. Runs in mock mode without a provider key.
+View MeshForge on GitHub ↗Python 3.14 · JavaScript · C++ / WebAssembly
+Our code and owner-cleared original artwork use MIT; bundled third-party components keep their licenses. Please leave out private artwork, generated libraries and credentials.
+Try Sprite Puppeteer ↗Report a snag without GitHub →
+Made for the little things that move. · Keyframe.it StudioSource on GitHubHelp build the StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+
+
+---
+
 # What’s new · Keyframe.it Studio
 Source: https://www.keyframe.it.com/updates
 
@@ -595,7 +681,15 @@ A little more alive, one update at a time
 New possibilities, useful fixes and the small details that make creating feel better.
 Suggest the next improvement →See what people make
 All updatesThe StudioKeyframe.itSprite PuppeteerMeshForgePixelForge
-6 updates
+7 updates
+December 2, 2026The StudioKeyframe.itSprite PuppeteerMeshForgePixelForge
+### Open source. Open invitation.
+The Studio and original MeshForge are public, and there are small, well-defined ways to help build the next frame.
+- Explore the MIT source and real-tool previews in both repositories. Third-party components keep their licenses.
+- Find six scoped first contributions across accessibility, documentation and regression testing, each with starting files and acceptance checks.
+- Visit the new contribution hub for setup, review steps, roadmap themes and public contributor history.
+- Watch a 20-second Sprite Puppeteer workflow and download the actual sample Godot export shown.
+Help build the Studio →Explore the Studio source →Explore original MeshForge →
 October 25, 2026The StudioKeyframe.itSprite Puppeteer
 ### One character. A calmer Studio.
 Agent retries keep the same example project, rigging has clearer joint-to-joint tools, and the homepage orcs take a breather.
@@ -646,7 +740,7 @@ A home for the people helping keep the pixels moving.
 - Four membership mascots give the thank-you a little character.
 - Supporting the Studio is optional; the tools stay free to use.
 Meet the Crew →
-Made for the little things that move. · Keyframe.it StudioSource on GitHubYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioSource on GitHubHelp build the StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -679,7 +773,7 @@ Public project linkA playable game, video, portfolio or public animation preview
 Tell us a little about itEmail for a reply (optional, never published)Preview image (optional)Choose up to 3 images, 3 MB total. Only selected files upload when you submit. Uploaded files use publicly accessible, unlisted links.
 I made this work, or have permission to share it, and agree that its preview, title, description, tools, public creator credit and links may appear in the Studio showcase after review.I also want to offer an editable project for others to remix.Editable project linkOnly provide a file you have permission to share and let others remix. This permission is separate from appearing in the showcase.Leave this emptySend for review →
 Want to update or remove a published credit? Contact us here.
-Made for the little things that move. · Keyframe.it StudioSource on GitHubYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioSource on GitHubHelp build the StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -864,7 +958,7 @@ Game symbolsPlay
 Interactive preview loads when visible.
 Game symbolsCherry animation packA cherry symbol with an editable rig and four clips. A compact example for learning timing, bounce and game feedback.
 Explore this example →
-Made for the little things that move. · Keyframe.it StudioSource on GitHubYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioSource on GitHubHelp build the StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -894,7 +988,7 @@ Interactive preview loads when visible.
 - Export a GIF to share, or a Spine bundle to bring the character into your game.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.it StudioSource on GitHubYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioSource on GitHubHelp build the StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -924,7 +1018,7 @@ Interactive preview loads when visible.
 - Export a Spine 4.2 bundle with an atlas and a ready-to-open preview.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.it StudioSource on GitHubYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioSource on GitHubHelp build the StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -954,7 +1048,7 @@ Interactive preview loads when visible.
 - Keep the editable project JSON alongside your game-ready export.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.it StudioSource on GitHubYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioSource on GitHubHelp build the StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -984,7 +1078,7 @@ Interactive preview loads when visible.
 - Save a project copy before experimenting with the rig.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.it StudioSource on GitHubYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioSource on GitHubHelp build the StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -1014,7 +1108,7 @@ Interactive preview loads when visible.
 - Compare the editor result with the preview included in a Spine export.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.it StudioSource on GitHubYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioSource on GitHubHelp build the StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -1044,7 +1138,7 @@ Interactive preview loads when visible.
 - Export a GIF preview and keep the editable project for your next iteration.
 Follow the step-by-step guide →
 Made with Keyframe.it. Explore the rig, change the timing and export your own version.
-Made for the little things that move. · Keyframe.it StudioSource on GitHubYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioSource on GitHubHelp build the StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -1068,7 +1162,7 @@ Learn by doingBuild and review an animation with an AI agentConnect an MCP clien
 Learn by doingTurn a PNG sprite sheet into a Godot characterStart with Sprout Bot, adjust a clip, and export a Godot 4 scene with its animations and collision data.
 Learn by doingGive an animation one steady pixel-art paletteTry a new palette and outline on an original eight-frame starter, then send the result to Sprite Puppeteer.
 Learn by doingRender a 3D character into sprites for your gameUse MeshForge’s included orc, render a small sprite pack for free, and pass it to PixelForge or Sprite Puppeteer.
-Made for the little things that move. · Keyframe.it StudioSource on GitHubYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioSource on GitHubHelp build the StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -1097,7 +1191,7 @@ Scrub from the last frame back to the first. Their poses should match for a seam
 ### 4. Export and keep an editable copy
 Open Export, choose GIF and render the active animation. Use project JSON to keep an editable backup; a GIF contains rendered frames, not the bones and keyframes. Your project also autosaves in this browser.
 Next experiment: delay a head movement slightly after the body movement. That small offset can make the motion feel less mechanical.
-Made for the little things that move. · Keyframe.it StudioSource on GitHubYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioSource on GitHubHelp build the StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -1128,7 +1222,7 @@ Put the skeleton, atlas and textures in your game's public assets folder. Load t
 Export limits: clips bake constraints and secondary motion into keys. Weighted meshes and deformation keys are included. Inverse clipping and attachment crossfades need particular care; compare the exported result with the editor.
 PixiJS integration guide →
 Official spine-pixi documentation →
-Made for the little things that move. · Keyframe.it StudioSource on GitHubYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioSource on GitHubHelp build the StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -1159,7 +1253,7 @@ Ask for a project JSON export and a GIF preview. Use keyframe_open_result to sav
 The connector is free. Model usage follows the pricing of your chosen AI client. The editor's optional built-in AI is a separate feature that uses your own provider key.
 Connector setup and tool reference →
 Browser scripting reference →
-Made for the little things that move. · Keyframe.it StudioSource on GitHubYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioSource on GitHubHelp build the StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -1195,7 +1289,7 @@ The original Sprout Bot artwork and animation data are CC0 1.0. You can use or c
 Sprite Puppeteer docs →
 Sprout Bot license →
 CC0 1.0 dedication →
-Made for the little things that move. · Keyframe.it StudioSource on GitHubYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioSource on GitHubHelp build the StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -1229,7 +1323,7 @@ For your own painted or 3D-rendered animations, the same shared-palette approach
 PixelForge docs →
 Try the Godot export walkthrough →
 Sprout Bot license →
-Made for the little things that move. · Keyframe.it StudioSource on GitHubYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioSource on GitHubHelp build the StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
 
 ---
@@ -1266,4 +1360,4 @@ MeshForge docs →
 Bundled orc source notes →
 Pixel-art animation walkthrough →
 Sprite Puppeteer docs →
-Made for the little things that move. · Keyframe.it StudioSource on GitHubYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
+Made for the little things that move. · Keyframe.it StudioSource on GitHubHelp build the StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee

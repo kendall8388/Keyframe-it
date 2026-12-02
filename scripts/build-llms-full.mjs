@@ -9,6 +9,7 @@ import { join } from 'path'
 
 const PUBLIC = join(process.cwd(), 'public')
 const PAGES = [
+  ['contribute.html', 'https://www.keyframe.it.com/contribute'],
   ['updates.html', 'https://www.keyframe.it.com/updates'],
   ['showcase.html', 'https://www.keyframe.it.com/showcase'],
   ['spine-alternative.html', 'https://www.keyframe.it.com/spine-alternative'],

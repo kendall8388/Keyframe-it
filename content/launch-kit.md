@@ -1,5 +1,10 @@
 # Keyframe.it launch kit
 
+For the current four-tool MIT release, use [the December 2026 open-source launch
+kit](open-source-launch.md). The material below preserves the earlier 2D-editor
+launch. Its package versions, distribution status and share-link limitations are
+historical, and its custom-event measurements require a supported analytics plan.
+
 Prepared September 5, 2026. The copy below is a draft for the owner to post; no community or social messages have been sent.
 
 ## Positioning

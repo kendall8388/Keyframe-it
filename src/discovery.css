@@ -189,4 +189,6 @@
 .open-source-mark{display:grid;grid-template-columns:repeat(2,14px);gap:5px;flex-shrink:0;transform:rotate(-8deg)}
 .open-source-mark i{width:14px;height:14px;border-radius:3px;background:var(--gold-fill)}
 .open-source-mark i:nth-child(2){background:#c65a18}.open-source-mark i:nth-child(3){background:#6477ff}.open-source-mark i:nth-child(4){background:#c53376}
+.open-source-actions{display:flex;align-items:center;gap:14px;margin-left:auto;flex-shrink:0}.open-source-actions>a:not(.button){font-size:13px;padding:10px 0}.open-source-actions .button{margin-left:0}
 @media(max-width:760px){.open-source-banner{flex-wrap:wrap;gap:16px;padding:20px}.open-source-banner>div{flex:1;min-width:0}.open-source-banner p:not(.eyebrow){font-size:19px}.open-source-banner .button{flex-basis:100%;margin-left:0}.open-source-banner small{line-height:1.5}}
+@media(max-width:760px){.open-source-banner>.open-source-actions{flex-basis:100%;display:grid;grid-template-columns:1fr;text-align:center;gap:4px;margin-left:0}}

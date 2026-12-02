@@ -40,11 +40,11 @@ export default defineConfig({
   plugins: [react(), spineRuntimeBundle(), {
     name: 'public-clean-urls',
     configureServer(server) { server.middlewares.use((req, _res, next) => {
-      if (req.url) { const url = new URL(req.url, 'http://localhost'); if (/^\/(examples(?:\/[a-z-]+)?|learn(?:\/[a-z-]+)?|docs(?:\/[a-z-]+)?|crew|share|studio|shares|updates|showcase|feedback|spine-alternative|pixi-spine|slot-symbol-animation)$/.test(url.pathname)) req.url = url.pathname + '.html' + url.search; else if (/^\/(sprite-puppeteer|meshforge|pixelforge)\/?$/.test(url.pathname)) req.url = url.pathname.replace(/\/$/, '') + '/index.html' + url.search }
+      if (req.url) { const url = new URL(req.url, 'http://localhost'); if (/^\/(examples(?:\/[a-z-]+)?|learn(?:\/[a-z-]+)?|docs(?:\/[a-z-]+)?|crew|share|studio|shares|updates|showcase|feedback|contribute|spine-alternative|pixi-spine|slot-symbol-animation)$/.test(url.pathname)) req.url = url.pathname + '.html' + url.search; else if (/^\/(sprite-puppeteer|meshforge|pixelforge)\/?$/.test(url.pathname)) req.url = url.pathname.replace(/\/$/, '') + '/index.html' + url.search }
       next()
     }) },
     configurePreviewServer(server) { server.middlewares.use((req, _res, next) => {
-      if (req.url) { const url = new URL(req.url, 'http://localhost'); if (/^\/(examples(?:\/[a-z-]+)?|learn(?:\/[a-z-]+)?|docs(?:\/[a-z-]+)?|crew|share|studio|shares|updates|showcase|feedback|spine-alternative|pixi-spine|slot-symbol-animation)$/.test(url.pathname)) req.url = url.pathname + '.html' + url.search; else if (/^\/(sprite-puppeteer|meshforge|pixelforge)\/?$/.test(url.pathname)) req.url = url.pathname.replace(/\/$/, '') + '/index.html' + url.search }
+      if (req.url) { const url = new URL(req.url, 'http://localhost'); if (/^\/(examples(?:\/[a-z-]+)?|learn(?:\/[a-z-]+)?|docs(?:\/[a-z-]+)?|crew|share|studio|shares|updates|showcase|feedback|contribute|spine-alternative|pixi-spine|slot-symbol-animation)$/.test(url.pathname)) req.url = url.pathname + '.html' + url.search; else if (/^\/(sprite-puppeteer|meshforge|pixelforge)\/?$/.test(url.pathname)) req.url = url.pathname.replace(/\/$/, '') + '/index.html' + url.search }
       next()
     }) },
   }],

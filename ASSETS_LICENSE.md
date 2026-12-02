@@ -15,6 +15,7 @@ under the root MIT license:
 | Crew illustrations | `public/crew/` and generated mascot variants |
 | GetQuickSigns advertising | `GetQuickSigns-10-Banner-Ads/`, `public/sponsors/getquicksigns/` |
 | Keyframe artwork | Original logos, icons, screenshots, procedural game symbols and original example previews |
+| Open-source launch media | `public/launch/`: real browser recordings and derivatives of the owner-cleared samples, plus the supplied Godot example export |
 
 Sprout Bot in `public/starters/` remains **CC0-1.0**, under its own `LICENSE.txt`.
 That dedication applies only to Sprout Bot.

@@ -1,10 +1,18 @@
-# Keyframe.it
+# Keyframe.it Studio
 
-> Keyframe.it is a free, browser-based 2D skeletal animation editor for game-ready sprites. Rig artwork with bones, deform it with weighted meshes, animate on a keyframe timeline, and export straight to pixi-spine — no install required. It is especially suited to animating slot-machine and game symbols.
+> Four free browser tools for game art: Keyframe.it for 2D skeletal animation, Sprite Puppeteer for sprite animation and play-testing, MeshForge for 3D rigging and sprite rendering, and PixelForge for pixel art. Core editing works without an account. Optional AI generation uses the visitor's provider key and may cost money.
+
+## Open source and contributions
+
+- Contribution hub and small starter tasks: https://www.keyframe.it.com/contribute
+- Studio source, including all four browser tools and the MCP connector: https://github.com/kendall8388/Keyframe-it
+- Original local Python-server MeshForge: https://github.com/kendall8388/meshforge
+- Keyframe-authored code and owner-cleared original artwork use MIT. Sprout Bot is CC0. Third-party components retain their own licenses.
+- Contributions can include code, accessibility, documentation, original examples and testing. Contributor merges require maintainer review and passing checks.
 
 ## What it is
 
-Keyframe.it runs entirely in a modern web browser. It is aimed at game developers, slot/casino-game artists, and 2D animators who want a fast, free alternative for rigging and animating 2D sprites and exporting them to game engines via the Spine runtime (pixi-spine).
+The core Keyframe.it editor runs in a modern browser for game developers and 2D animators. It rigs artwork with bones and weighted meshes, builds keyframe animation and exports Spine-compatible bundles, sprites, GIFs and video. The Studio also includes Sprite Puppeteer, MeshForge and PixelForge, described below.
 
 ## Key features
 

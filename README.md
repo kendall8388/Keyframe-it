@@ -2,6 +2,13 @@
 
 Four browser tools for game art and animation, available at [keyframe.it.com](https://www.keyframe.it.com/).
 
+[![Sprite Puppeteer playing the bundled orc walk cycle in the real browser editor](public/launch/puppeteer-walk-preview.gif)](https://www.keyframe.it.com/contribute)
+
+[Try the Studio](https://www.keyframe.it.com/) ·
+[Watch the 20-second workflow](https://www.keyframe.it.com/launch/puppeteer-workflow.mp4) ·
+[Find your first contribution](https://www.keyframe.it.com/contribute) ·
+[Browse starter issues](https://github.com/kendall8388/Keyframe-it/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)
+
 - **Keyframe.it:** 2D skeletal animation, image layers, meshes and Spine-format exports.
 - **Sprite Puppeteer:** rig sprites, edit animation clips, play-test characters and export for game engines.
 - **MeshForge:** view, rig and animate 3D models, then render sprite sheets. Optional AI generation uses your own provider key.
@@ -74,6 +81,12 @@ Update the server origin checks when changing the deployment domain. Keep provid
 The license does not imply endorsement of a fork by Keyframe.it, GetQuickSigns or credited supporters.
 
 ## Help and contributions
+
+Code, accessibility, documentation, original examples and testing all help.
+The [contribution hub](https://www.keyframe.it.com/contribute) has small scoped
+tasks, a short roadmap, review instructions and links to public contributor
+credits. Each task includes its starting files and acceptance checks. Maintainer
+review and passing checks are required for contributor merges.
 
 - [Documentation](https://www.keyframe.it.com/docs) and [practical lessons](https://www.keyframe.it.com/learn)
 - [CONTRIBUTING.md](CONTRIBUTING.md): source locations, workflow and checks

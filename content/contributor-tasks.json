@@ -1,0 +1,146 @@
+[
+  {
+    "id": "pixelforge-tool-names",
+    "issueUrl": "https://github.com/kendall8388/Keyframe-it/issues/1",
+    "repo": "kendall8388/Keyframe-it",
+    "title": "Give PixelForge's icon-only touch-up buttons descriptive accessible names",
+    "area": "Accessibility",
+    "summary": "Make the move, pencil, eraser, fill, pick and restore controls easy to identify with assistive technology.",
+    "files": [
+      "pixelforge-source/index.html"
+    ],
+    "acceptance": [
+      "Add concise aria-label values to the six data-tool buttons while keeping their current tooltips and shortcuts.",
+      "Check that the browser accessibility tree names the controls Move, Pencil, Eraser, Fill, Pick colour and Restore.",
+      "Confirm that clicking each button still selects the same tool and that the existing layout is unchanged."
+    ],
+    "check": "Run npm run build, open /pixelforge and inspect the touch-up toolbar with keyboard and accessibility tools.",
+    "labels": [
+      "good first issue",
+      "help wanted",
+      "enhancement"
+    ]
+  },
+  {
+    "id": "gif-delay-coverage",
+    "issueUrl": "https://github.com/kendall8388/Keyframe-it/issues/2",
+    "repo": "kendall8388/Keyframe-it",
+    "title": "Cover mixed frame delays in the GIF encoder's regression tests",
+    "area": "Tests",
+    "summary": "Add a tiny, deterministic test that protects animation timing when frames have different durations.",
+    "files": [
+      "src/engine/gif.ts",
+      "src/engine/gif.bench.test.ts"
+    ],
+    "acceptance": [
+      "Encode a small hand-created animation with at least three distinct frame delays that are exact multiples of 10 ms.",
+      "Read its GIF Graphic Control Extension delay values and check that they preserve the requested order and durations.",
+      "Keep the fixture small, dependency-free and deterministic; retain the existing byte-parity and performance checks."
+    ],
+    "check": "Run npx vitest run src/engine/gif.bench.test.ts. No browser, account or provider key is needed.",
+    "labels": [
+      "good first issue",
+      "help wanted",
+      "enhancement"
+    ]
+  },
+  {
+    "id": "godot-walk-guide",
+    "issueUrl": "https://github.com/kendall8388/Keyframe-it/issues/3",
+    "repo": "kendall8388/Keyframe-it",
+    "title": "Illustrate and verify the existing Godot 4 sprite export walkthrough",
+    "area": "Documentation",
+    "summary": "Add tested engine-side steps and clear screenshots to the existing Sprout Bot export guide.",
+    "files": [
+      "content/guides.json",
+      "content/docs/sprite-puppeteer.json",
+      "sprite-puppeteer-source/js/app/export.js"
+    ],
+    "acceptance": [
+      "Extend the existing sprite-sheet-to-godot entry in content/guides.json; do not create a duplicate tutorial.",
+      "Use the supplied CC0 Sprout Bot starter, test the existing Idle/Walk export in a fresh Godot project and record the Godot version.",
+      "Add one or two readable screenshots made for this guide with descriptive alt text and permission to publish them. If the guide renderer needs image support, keep the addition small and optional for existing guides.",
+      "Clarify how to open the exported scene and preview the clips while retaining the existing CC0 attribution and backup instructions."
+    ],
+    "check": "Follow the instructions in a fresh Godot project, then run npm run build and npm run test:schema.",
+    "labels": [
+      "good first issue",
+      "help wanted",
+      "documentation"
+    ]
+  },
+  {
+    "id": "keyboard-review-guide",
+    "issueUrl": "https://github.com/kendall8388/Keyframe-it/issues/4",
+    "repo": "kendall8388/Keyframe-it",
+    "title": "Add a short keyboard-only review checklist for Studio contributors",
+    "area": "Documentation",
+    "summary": "Give contributors a repeatable way to check focus, dialogs and escape behavior before proposing interface changes.",
+    "files": [
+      "CONTRIBUTING.md",
+      "content/docs/keyframe-it.json",
+      "content/docs/sprite-puppeteer.json",
+      "content/docs/pixelforge.json"
+    ],
+    "acceptance": [
+      "Add docs/contributing/keyboard-checks.md and link it from CONTRIBUTING.md.",
+      "Cover reaching a main tool control, visible focus, opening and closing a dialog, returning focus, and avoiding accidental shortcuts while typing.",
+      "Test the documented steps in a current browser and record the browser/OS used.",
+      "Describe observed limitations honestly; this is a manual checklist, not a claim of complete accessibility or a new feature implementation."
+    ],
+    "check": "Follow the checklist with a fresh local browser session and verify every link in the new document.",
+    "labels": [
+      "good first issue",
+      "help wanted",
+      "documentation"
+    ]
+  },
+  {
+    "id": "meshforge-redirect-test",
+    "issueUrl": "https://github.com/kendall8388/meshforge/issues/1",
+    "repo": "kendall8388/meshforge",
+    "title": "Test that redirected model downloads never forward the provider key",
+    "area": "Python tests",
+    "summary": "Extend the existing mocked download check to cover a CDN redirect without making any real network requests.",
+    "files": [
+      "tests/test_release.py",
+      "providers.py"
+    ],
+    "acceptance": [
+      "Use httpx.MockTransport to return a redirect from a model URL to another HTTPS origin, then return a small synthetic file.",
+      "Assert that neither outbound file request includes the API Authorization header and that the final file bytes are saved.",
+      "Assert that the client's provider Authorization header remains available for subsequent API calls.",
+      "Use obvious dummy values only. Do not call fal.ai, use real credentials or generate a paid model."
+    ],
+    "check": "Use the locked virtual environment, then run python -m unittest discover -s tests -v.",
+    "labels": [
+      "good first issue",
+      "help wanted",
+      "enhancement"
+    ]
+  },
+  {
+    "id": "meshforge-posix-launcher",
+    "issueUrl": "https://github.com/kendall8388/meshforge/issues/2",
+    "repo": "kendall8388/meshforge",
+    "title": "Add a small macOS/Linux launcher alongside the Windows launcher",
+    "area": "Shell / documentation",
+    "summary": "Make starting an already-installed local MeshForge environment a single command on macOS and Linux.",
+    "files": [
+      "start-meshforge.bat",
+      "README.md"
+    ],
+    "acceptance": [
+      "Add start-meshforge.sh that resolves its own directory and uses .venv/bin/python, including when the repository path contains spaces.",
+      "Keep the server bound explicitly to 127.0.0.1:8000 and preserve environment variables supplied by the user.",
+      "Print a useful setup message and exit unsuccessfully if the virtual environment is missing; do not install packages or change the user's system.",
+      "Document the launcher in README.md and report the shell/OS used to check it."
+    ],
+    "check": "Run bash -n start-meshforge.sh, check the missing-environment message, and start an installed copy in mock mode.",
+    "labels": [
+      "good first issue",
+      "help wanted",
+      "enhancement"
+    ]
+  }
+]

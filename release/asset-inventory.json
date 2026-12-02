@@ -512,6 +512,43 @@
           "sha256": "47aea3661168c5e95c35d70d5b4348a0ddca423194a8868b7a78965db9fd1b99"
         }
       ]
+    },
+    {
+      "group": "launch-media",
+      "license": "MIT",
+      "authority": "Owner confirmed ownership and authorized release on 2026-12-02",
+      "files": [
+        {
+          "path": "public/launch/README.md",
+          "bytes": 1068,
+          "sha256": "e0d5d904ae1496ea5298090aae34b3d0a188dce139f9a5128da6f41b3d9acd4a"
+        },
+        {
+          "path": "public/launch/meshforge-walk-preview.gif",
+          "bytes": 1109803,
+          "sha256": "592eb1259ea0c091f55df2f75eeeab434b50ade20d02cb49c279f50999b3a58c"
+        },
+        {
+          "path": "public/launch/orc-walk-godot.zip",
+          "bytes": 35814,
+          "sha256": "457e267abefe077f60b448271e27d790e850096c56214367aa2818f702c1225a"
+        },
+        {
+          "path": "public/launch/puppeteer-walk-preview.gif",
+          "bytes": 876956,
+          "sha256": "ef172e8644bed9ea831c0660f625aa3d9278eb0d47132283e875c87cb47f68e5"
+        },
+        {
+          "path": "public/launch/puppeteer-workflow-poster.webp",
+          "bytes": 55994,
+          "sha256": "f7e13fc54b8cb334e9d3abd5a14add2bb725e3f2f8bf00ac9527bcf636395482"
+        },
+        {
+          "path": "public/launch/puppeteer-workflow.mp4",
+          "bytes": 1274924,
+          "sha256": "0b7604e88f503a6d38bd799e539e07d1ed30642f723d867b86dac5a731bce9de"
+        }
+      ]
     }
   ]
 }

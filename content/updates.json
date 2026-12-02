@@ -1,5 +1,38 @@
 [
   {
+    "id": "open-source-open-invitation",
+    "date": "2026-12-02",
+    "title": "Open source. Open invitation.",
+    "tools": [
+      "studio",
+      "keyframe-it",
+      "sprite-puppeteer",
+      "meshforge",
+      "pixelforge"
+    ],
+    "summary": "The Studio and original MeshForge are public, and there are small, well-defined ways to help build the next frame.",
+    "changes": [
+      "Explore the MIT source and real-tool previews in both repositories. Third-party components keep their licenses.",
+      "Find six scoped first contributions across accessibility, documentation and regression testing, each with starting files and acceptance checks.",
+      "Visit the new contribution hub for setup, review steps, roadmap themes and public contributor history.",
+      "Watch a 20-second Sprite Puppeteer workflow and download the actual sample Godot export shown."
+    ],
+    "links": [
+      [
+        "Help build the Studio",
+        "/contribute"
+      ],
+      [
+        "Explore the Studio source",
+        "https://github.com/kendall8388/Keyframe-it"
+      ],
+      [
+        "Explore original MeshForge",
+        "https://github.com/kendall8388/meshforge"
+      ]
+    ]
+  },
+  {
     "id": "calmer-previews-safer-agent-workflows",
     "date": "2026-10-25",
     "title": "One character. A calmer Studio.",
