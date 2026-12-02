@@ -51,8 +51,15 @@
     "thirdParty": "Retained under original component terms; not MIT relicensed."
   },
   "remainingFollowUps": [
-    "Recover composite quad-remesher build recipe, patches and precise Zig/WASI revisions; the binary is not reproducible from this checkout alone.",
     "Retain separate official Spine runtime terms for runtime-based interoperability tests and generated CDN previews.",
     "Independent deployments must configure their own feedback destination, domains, origin checks and hosting services."
-  ]
+  ],
+  "remesherRecovery": {
+    "checked": "2026-12-02",
+    "sourcesRecovered": true,
+    "fullBuildSucceeded": true,
+    "byteIdenticalToShipped": true,
+    "sourceCredentialMatches": 0,
+    "record": "release/remesher-source.json"
+  }
 }

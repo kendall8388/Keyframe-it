@@ -13,7 +13,7 @@ Projects and artwork are normally processed and saved locally in the browser. Yo
 
 Keyframe-authored code and owner-cleared original artwork are **MIT licensed**. Sprout Bot is **CC0**. Third-party dependencies and vendor files retain their own licenses; official Spine runtimes have separate terms.
 
-Read [LICENSE](LICENSE), [LICENSE-SCOPE.md](LICENSE-SCOPE.md), [ASSETS_LICENSE.md](ASSETS_LICENSE.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the [release audit](RELEASE-AUDIT.md). The composite quad-remesher binary is not yet fully reproducible from this checkout; its notices and Eigen source distribution are included.
+Read [LICENSE](LICENSE), [LICENSE-SCOPE.md](LICENSE-SCOPE.md), [ASSETS_LICENSE.md](ASSETS_LICENSE.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the [release audit](RELEASE-AUDIT.md). The quad-remesher's recovered C++ sources, patches, shims and pinned build instructions are in [tools/quadmesh](tools/quadmesh/README.md). A Zig 0.16.0 rebuild reproduced the shipped WASM byte-for-byte; [the build record](release/remesher-source.json) documents the checked environment, inputs and smoke tests. Third-party components retain their own terms.
 
 ## Run locally
 

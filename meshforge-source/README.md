@@ -19,3 +19,7 @@ a fal.ai key in `.env`. Here there is no server:
 
 To update: change MeshForge in its own repo, then copy `static/` and `assets/` over this folder.
 Keep `js/web/providers.js` in step with `providers.py` (models, prices, payloads).
+
+The free quad-remesher's recovered C++ sources, dependency patches, compatibility
+shims and pinned build instructions live in [../tools/quadmesh/](../tools/quadmesh/README.md).
+Its build is separate from the ordinary site build, which uses the checked-in WASM.

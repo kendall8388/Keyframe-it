@@ -36,3 +36,4 @@ public/pixelforge/
 .npmrc
 *private-share-keys*.json
 release/private/
+tools/quadmesh/.build/

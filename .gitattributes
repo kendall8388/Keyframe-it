@@ -2,3 +2,6 @@
 * text=auto
 third-party/licenses/* text eol=lf whitespace=-blank-at-eol
 release/*.json text eol=lf
+tools/quadmesh/** text eol=lf
+# Unified-patch context prefixes must preserve upstream indentation exactly.
+tools/quadmesh/*.patch whitespace=-blank-at-eol,-space-before-tab

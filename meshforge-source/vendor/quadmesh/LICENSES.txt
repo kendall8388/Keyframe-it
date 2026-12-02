@@ -1,5 +1,7 @@
 quadmesh.wasm — MeshForge's free quad remesher, compiled to WebAssembly with Zig (wasm32-wasi).
 Build files and the small source changes are in tools/quadmesh/ of the MeshForge repository.
+The recovered build sources are also in tools/quadmesh/ of the public Keyframe-it repository:
+https://github.com/kendall8388/Keyframe-it/tree/main/tools/quadmesh
 
 It contains:
 
@@ -7,6 +9,7 @@ It contains:
 - xatlas (https://github.com/jpcy/xatlas), Jonathan Young. MIT licence, below.
 - Eigen 3.3.7 (https://eigen.tuxfamily.org), MPL 2.0 (built with EIGEN_MPL2_ONLY). Source: https://gitlab.com/libeigen/eigen
 - pcg32 (https://github.com/wjakob/pcg32), Apache 2.0. dset (https://github.com/wjakob/dset), zlib licence.
+- half 1.11.0 (Instant Meshes ext/half/half.hpp), Christian Rau, MIT licence, below.
 - The WASI libc and libc++ that ship with Zig (MIT / Apache 2.0 with LLVM exception).
 
 === Instant Meshes ===
@@ -88,3 +91,18 @@ appreciated but is not required.
 2. Altered source versions must be plainly marked as such, and must not be
 misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
+
+=== half 1.11.0 ===
+Copyright (c) 2012-2013 Christian Rau <rauy@users.sourceforge.net>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,
+modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

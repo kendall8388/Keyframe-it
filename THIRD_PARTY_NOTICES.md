@@ -30,18 +30,23 @@ adjacent `LICENSES.txt`. The root MIT license does not replace its component ter
 - xatlas: MIT, full text in the adjacent notice.
 - Eigen 3.3.7: MPL-2.0; declared built with `EIGEN_MPL2_ONLY`. See
   `third-party/licenses/Eigen-3.3.7-MPL-2.0.txt` and [the source notice](third-party/SOURCE-NOTICE.md).
-- pcg32: Apache-2.0 as identified by the shipped binary notice. The full Apache
-  text is in `third-party/licenses/Apache-2.0.txt`. The historical upstream URL is
-  unavailable; exact revision remains a provenance follow-up.
+- pcg32: Apache-2.0, confirmed by the header at the pinned upstream revision in
+  `tools/quadmesh/sources.lock`. Full text: `third-party/licenses/Apache-2.0.txt`.
 - dset: zlib, full text in the adjacent notice.
+- half 1.11.0 (Instant Meshes' `ext/half/half.hpp`): MIT; full notice in
+  `third-party/licenses/half-1.11.0-MIT.txt` and the adjacent binary notice.
 - Zig's WASI libc/libc++: the shipped notice identifies MIT / Apache-2.0 with
   LLVM exception. Apache/LLVM texts are included under `third-party/licenses/`.
 
-The complete original remesher build recipe and exact toolchain revisions are
-not in this checkout. The wrapper remains available, and the declared upstream
-Eigen source is supplied, but **the binary is not currently reproducible from this
-repository alone**. This limitation must not be represented as a reproducible MIT
-implementation of every remesher component. Preserve the existing binary notice.
+The original C++ wrappers, patches, compatibility shims and build recipe are now
+included in [tools/quadmesh/](tools/quadmesh/README.md). Its adapted Studio recipe
+uses pinned, checksum-verified source archives and Zig 0.16.0. The original recipe
+used moving upstream branches and did not record the exact Zig patch version.
+The pinned recipe reproduced the shipped binary byte-for-byte with Zig 0.16.0 on
+Windows and passed ordinary/adaptive remesh and UV smoke checks. See
+[the build/recovery record](release/remesher-source.json) for inputs and results.
+Other hosts/toolchains were not checked. Component terms continue to apply to
+the compiled module and patches; preserve the adjacent binary notice.
 
 ## Installed dependencies
 

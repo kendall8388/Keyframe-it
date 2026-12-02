@@ -36,6 +36,10 @@ history includes the owner's original author metadata; it was not rewritten.
 - Preserved separate third-party terms and added complete applicable notice
   texts for the identified vendor packages and compiled components.
 - Included the upstream Eigen 3.3.7 source archive named by the remesher notice.
+- Recovered the original remesher C++ wrappers, dependency patches, shims and
+  build recipe from the nested original MeshForge project. Added a pinned,
+  checksum-verified Studio build and reproduced the shipped WASM byte-for-byte
+  with Zig 0.16.0 on Windows. See the recovery validation below.
 - Added contributor instructions, private security reporting, example environment
   configuration and ignores for deployment credentials/private audit artifacts.
 - Updated the README for all four tools, current setup, licenses and fork setup.
@@ -67,22 +71,41 @@ Automated tests used fresh browser contexts and mocked feedback/share delivery.
 They did not send real messages or start paid model generations. Advisory results
 are a point-in-time check and do not establish that every dependency is risk-free.
 
+### Remesher recovery validation (December 2, 2026)
+
+The initial audit missed the nested original `meshforge/tools/quadmesh/` directory.
+All nine recovered files are now included, with the original README/build recipe
+preserved separately. [release/remesher-source.json](release/remesher-source.json)
+records their exact hashes, pinned upstream archives, compiler checksum and build
+result. No environment files, user projects or unrelated original-repo changes
+were imported. The standalone Python-server repository remains separate from the
+Studio browser edition.
+
+| Check | Result |
+| --- | --- |
+| Recovered files against originals | All nine identical |
+| Recovered-source credential scan | 0 matches |
+| Pinned source archive checksums / patches | Passed; both patches apply without fuzz |
+| Zig 0.16.0 Windows compiler archive | Official SHA-256 verified |
+| Full WASM rebuild | Passed; 663,139 bytes, SHA-256 identical to original and shipped binaries |
+| Ordinary/adaptive remesh and UV checks | Passed for both shipped and rebuilt modules |
+
+The application's checked-in binary was left unchanged. The historical recipe
+did not name exact dependency commits or the Zig patch version; the new pinned
+recipe provides an environment that demonstrably recreates the shipped bytes.
+Cross-platform build determinism and other compiler versions were not tested.
+
 ## Remaining follow-ups and distribution boundaries
 
-1. **Remesher reproducibility:** the original composite quad-remesher build
-   recipe, custom Instant Meshes/xatlas patches and exact Zig/WASI revisions are
-   absent. Its existing component notices are preserved and the declared Eigen
-   source is supplied, but the entire binary has not been reproduced. Recover
-   those build inputs before claiming a fully reproducible remesher build.
-2. **Official Spine runtimes:** the editor's own engine/player are Keyframe code.
+1. **Official Spine runtimes:** the editor's own engine/player are Keyframe code.
    Official runtime interoperability tests and generated CDN previews have
    separate Esoteric terms. The installed package's April 2025 notice is included;
    this audit does not assume newer terms apply retroactively or that MIT
    supersedes either version. Review the terms for a particular runtime use.
-3. **Independent deployments:** forks need their own domains, canonical/schema
+2. **Independent deployments:** forks need their own domains, canonical/schema
    URLs, server origin checks, feedback destinations, infrastructure and keys.
    The license does not imply an official service or supporter endorsement.
-4. **Dependency maintenance:** remove the Zod override once the upstream pin is
+3. **Dependency maintenance:** remove the Zod override once the upstream pin is
    patched; keep checking both lockfiles. Preserve third-party notices when
    distributing dependencies, standalone players or containers.
 

@@ -60,6 +60,12 @@
       "source": "Installed @esotericsoftware/spine-core@4.2.119/LICENSE",
       "packageIntegrity": "sha512-lvaRECaQDScO758ZSAR1Fj+GWkBKVZxPdgT/gCiKqdkrjZCDu2UzgbZtdPhxnLPcKG/zsaGJkfbN4OS0wHsxZQ==",
       "sha256": "435774fb793b0f67892899fc934f98009e64fd90ad3ab964117274e279a0f50e"
+    },
+    {
+      "file": "third-party/licenses/half-1.11.0-MIT.txt",
+      "source": "License header in ext/half/half.hpp from the checksum-verified Instant Meshes archive pinned in tools/quadmesh/sources.lock; comment markers/trailing spaces removed.",
+      "url": "https://github.com/wjakob/instant-meshes/blob/7b3160864a2e1025af498c84cfed91cbfb613698/ext/half/half.hpp",
+      "sha256": "5ad0da605813efcc41fc8725144d1b61d3f7eae9973fd52c1c76912f3948a8b4"
     }
   ],
   "normalization": "License text uses LF line endings; file hashes cover the distributed files. Source archive hashes cover the exact downloaded archives."

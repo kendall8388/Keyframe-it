@@ -11,6 +11,7 @@ Edit the four tools in their source locations:
 - `sprite-puppeteer-source/`, `meshforge-source/`, `pixelforge-source/`: tool sources.
 - `content/` and `scripts/site-*.mjs`: documentation and generated page inputs.
 - `public/studio*.js`: the shared local project hub, transfers and backups.
+- `tools/quadmesh/`: MeshForge remesher C++ wrappers, patches, shims and build instructions.
 
 The build generates public HTML and copies the three tool source directories into
 `public/`. Do not edit those generated copies as the source of a change. Include
