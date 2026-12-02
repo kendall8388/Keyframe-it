@@ -21,6 +21,9 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
         await expect(active.locator('a')).toHaveAttribute('href', '/crew')
         const image = active.locator('img')
         await expect(image).toBeVisible()
+        // A click starts an asynchronous decode before the active slide changes.
+        // Wait for the requested image before measuring the visible slide.
+        await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.currentSrc)).toContain(`/crew/${artwork[index]}`)
         await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
         const native = await image.evaluate((img: HTMLImageElement) => ({ width: img.naturalWidth, height: img.naturalHeight, src: img.currentSrc }))
         expect(native.src).toContain(`/crew/${artwork[index]}`)
