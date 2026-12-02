@@ -27,3 +27,12 @@ public/meshforge/
 
 # PixelForge: public/ copy is generated from pixelforge-source/ by scripts/sync-pixelforge.mjs
 public/pixelforge/
+
+# Deployment credentials, private local projects and private audit artifacts
+.env
+.env.*
+!.env.example
+.vercel/
+.npmrc
+*private-share-keys*.json
+release/private/

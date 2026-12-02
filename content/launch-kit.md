@@ -4,7 +4,7 @@ Prepared September 5, 2026. The copy below is a draft for the owner to post; no 
 
 ## Positioning
 
-Keyframe.it is a free browser editor for 2D skeletal animation. Start with a character or game symbol, edit the rig and timeline, and export an animation for your game. The core editor needs no account. Optional AI uses your own provider key; model usage can cost money. The editor is proprietary; the separate published MCP connector is MIT licensed.
+Keyframe.it is a free browser editor for 2D skeletal animation. Start with a character or game symbol, edit the rig and timeline, and export an animation for your game. The core editor needs no account. Optional AI uses your own provider key; model usage can cost money. The Studio code and owner-cleared original artwork are MIT licensed; Sprout Bot is CC0. Third-party software retains its own terms (see LICENSE-SCOPE.md and THIRD_PARTY_NOTICES.md).
 
 Use real editor footage. Show a finished loop in the first two seconds, then the one action that changes it. End with one example link. Avoid claims of full Spine feature parity: meshed parts currently export as static regions.
 

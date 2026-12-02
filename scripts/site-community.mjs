@@ -1,4 +1,5 @@
 import { readFileSync, existsSync } from 'node:fs'
+import { loadEnv } from 'vite'
 
 const esc = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const tools = [['studio', 'The Studio'], ['keyframe-it', 'Keyframe.it'], ['sprite-puppeteer', 'Sprite Puppeteer'], ['meshforge', 'MeshForge'], ['pixelforge', 'PixelForge']]
@@ -42,7 +43,8 @@ export function communityHead({ form = false } = {}) {
   const build = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) || 'local-build'
   // The existing editor uses a deliberately public Web3Forms destination key.
   const source = readFileSync('src/components/SupportMenu.tsx', 'utf8')
-  const key = process.env.VITE_WEB3FORMS_KEY || source.match(/VITE_WEB3FORMS_KEY\s*\|\|\s*'([^']+)'/)?.[1] || ''
+  const local = loadEnv(process.env.NODE_ENV || 'production', process.cwd(), 'VITE_')
+  const key = process.env.VITE_WEB3FORMS_KEY ?? local.VITE_WEB3FORMS_KEY ?? source.match(/VITE_WEB3FORMS_KEY\s*\?\?\s*'([^']+)'/)?.[1] ?? ''
   return `<link rel="stylesheet" href="/community.css"><meta name="studio-build" content="${esc(build)}">${form ? `<meta name="studio-feedback-key" content="${esc(key)}">` : ''}<script defer src="/studio-feedback.js"></script>`
 }
 export function communityPages() {

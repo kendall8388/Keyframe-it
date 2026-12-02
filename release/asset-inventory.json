@@ -1,0 +1,517 @@
+{
+  "auditDate": "2026-12-02",
+  "scope": "SHA-256 hashes of Git-index asset bytes; stage asset changes before regenerating. Primary original-asset groups; additional Keyframe-authored derivatives follow ASSETS_LICENSE.md. Third-party code is excluded.",
+  "groups": [
+    {
+      "group": "cat",
+      "license": "MIT",
+      "authority": "Owner confirmed ownership and authorized release on 2026-12-02",
+      "files": [
+        {
+          "path": "Cat.psd",
+          "bytes": 5438298,
+          "sha256": "6330d0f28739418593f8a200155f60add7fe59b6fd0828dc494c88a707f0f26b"
+        },
+        {
+          "path": "cat_Fullbody",
+          "bytes": 9834977,
+          "sha256": "30c9583b1ce6c06b02c7f0f38f1c0149c7ec6ce683f138451d8e45ce36cf90b6"
+        },
+        {
+          "path": "public/cat.json",
+          "bytes": 888295,
+          "sha256": "1c70bdba7df1b15abdca85cfc1236a7e07616fa242c3a5629b8b7318254446b7"
+        }
+      ]
+    },
+    {
+      "group": "monkey",
+      "license": "MIT",
+      "authority": "Owner confirmed ownership and authorized release on 2026-12-02",
+      "files": [
+        {
+          "path": "Monkey_character",
+          "bytes": 3414912,
+          "sha256": "313b595c3d4bc64fa5e097183d4566356f3673f1ee1b8f3d0e95e8012967ad7c"
+        },
+        {
+          "path": "public/MonkeyBones.json",
+          "bytes": 291623,
+          "sha256": "f05bd6dd49978e8d98d7ae6946ce3a13576c805ca57e6c3640b4c0f5e16b9ffc"
+        }
+      ]
+    },
+    {
+      "group": "noir",
+      "license": "MIT",
+      "authority": "Owner confirmed ownership and authorized release on 2026-12-02",
+      "files": [
+        {
+          "path": "public/noir.json",
+          "bytes": 453567,
+          "sha256": "0399de4de7c0d00a0f33aadfbd77e5e1b3fcba5ca64cb51cb35d72ec5a7c1cc8"
+        },
+        {
+          "path": "public/pixelforge-noir-before.webp",
+          "bytes": 8034,
+          "sha256": "5dbf1a6bd2b03edbfdf54cf2c0b25c9783b954d1d1b99720c4469c7205301a0e"
+        },
+        {
+          "path": "public/pixelforge-noir-pixel.png",
+          "bytes": 2963,
+          "sha256": "63908b26e311b8e41f7f15668bee5e2bd7cd8d06a9e678b8112946d1de586c53"
+        }
+      ]
+    },
+    {
+      "group": "sprite-examples",
+      "license": "MIT",
+      "authority": "Owner confirmed ownership and authorized release on 2026-12-02",
+      "files": [
+        {
+          "path": "sprite-puppeteer-source/js/data/golem.js",
+          "bytes": 58689,
+          "sha256": "aa988eb6fc8aec9c8288f91ec4e4fbec00bad0b110ef1cad5cfa999e0d33bb2f"
+        },
+        {
+          "path": "sprite-puppeteer-source/js/data/knight-hd-iso8.js",
+          "bytes": 11651972,
+          "sha256": "bd3df7330677d535f0c89c7021bd1d53b4870af43628bb75de5c341d8cab3fa5"
+        },
+        {
+          "path": "sprite-puppeteer-source/js/data/knight-hd-side.js",
+          "bytes": 445115,
+          "sha256": "93ba8ec5364ce3790a297099d7ff29a1a20b8b1b1c2890b3d48adf407938034f"
+        },
+        {
+          "path": "sprite-puppeteer-source/js/data/knight-hd-topdown4.js",
+          "bytes": 1633891,
+          "sha256": "a436a984b535a73234c46a3913a6deca5956742b390b09882cc2bf9fba94f334"
+        },
+        {
+          "path": "sprite-puppeteer-source/js/data/knight-hd-topdown8.js",
+          "bytes": 3253079,
+          "sha256": "7bd5f2946d3a71405348f2d956356c44fe378c86c692c3c8ea76eefd7a2899e9"
+        },
+        {
+          "path": "sprite-puppeteer-source/js/data/knight.js",
+          "bytes": 3323094,
+          "sha256": "5239edf90bfaf43778337b710234fb9d5dbf7fd048520630c61bcd7fed9d902c"
+        },
+        {
+          "path": "sprite-puppeteer-source/js/data/orc-hd-iso8.js",
+          "bytes": 9923965,
+          "sha256": "d3ae1c0d27f863bf7a8d203058be5a980ae5bfa9ea4e4e5c68f49c54bcd6270a"
+        },
+        {
+          "path": "sprite-puppeteer-source/js/data/orc-hd-side.js",
+          "bytes": 1346905,
+          "sha256": "1f9c1007940b6581437caf473090b00558200a82a6c33145bc2b4bb7a6c19ff2"
+        },
+        {
+          "path": "sprite-puppeteer-source/js/data/orc-hd-topdown4.js",
+          "bytes": 4570761,
+          "sha256": "26c1222b7712b614dc3b1535beb32499427dffa2222c9de59cf61de431cbe761"
+        },
+        {
+          "path": "sprite-puppeteer-source/js/data/orc-hd-topdown8.js",
+          "bytes": 9128481,
+          "sha256": "395ccece1f69bf4a6371246b5de23664bdce1e90dddc35ff49b7fd2ef0194d46"
+        },
+        {
+          "path": "sprite-puppeteer-source/js/data/orc.js",
+          "bytes": 5381053,
+          "sha256": "d1b7f128b01ed4e3bd012bf41e15ef3e58ad46c7cc8c16b3fe65018c47188b51"
+        }
+      ]
+    },
+    {
+      "group": "models",
+      "license": "MIT",
+      "authority": "Owner confirmed ownership and authorized release on 2026-12-02",
+      "files": [
+        {
+          "path": "meshforge-source/assets/examples/orc.glb",
+          "bytes": 5468092,
+          "sha256": "d94085b6070573e7cc1c4666cc09a8f818f8b73be63b6121c663ffc983753b49"
+        },
+        {
+          "path": "meshforge-source/assets/sample.glb",
+          "bytes": 211544,
+          "sha256": "4e596037e8496982978054fc5147605408e8f14c007206e891f97c2d7cd99565"
+        },
+        {
+          "path": "wanderer (15k tris) - Reduced in MeshForge.glb",
+          "bytes": 2581640,
+          "sha256": "eaf107dbd2658ca4cbeca231c11f6a17d1400446d952ef4f97e5360d2d2295e9"
+        }
+      ]
+    },
+    {
+      "group": "crew",
+      "license": "MIT",
+      "authority": "Owner confirmed ownership and authorized release on 2026-12-02",
+      "files": [
+        {
+          "path": "public/crew/keyframe-keeper-large.webp",
+          "bytes": 67860,
+          "sha256": "e6aa6b69fe1b21612ebab3560e6ff354c8499ab52625f30fb31d038e90f1e299"
+        },
+        {
+          "path": "public/crew/keyframe-keeper.webp",
+          "bytes": 40208,
+          "sha256": "abb1c449e6da9c5a94cc7b621fdc47f563f02e1ff502c9c6d5a4267b326f3feb"
+        },
+        {
+          "path": "public/crew/keyframe-whale-large.webp",
+          "bytes": 65040,
+          "sha256": "f7d637903efff46cc9efb938ae095966b826685285b32cc03cf489ba3b242bb1"
+        },
+        {
+          "path": "public/crew/keyframe-whale.webp",
+          "bytes": 39726,
+          "sha256": "933f8f88ec6fe720c0aa97c210cfe2db0c4aabbfa1f877964a92ffb8f4de6d76"
+        },
+        {
+          "path": "public/crew/pixel-pal-large.webp",
+          "bytes": 52692,
+          "sha256": "5ff9d9a704cfde781f5e7a5f244877c3fc8795a4cf4f5d6da25c5281f5530a0b"
+        },
+        {
+          "path": "public/crew/pixel-pal.webp",
+          "bytes": 32114,
+          "sha256": "8a545f208033f085589676644f32159a992e4c98443c828a2730c59ce48c1d5a"
+        },
+        {
+          "path": "public/crew/timeline-legend-large.webp",
+          "bytes": 92852,
+          "sha256": "555f8445f0eda23633a9c64fb87d307168a80b2d490dba3d900c884aa730e4d9"
+        },
+        {
+          "path": "public/crew/timeline-legend.webp",
+          "bytes": 52512,
+          "sha256": "e2f55a477694fd43b14b1f3476b28f0703c65c51038c9dfebdb3c178ffaddf17"
+        }
+      ]
+    },
+    {
+      "group": "advertising",
+      "license": "MIT",
+      "authority": "Owner confirmed ownership and authorized release on 2026-12-02",
+      "files": [
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/Generation-prompts.txt",
+          "bytes": 12635,
+          "sha256": "cba3cc5e8a1b295fb6d653c067e738322d23b9a6961081871c7fc84393c758d1"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/Preview.png",
+          "bytes": 2710081,
+          "sha256": "8677e6ff67fc26b823e100c35b2a26eabab7d7ee9060cfaf41f7fc1dbd3d2a37"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/READ ME.txt",
+          "bytes": 1189,
+          "sha256": "620d4dd459046fa4e222272d312867ad88611339e046dea5a4bc5caca9f7d8be"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/desktop/01-custom-signs-970x250.jpg",
+          "bytes": 69005,
+          "sha256": "c60c8b03644ea4ba9ef64916ea04cc73316e1486be97b76f7e4e4cce15719ef3"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/desktop/01-custom-signs-970x250.png",
+          "bytes": 478741,
+          "sha256": "19e80f3a079acb22bafec163969c50f42f717fc0dca157120d33754484db67e2"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/desktop/02-neon-970x250.jpg",
+          "bytes": 71107,
+          "sha256": "f80874969287a6a4e03fe6d53d95c1607b508a957b78d12553ff117c5f488d1e"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/desktop/02-neon-970x250.png",
+          "bytes": 501265,
+          "sha256": "8f0ff650452f0543e55083a6a0d657d40557b8061cb23d0f21d9d0046a55e34c"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/desktop/03-acrylic-970x250.jpg",
+          "bytes": 57891,
+          "sha256": "e38b96ca44ad75e8f210d7bb52e785198c942b3cfbd9a93246a58b9b16732c21"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/desktop/03-acrylic-970x250.png",
+          "bytes": 425411,
+          "sha256": "0c6d9963089a8b7e7dc4a229d443d539347671b778a4b8841baf0c67f641bac3"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/desktop/04-banners-970x250.jpg",
+          "bytes": 74650,
+          "sha256": "6c69822e3b265125b518fc14c1a421cc5d8390a35b944f108497f5ef043903c7"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/desktop/04-banners-970x250.png",
+          "bytes": 486056,
+          "sha256": "e64b08050c93a2b676e0e391c1dcc0e01f81d0be980414c66b3add488ec7eba6"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/desktop/05-yard-signs-970x250.jpg",
+          "bytes": 70471,
+          "sha256": "4bd325923896dd44fb94341df977a5e24e6ad3f1d7c076c2dc23e4b392b40b15"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/desktop/05-yard-signs-970x250.png",
+          "bytes": 406124,
+          "sha256": "b598e3d8bf6c1f559330565aa2b93f26815264d22689248b224d26b255f894f5"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/gallery.html",
+          "bytes": 3652,
+          "sha256": "efe832029a45a73754af4d746d630700c63c052ea5f0f2adedc129679bfae0dc"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/mobile/01-custom-signs-320x100.jpg",
+          "bytes": 14113,
+          "sha256": "c68720af3d3ab261bee458b9a3b8f44d88df7cc44aea0dd5bc347bb9ce6e3d24"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/mobile/01-custom-signs-320x100.png",
+          "bytes": 64764,
+          "sha256": "2f58779de416aeeab202677cb8b168eacd32435a9056f22c8ec527c30ae315ef"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/mobile/02-neon-320x100.jpg",
+          "bytes": 13558,
+          "sha256": "f1ae4bc49d2df5dff14a5885f78b7477b34449c2611571de1f1919795518cd66"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/mobile/02-neon-320x100.png",
+          "bytes": 64227,
+          "sha256": "bc3a5621af0007faaef3d150341da2040f93cb5181000aef5622acb5c9b6cb5c"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/mobile/03-acrylic-320x100.jpg",
+          "bytes": 13744,
+          "sha256": "6a67e2f8f2f0c3368cac8ce2ce00353ef41aad7a751c8c3635b45490ee1b8805"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/mobile/03-acrylic-320x100.png",
+          "bytes": 67647,
+          "sha256": "ccf89c6f623b6a4f52fc37a278737f18f3decb8180dc6b2d1afe674f202625e0"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/mobile/04-banners-320x100.jpg",
+          "bytes": 16125,
+          "sha256": "773d35493f370fbc4d1ceff2e0157c53aea54130b595e3fee58dd8301929bc56"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/mobile/04-banners-320x100.png",
+          "bytes": 69233,
+          "sha256": "4e443f4771dd873427cd29478b0092da14a50baba000c97a1d1b3944339c8a4e"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/mobile/05-yard-signs-320x100.jpg",
+          "bytes": 16365,
+          "sha256": "245f16b9ad06d7da48741f4d531c094c650c797c91a5bb4c85655da75f23fe8f"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/mobile/05-yard-signs-320x100.png",
+          "bytes": 66188,
+          "sha256": "c3d587d36e95df0300787a5188fdd5cd45ea8f5b6b018011e7912e88c0cdc458"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/retina/01-custom-signs-1940x500.png",
+          "bytes": 1782049,
+          "sha256": "41f7543b84c4e3f84089cde62796a26e8e86b8c55c1084709b4f1f12cfdccaed"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/retina/01-custom-signs-640x200.png",
+          "bytes": 231881,
+          "sha256": "f71b28a489ffda6c43d7b45ad7a0ca96c5c8edcc0a3bd5816d0d12902606c8af"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/retina/02-neon-1940x500.png",
+          "bytes": 1881440,
+          "sha256": "78fd646f0cf48a72f5cd14a10c81fea265c11c29a6291dfc051a8906a67e732e"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/retina/02-neon-640x200.png",
+          "bytes": 239477,
+          "sha256": "be69bbabc6cda6bf14dfc46271e0a18344bcd306325c6805812f956f6cba6730"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/retina/03-acrylic-1940x500.png",
+          "bytes": 1607852,
+          "sha256": "e7f1a609203461d865130e02bb262d9a063cab0074df03c9c3115dc31b1d524a"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/retina/03-acrylic-640x200.png",
+          "bytes": 245922,
+          "sha256": "19ff36bf60184b25f688396caaf26a0cbfed02546ddfc12a1fb3af440a03ce0d"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/retina/04-banners-1940x500.png",
+          "bytes": 1837671,
+          "sha256": "f7342a494f166e9fc8a3ccfaac2757832409ed82e439aaf7931fca8a8b73df5f"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/retina/04-banners-640x200.png",
+          "bytes": 244352,
+          "sha256": "d17ac6f136377b46494fecca1a2655f1a8a1dbaa64ee2e6b94da20a1d63417a7"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/retina/05-yard-signs-1940x500.png",
+          "bytes": 1504200,
+          "sha256": "5b51fe881e0a67d1986f302c389bd61da594b26ae5bb450ff4c21c6e3c9583c8"
+        },
+        {
+          "path": "GetQuickSigns-10-Banner-Ads/retina/05-yard-signs-640x200.png",
+          "bytes": 237083,
+          "sha256": "4db672467b0809c0c727659f2daed071e283d7dd1e3e015956cc928543f13c47"
+        },
+        {
+          "path": "public/sponsors/getquicksigns/01-custom-signs-desktop.webp",
+          "bytes": 52020,
+          "sha256": "65e36670879c454290afaa159fa246626ed2f35923e9db0160be0a9a0ac47465"
+        },
+        {
+          "path": "public/sponsors/getquicksigns/01-custom-signs-desktop@2x.webp",
+          "bytes": 129240,
+          "sha256": "4bf8caf405e6bd18c3693c632662a8b3313746c930f61a7a4e2a4b02198c1b41"
+        },
+        {
+          "path": "public/sponsors/getquicksigns/01-custom-signs-mobile.webp",
+          "bytes": 11694,
+          "sha256": "ef5edb63ed4e1feb24dc286a868a5bd3d2eba57fe505a40c0f5f89a89d586f4f"
+        },
+        {
+          "path": "public/sponsors/getquicksigns/01-custom-signs-mobile@2x.webp",
+          "bytes": 29094,
+          "sha256": "a9c3a0eb295b45a2c2dba096bd5c305735335fe5274c2ac933c1602daedbc427"
+        },
+        {
+          "path": "public/sponsors/getquicksigns/02-neon-desktop.webp",
+          "bytes": 58120,
+          "sha256": "f4631c2a6cd7782ea5e69c25eaf24102d309e67994363eaf9d7d538d300f4a41"
+        },
+        {
+          "path": "public/sponsors/getquicksigns/02-neon-desktop@2x.webp",
+          "bytes": 152012,
+          "sha256": "7b88f9a52337e0c147dd35dd5edae0b33ed45006625072ed3f8f0a13915aaf8c"
+        },
+        {
+          "path": "public/sponsors/getquicksigns/02-neon-mobile.webp",
+          "bytes": 11018,
+          "sha256": "46fc37df8d52fb5f467cab740da199e6ebe34d999ef962c7dd2dbac65a34628e"
+        },
+        {
+          "path": "public/sponsors/getquicksigns/02-neon-mobile@2x.webp",
+          "bytes": 28630,
+          "sha256": "e01aa3f9e89d6b02b8810b9dc4cb087d334a0a90cfb61a6a7fd8194bb4155d4d"
+        },
+        {
+          "path": "public/sponsors/getquicksigns/03-acrylic-desktop.webp",
+          "bytes": 41556,
+          "sha256": "418233910c4820a7a22a358eadcd4942b5925b9469d87146175be70b0f70a8ae"
+        },
+        {
+          "path": "public/sponsors/getquicksigns/03-acrylic-desktop@2x.webp",
+          "bytes": 106180,
+          "sha256": "75ac0379eb01084af66508fb2085c88eb0331f2d110a44c7e472442cea9e4793"
+        },
+        {
+          "path": "public/sponsors/getquicksigns/03-acrylic-mobile.webp",
+          "bytes": 11414,
+          "sha256": "2d89e5c558f698c9b5929f0ce0f11884182f60045edef75ea5751af02d906fe2"
+        },
+        {
+          "path": "public/sponsors/getquicksigns/03-acrylic-mobile@2x.webp",
+          "bytes": 28094,
+          "sha256": "dba663364adca345a5eadafb29827239b0ba35d7d1f768c15bc038edf35ea296"
+        },
+        {
+          "path": "public/sponsors/getquicksigns/04-banners-desktop.webp",
+          "bytes": 59010,
+          "sha256": "d325df9547643e9ef8e2d6e74875bea113a0a9b2660e46540db69ffc2c245347"
+        },
+        {
+          "path": "public/sponsors/getquicksigns/04-banners-desktop@2x.webp",
+          "bytes": 148592,
+          "sha256": "270d477dc67fca4b767c154f53afc391c7d8bc8f15adb5b064114c8e59820d66"
+        },
+        {
+          "path": "public/sponsors/getquicksigns/04-banners-mobile.webp",
+          "bytes": 13466,
+          "sha256": "b09f2ea2fc080e01a6ef4e7801a9b53a9262052f28463296c6bf0f221613bc48"
+        },
+        {
+          "path": "public/sponsors/getquicksigns/04-banners-mobile@2x.webp",
+          "bytes": 33342,
+          "sha256": "dd375d5aaf379d0d5f78f1de983c36ceaa2a2e34e11b395dff9d20b311628e6a"
+        },
+        {
+          "path": "public/sponsors/getquicksigns/05-yard-signs-desktop.webp",
+          "bytes": 53084,
+          "sha256": "faa4228248a65af4a7151bc28655cb9364e669f70c7124a261572460ab4083e0"
+        },
+        {
+          "path": "public/sponsors/getquicksigns/05-yard-signs-desktop@2x.webp",
+          "bytes": 130192,
+          "sha256": "f7660b41671d6520c3bce04f0ea8d1a6d6ecfb22fc6bae5a0a64ad16406fcca5"
+        },
+        {
+          "path": "public/sponsors/getquicksigns/05-yard-signs-mobile.webp",
+          "bytes": 13204,
+          "sha256": "c15fd3d7de49d7bc42f2b044bc2375c4bd3bfcfe4627d7ed3fc19253c83100af"
+        },
+        {
+          "path": "public/sponsors/getquicksigns/05-yard-signs-mobile@2x.webp",
+          "bytes": 34380,
+          "sha256": "30ad2d9e9ab877f7018f8e8e2dbf48dabf864f2a8f4c05f1c257bc3aa3bb7a39"
+        }
+      ]
+    },
+    {
+      "group": "sprout",
+      "license": "CC0-1.0",
+      "authority": "Existing explicit dedication",
+      "files": [
+        {
+          "path": "public/starters/LICENSE.txt",
+          "bytes": 732,
+          "sha256": "2c11e71d8e4bff3f80c12028710a68a2da9b1cb104c3ccf8ec47660ef42dc555"
+        },
+        {
+          "path": "public/starters/README.txt",
+          "bytes": 895,
+          "sha256": "fb17c96b6632aaf28d5151f240dccb48569f5ef37d99dd8ba65401b7b27e4128"
+        },
+        {
+          "path": "public/starters/sprout-preview.png",
+          "bytes": 1921,
+          "sha256": "3e3b9f380e0221c81d7c8d8002ff044bf10f4d939106b9943a682727864b74e4"
+        },
+        {
+          "path": "public/starters/sprout-sheet.json",
+          "bytes": 4126,
+          "sha256": "b28384435773bd0779cc75bd616746718b93082e54fadbb4e7a8a91d40510bfc"
+        },
+        {
+          "path": "public/starters/sprout-sheet.png",
+          "bytes": 742,
+          "sha256": "b77fe6958e7be58eb2f6f2be17a754fb4df1e1c777d531521e828693544f3313"
+        },
+        {
+          "path": "public/starters/sprout-sheet.svg",
+          "bytes": 10094,
+          "sha256": "e1e4154741aa487b80c56ffd7c63d3f1807f74b8a6b54ff135f7c0bf103aa595"
+        },
+        {
+          "path": "public/starters/sprout-sprite-pack.zip",
+          "bytes": 19164,
+          "sha256": "47aea3661168c5e95c35d70d5b4348a0ddca423194a8868b7a78965db9fd1b99"
+        }
+      ]
+    }
+  ]
+}

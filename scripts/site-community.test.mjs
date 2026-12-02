@@ -28,3 +28,15 @@ test('feedback explains attachments and keeps artwork opt-in', () => {
   assert.match(page.head, /name="studio-feedback-key"/)
   assert.doesNotMatch(page.body, /email[^>]+required/)
 })
+
+test('an explicitly blank fork feedback key disables delivery instead of using the official fallback', () => {
+  const previous = process.env.VITE_WEB3FORMS_KEY
+  process.env.VITE_WEB3FORMS_KEY = ''
+  try {
+    const page = communityPages().find(page => page.path === '/feedback')
+    assert.match(page.head, /name="studio-feedback-key" content=""/)
+  } finally {
+    if (previous === undefined) delete process.env.VITE_WEB3FORMS_KEY
+    else process.env.VITE_WEB3FORMS_KEY = previous
+  }
+})

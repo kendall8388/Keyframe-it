@@ -2,7 +2,7 @@
 // the site changed. No account needed: the key file at public/<key>.txt proves ownership.
 // Run after a meaningful deploy: `npm run ping-indexnow`. Etiquette per indexnow.org: only
 // ping when content actually changed, and not more than once per 5 minutes per URL.
-const KEY = 'a3bac2723ff1fc140982840d282edf8d'
+const KEY = 'a3bac2723ff1fc140982840d282edf8d' // gitleaks:allow -- public domain-verification value
 import { readFileSync } from 'node:fs'
 const URLS = [
   'https://www.keyframe.it.com/',

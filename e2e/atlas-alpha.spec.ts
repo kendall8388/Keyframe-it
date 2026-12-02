@@ -16,6 +16,8 @@ async function boot(page: Page): Promise<void> {
   page.on('pageerror', (e) => { throw new Error('page error: ' + e) })
   await page.goto('/')
   await page.waitForFunction(() => !!window.keyframe, undefined, { timeout: 15_000 })
+  const ready = await page.evaluate(() => window.keyframe.ready())
+  if (!ready.ok) throw new Error(ready.error || 'The editor could not restore its project')
 }
 
 test('packed atlas pages preserve soft (semi-transparent) alpha', async ({ page }) => {

@@ -1,0 +1,4 @@
+# Reviewed 2026-12-02: IndexNow domain-verification value in a public key file.
+5c937ba37ff41efb983ecfc480a0506e242d75e0:scripts/ping-indexnow.mjs:generic-api-key:5
+# Reviewed 2026-12-02: Web3Forms documents its browser access key as public.
+9d7d82b8904a00e2d07b9b5a10cf71231af81a07:src/components/SupportMenu.tsx:generic-api-key:10

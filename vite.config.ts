@@ -52,7 +52,7 @@ export default defineConfig({
   base: './',
   server: { port: 5173 },
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       input: {
         // the editor app + a standalone runtime sample page (built into dist as player.html)
         main: resolve(__dirname, 'index.html'),

@@ -8,7 +8,7 @@ import { useStore } from '../store'
 // email address never appears in this client code. Set the key via the VITE_WEB3FORMS_KEY env var
 // (preferred) or paste it into the fallback below. Until a key is set, the form explains it isn't
 // configured yet; the coffee link works regardless.
-const WEB3FORMS_KEY: string = import.meta.env.VITE_WEB3FORMS_KEY || 'da97dc2f-acb0-42e0-8ce6-212761ba8394'
+const WEB3FORMS_KEY: string = import.meta.env.VITE_WEB3FORMS_KEY ?? 'da97dc2f-acb0-42e0-8ce6-212761ba8394' // gitleaks:allow -- public browser form destination
 const COFFEE_URL = 'https://buymeacoffee.com/0daygames'
 
 // Inlined coffee-cup icon (currentColor so it tints with the toolbar like the other buttons).

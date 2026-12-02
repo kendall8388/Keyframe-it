@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+third-party/licenses/* text eol=lf whitespace=-blank-at-eol
+release/*.json text eol=lf
