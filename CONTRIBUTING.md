@@ -25,6 +25,8 @@ for editor checks, and `npm run build` before proposing a change. Browser checks
 use the production build: `npx playwright install chromium`, then `npm run e2e`.
 The MCP connector has its own lockfile and tests: `cd mcp`, `npm ci`, `npm test`.
 
+For interface changes, follow the [keyboard checklist](docs/contributing/keyboard-checks.md).
+
 Edit the four tools in their source locations:
 
 - `src/`: the 2D editor, landing-page behavior and shared editor APIs.
