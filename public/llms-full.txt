@@ -600,38 +600,82 @@ Help build the Studio · Keyframe.it Studio
 - Help build the Studio
 Open source. Open invitation.
 ## Help buildthe next frame.
-Four creative tools. A thousand little possibilities. Bring your code, your curiosity, or a knack for explaining things.
+Help shape four free tools for game artists. Write a guide, test an animation or make the editor easier to use.
 Find your first task ↓Explore the Studio source ↗
 MIT for our code and original artwork. No account or key needed to try the tools. Contributions are reviewed before they reach the official project.
 Watch the Sprite Puppeteer workflowMade with the real tools A sample sprite → a walk cycle → the arena → a Godot export. Download the example export.
-There’s a way in for you
-### Small contributions make things move.
-⌘Code & accessibilityMake a control clearer, fix a focused bug, or help someone use the tools with a keyboard.
-✎Docs & examplesExplain the step you wished someone had explained. A small guide or original example goes a long way.
-✓Testing & feedbackTry an export in your game engine, check another browser, or share a tiny reproduction of a snag.
-A useful place to begin
+Now in the Studio
+### Community contributions
+All Studio contributors ↗
+All MeshForge contributors ↗
+@dnstroupe · Keyframe.it
+Wrote a keyboard checklist for testing focus, search and Escape in the 2D editor.
+View merged PR #6 ↗
+@KushalRaut · PixelForge
+Gave six touch-up tools accessible names so screen readers announce each tool instead of its symbol.
+View merged PR #5 ↗
+Thanks to everyone who writes a guide, tests an export or improves a tool. Tell us in your pull request how you’d like to be credited.
+Good first issues
 ### Pick one little thing.
-Each task has starting files, a clear finish and a way to check your work. Open its GitHub issue for the current status and conversation.
-All open Studio starter tasks ↗All open MeshForge starter tasks ↗
-AccessibilityKeyframe.it Studio
-Give PixelForge's icon-only touch-up buttons descriptive accessible namesMake the move, pencil, eraser, fill, pick and restore controls easy to identify with assistive technology.
-Start in pixelforge-source/index.html
-See the task and checks ↗TestsKeyframe.it Studio
-Cover mixed frame delays in the GIF encoder's regression testsAdd a tiny, deterministic test that protects animation timing when frames have different durations.
+Times are estimates after setup. Check the conversation on GitHub and leave a comment before you start.
+All open Studio starter tasks ↗
+All open MeshForge starter tasks ↗
+Accessibility
+Keyframe.it Studio
+Give the 2D timeline’s seven playback buttons accessible names
+Help animators tell a frame step from a keyframe jump, and announce when Play changes to Pause.
+Start in src/components/Timeline.tsx
+Easy · 20–40 min
+Open issue #7 ↗
+Documentation
+Keyframe.it Studio
+Show how to slice Sprout Bot into Idle and Walk in Sprite Puppeteer
+Use the free Sprout Bot sheet to show how to turn one PNG into two looping clips without a JSON file.
+Start in content/docs/sprite-puppeteer.json
+Easy · 30–60 min
+Open issue #8 ↗
+Accessibility
+Keyframe.it Studio
+Keep keyboard focus visible after choosing Empty Project
+Give keyboard users a visible starting point on the Setup button when a new project opens.
+Start in src/components/WelcomeModal.tsx
+Beginner · 1–2 hours
+Open issue #9 ↗
+Browser tests
+Keyframe.it Studio
+Add a browser test for typing and closing Help in the 2D editor
+Check that typing in Help leaves the active tool alone and Escape returns focus to the Help button.
+Create e2e/editor-help.spec.ts
+Beginner · 1–2 hours
+Open issue #10 ↗
+Tests
+Keyframe.it Studio
+Cover mixed frame delays in the GIF encoder's regression tests
+Add a tiny, deterministic test that protects animation timing when frames have different durations.
 Start in src/engine/gif.ts
-See the task and checks ↗DocumentationKeyframe.it Studio
-Illustrate and verify the existing Godot 4 sprite export walkthroughAdd tested engine-side steps and clear screenshots to the existing Sprout Bot export guide.
+Beginner · 1–2 hours
+Open issue #2 ↗
+Documentation
+Keyframe.it Studio
+Illustrate and verify the existing Godot 4 sprite export walkthrough
+Add tested engine-side steps and clear screenshots to the existing Sprout Bot export guide.
 Start in content/guides.json
-See the task and checks ↗DocumentationKeyframe.it Studio
-Add a short keyboard-only review checklist for Studio contributorsGive contributors a repeatable way to check focus, dialogs and escape behavior before proposing interface changes.
-Start in CONTRIBUTING.md
-See the task and checks ↗Python testsMeshForge · Python edition
-Test that redirected model downloads never forward the provider keyExtend the existing mocked download check to cover a CDN redirect without making any real network requests.
+Beginner · 2–3 hours
+Open issue #3 ↗
+Python tests
+MeshForge · Python edition
+Test that redirected model downloads never forward the provider key
+Extend the existing mocked download check to cover a CDN redirect without making any real network requests.
 Start in tests/test_release.py
-See the task and checks ↗Shell / documentationMeshForge · Python edition
-Add a small macOS/Linux launcher alongside the Windows launcherMake starting an already-installed local MeshForge environment a single command on macOS and Linux.
+Beginner · 1–2 hours
+Open issue #1 ↗
+Shell / documentation
+MeshForge · Python edition
+Add a small macOS/Linux launcher alongside the Windows launcher
+Make starting an already-installed local MeshForge environment a single command on macOS and Linux.
 Start in start-meshforge.bat
-See the task and checks ↗
+Beginner · 1–2 hours
+Open issue #2 ↗
 Want to help with something else? Describe the idea first so we can agree on a manageable scope.
 Your first pull request
 ### A proposal. A conversation. A better tool.
@@ -647,18 +691,14 @@ Where help matters next
 02 · Dependable hand-offsArt that reaches the game.Regression checks and tested engine workflows that help exports arrive with the right timing and pixels.
 03 · Share what you learnBetter paths through the tools.Short guides, reproducible bug reports and original sample projects other makers can build on.
 These are contribution themes, not release-date promises. Issues and maintainer review determine what ships.
-Credit where it’s due
-### Every helpful frame has a maker.
-Code, documentation, testing and examples all count. Merged contributions appear in the public project history; release notes can celebrate the people behind them.
-We’ll grow these community credits as contributions land. Tell us in your pull request how you’d like any additional public credit to appear.
-Studio contributors ↗MeshForge contributors ↗Maintained by @kendall8388. Meet the people supporting hosting and improvements in the Keyframe Crew.
 Two repositories. One creative family.
 ### Find your corner of the Studio.
 Keyframe.it StudioThe four browser tools, shared Studio, web pages and MCP connector. Start here for the live website.
 View Studio on GitHub ↗Node.js 24 · TypeScript / JavaScript
 Original MeshForgeThe local Python-server edition, its browser tools and complete remesher build sources. Runs in mock mode without a provider key.
 View MeshForge on GitHub ↗Python 3.14 · JavaScript · C++ / WebAssembly
-Our code and owner-cleared original artwork use MIT; bundled third-party components keep their licenses. Please leave out private artwork, generated libraries and credentials.
+Our code and original artwork use MIT. Third-party components keep their licenses. Please leave out private artwork, generated libraries and credentials.
+Maintained by @kendall8388. Meet the people supporting hosting and improvements in the Keyframe Crew.
 Try Sprite Puppeteer ↗Report a snag without GitHub →
 Made for the little things that move. · Keyframe.it StudioSource on GitHubHelp build the StudioYour studioWhat’s newMade with the StudioFeedbackShared linksDocsFAQExamplesSpine alternativePixiJS workflowSprite PuppeteerMeshForgePixelForgeFor AI agentsMCP connectorKeyframe Crew☕ Buy me a coffee
 
