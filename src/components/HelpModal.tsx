@@ -507,7 +507,7 @@ export function HelpModal() {
           </div>
         </div>
         <div className="help-foot">
-          <span className="help-foot-q">Have an idea, or hit a bug?</span>
+          <a className="help-contribute" href="/contribute?tool=keyframe-it#first-tasks" target="_blank" rel="noopener">Help improve the 2D editor ↗</a>
           <button onClick={() => { close(); useStore.getState().openFeedback('suggestion') }}>💡 Suggest a feature</button>
           <button onClick={() => { close(); useStore.getState().openFeedback('bug') }}>🐞 Report a bug</button>
         </div>

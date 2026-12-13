@@ -33,6 +33,19 @@ function communityCard({ author, pr, tool, icon, summary }) {
   </article>`
 }
 
+const tasks = JSON.parse(readFileSync('content/contributor-tasks.json', 'utf8'))
+const issueKey = task => task.issueUrl.replace('https://github.com/kendall8388/', '').replace('/issues/', '/')
+
+export function starterSpotlight() {
+  return `<div class="starter-spotlight" data-starter-spotlight>
+    <a data-starter-fallback href="/contribute#first-tasks">Find a good first issue →</a>
+    <span aria-live="polite">${tasks.map(task =>
+      `<a hidden data-starter="${esc(issueKey(task))}" href="${esc(task.issueUrl)}" target="_blank" rel="noopener noreferrer">First issue · ${esc(task.spotlight)} ↗</a>`
+    ).join('')}</span>
+    <button type="button" hidden aria-label="Show next starter issue">Next →</button>
+  </div>`
+}
+
 function taskCard(task) {
   const repo = `https://github.com/${task.repo}`
   const issue = task.issueUrl?.split('/').pop()
@@ -40,7 +53,8 @@ function taskCard(task) {
     throw new Error(`Invalid contributor issue URL for ${task.id}`)
   }
   if (!task.difficulty || !task.estimate) throw new Error(`Missing task estimate or difficulty for ${task.id}`)
-  return `<article class="contribution-task">
+  return `<article class="contribution-task" data-issue="${esc(issueKey(task))}" data-tool="${esc(task.tool)}">
+    <div class="contribution-availability" data-issue-status${task.inProgress ? '' : ' hidden'}>${task.inProgress ? 'In progress' : ''}</div>
     <div class="contribution-task-top">
       <span class="contribution-tag">${esc(task.area)}</span>
       <span>${repo === meshforge ? 'MeshForge · Python edition' : 'Keyframe.it Studio'}</span>
@@ -56,7 +70,6 @@ function taskCard(task) {
 }
 
 export function contributePage() {
-  const tasks = JSON.parse(readFileSync('content/contributor-tasks.json', 'utf8'))
   const cards = tasks.map(taskCard).join('')
   return {
     path: '/contribute', title: 'Help build the Studio',
@@ -73,6 +86,19 @@ export function contributePage() {
           </div>
         </div>
         <div class="community-cards">${contributions.map(communityCard).join('')}</div>
+        <div class="community-progress">
+          <div class="community-goal">
+            <strong>Our first 10 Studio contributors</strong>
+            <progress value="3" max="10" aria-label="Progress towards 10 Studio contributors"></progress>
+            <span>Our ${outside(`${studio}/pull/5`, 'first community PR')} shipped in PixelForge. Help us reach ten contributors.</span>
+          </div>
+          <dl class="community-stats" aria-label="Keyframe.it Studio on GitHub">
+            <div><dt>Contributors</dt><dd data-stat="contributors">3</dd></div>
+            <div><dt>Stars</dt><dd data-stat="stars">5</dd></div>
+            <div><dt>Forks</dt><dd data-stat="forks">4</dd></div>
+          </dl>
+        </div>
+        <p class="fine" data-stats-source>Studio stats from GitHub · Dec 13, 2026</p>
         <p class="fine">Thanks to everyone who writes a guide, tests an export or improves a tool. Tell us in your pull request how you’d like to be credited.</p>
       </section>
       <section class="contribute-section" id="first-tasks" aria-labelledby="tasks-title">
@@ -80,17 +106,20 @@ export function contributePage() {
           <div>
             <p class="eyebrow">Good first issues</p>
             <h2 id="tasks-title">Pick one little thing.</h2>
-            <p>Times are estimates after setup. Check the conversation on GitHub and leave a comment before you start.</p>
+            <p>Times are estimates after setup. Check recent comments and leave a note on GitHub before you start. Assigned tasks are marked in progress.</p>
           </div>
           <div class="contribution-browse">
             ${outside(firstIssues(studio), 'All open Studio starter tasks ↗')}
             ${outside(firstIssues(meshforge), 'All open MeshForge starter tasks ↗')}
           </div>
         </div>
+        <p class="tool-task-note" hidden><span></span> <a href="/contribute#first-tasks">All tasks</a></p>
+        <p class="fine" data-task-source>Check GitHub for current availability.</p>
         <div class="contribution-tasks">${cards}</div>
+        <p class="fine" data-no-tasks hidden>All of these issues have closed. Browse the open issues above for more ways to help.</p>
         <p class="fine">Want to help with something else? ${outside(`${studio}/issues/new/choose`, 'Describe the idea first')} so we can agree on a manageable scope.</p>
       </section>
-      <section class="contribute-section contribution-process" aria-labelledby="process-title"><div><p class="eyebrow">Your first pull request</p><h2 id="process-title">A proposal. A conversation. A better tool.</h2><p>You keep your own copy of the code. A pull request is your invitation to bring a change into the official project.</p><p>${outside(`${studio}/blob/main/CONTRIBUTING.md`, 'Studio setup and contribution guide ↗')}<br>${outside(`${meshforge}/blob/main/CONTRIBUTING.md`, 'Standalone MeshForge contribution guide ↗')}</p></div><ol><li><b>Choose a task</b><span>Read its scope and leave a comment if you’d like to take it on. Check whether someone is already working on it.</span></li><li><b>Make a small change</b><span>Fork the repository, work on a branch and follow the checks in its contribution guide. Mock providers keep tests free.</span></li><li><b>Open a pull request</b><span>Show what changed and how you checked it. A draft is welcome when you want early feedback.</span></li><li><b>Review it together</b><span>The maintainer can request edits, approve and merge. Contributor merges require owner review and passing checks.</span></li></ol></section>
+      <section class="contribute-section contribution-process" aria-labelledby="process-title"><div><p class="eyebrow">Your first pull request</p><h2 id="process-title">A proposal. A conversation. A better tool.</h2><p>New to open source? ${outside(`${studio}/discussions/11`, 'Introduce yourself or ask for help ↗')} in our welcome discussion.</p><p>${outside(`${studio}/blob/main/CONTRIBUTING.md`, 'Studio setup and contribution guide ↗')}<br>${outside(`${meshforge}/blob/main/CONTRIBUTING.md`, 'Standalone MeshForge contribution guide ↗')}</p></div><ol><li><b>Choose a task</b><span>Read its scope and leave a comment if you’d like to take it on. Check whether someone is already working on it.</span></li><li><b>Make a small change</b><span>Fork the repository, work on a branch and follow the checks in its contribution guide. Mock providers keep tests free.</span></li><li><b>Open a pull request</b><span>Show what changed and how you checked it. A draft is welcome when you want early feedback.</span></li><li><b>Review it together</b><span>The maintainer can request edits, approve and merge. Contributor merges require owner review and passing checks.</span></li></ol></section>
       <section class="contribute-section" aria-labelledby="roadmap-title"><p class="eyebrow">Where help matters next</p><h2 id="roadmap-title">A few frames on the horizon.</h2><div class="contribution-roadmap"><article><small>01 · Friendlier first steps</small><h3>More people making things.</h3><p>Clearer controls, useful keyboard behavior and examples that make the first five minutes easier.</p></article><article><small>02 · Dependable hand-offs</small><h3>Art that reaches the game.</h3><p>Regression checks and tested engine workflows that help exports arrive with the right timing and pixels.</p></article><article><small>03 · Share what you learn</small><h3>Better paths through the tools.</h3><p>Short guides, reproducible bug reports and original sample projects other makers can build on.</p></article></div><p class="fine">These are contribution themes, not release-date promises. Issues and maintainer review determine what ships.</p></section>
       <section class="contribute-section contribution-repos" aria-labelledby="repos-title"><p class="eyebrow">Two repositories. One creative family.</p><h2 id="repos-title">Find your corner of the Studio.</h2><div><article><h3>Keyframe.it Studio</h3><p>The four browser tools, shared Studio, web pages and MCP connector. Start here for the live website.</p>${outside(studio, 'View Studio on GitHub ↗')}<p class="fine">Node.js 24 · TypeScript / JavaScript</p></article><article><h3>Original MeshForge</h3><p>The local Python-server edition, its browser tools and complete remesher build sources. Runs in mock mode without a provider key.</p>${outside(meshforge, 'View MeshForge on GitHub ↗')}<p class="fine">Python 3.14 · JavaScript · C++ / WebAssembly</p></article></div><p class="fine">Our code and original artwork use MIT. Third-party components keep their licenses. Please leave out private artwork, generated libraries and credentials.</p><p class="fine">Maintained by ${outside('https://github.com/kendall8388', '@kendall8388')}. Meet the people supporting hosting and improvements in the <a href="/crew">Keyframe Crew</a>.</p><div class="actions"><a class="button" href="/sprite-puppeteer">Try Sprite Puppeteer ↗</a><a class="button" href="/feedback?type=bug">Report a snag without GitHub →</a></div></section>
     </main>`,
