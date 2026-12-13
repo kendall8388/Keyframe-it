@@ -4,6 +4,7 @@ import { inject, track } from '@vercel/analytics'
 import { referralSource } from './referral'
 import { initializeSponsorBanner } from './sponsorBanner'
 import { initializeBannerCarousel } from './bannerCarousel'
+import { initializeContributorBoard } from './contributorBoard'
 const production = location.hostname === 'www.keyframe.it.com' || location.hostname === 'keyframe.it.com'
 if (production) inject({ mode: 'production' })
 const event = (name: string, data?: Record<string, string>) => { if (production) try { track(name, { ...data, referral: referralSource() }) } catch { /* blocked analytics should not affect previews */ } }
@@ -18,6 +19,7 @@ const players = new Map<HTMLElement, PreviewState>()
 const visible = new Set<HTMLElement>()
 let disposed = false
 const requests = new AbortController()
+initializeContributorBoard(requests.signal)
 const docs = new Map<string, Promise<import('./types').SkeletonDoc>>()
 function getDoc(key: string, source?: string) {
   if (!docs.has(key)) docs.set(key, source ? fetch(source, {signal:requests.signal}).then(r => {if(!r.ok) throw new Error('Preview could not load');return r.json()}).catch(e => {docs.delete(key);throw e}) : Promise.resolve(buildSlotSymbolDoc(key)))

@@ -27,6 +27,19 @@
 .community-card h3 span{font-size:13px;color:var(--muted);font-weight:500;white-space:nowrap}
 .community-card p{font-size:14px;margin:8px 0 12px}
 .community-pr,.contribution-task-link{font-size:13px;font-weight:650}
+.community-progress{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:32px;padding:24px;margin-top:20px;background:var(--band);border:1px solid var(--line);border-radius:14px}
+.community-goal progress{display:block;width:100%;height:12px;accent-color:var(--gold);margin:10px 0}
+.community-goal span{display:block;color:var(--muted);font-size:13px}
+.community-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;margin:0}
+.community-stats div{display:flex;flex-direction:column-reverse}
+.community-stats div+div{border-left:1px solid var(--line)}
+.community-stats dt{font-size:13px;color:var(--muted)}
+.community-stats dd{font-weight:750;font-size:28px;line-height:1.35;margin:0}
+.tool-task-note{padding:12px 16px;background:var(--panel);border-left:3px solid var(--gold);border-radius:4px;font-size:14px}
+.tool-task-note a{color:var(--gold);margin-left:6px}
+.contribution-availability{align-self:flex-start;font-size:12px;font-weight:700;margin-bottom:12px;border-radius:5px;padding:3px 9px;background:var(--band);color:var(--body)}
+.contribution-task:has(.contribution-availability:not([hidden])){border-style:dashed}
+@media(max-width:760px){.community-progress{grid-template-columns:1fr;gap:20px;padding:16px}.community-stats{grid-template-columns:1.4fr 1fr 1fr}.community-stats dt{font-size:12px}}
 .contribution-task{display:flex;flex-direction:column;padding-bottom:10px}
 .contribution-task-top,.contribution-task-bottom{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;font-size:12px}
 .contribution-task-top,.contribution-effort{color:var(--muted)}

@@ -1,6 +1,9 @@
 [
   {
     "id": "timeline-playback-names",
+    "tool": "keyframe-it",
+    "spotlight": "Name the timeline controls",
+    "inProgress": true,
     "issueUrl": "https://github.com/kendall8388/Keyframe-it/issues/7",
     "repo": "kendall8388/Keyframe-it",
     "title": "Give the 2D timeline’s seven playback buttons accessible names",
@@ -25,6 +28,8 @@
   },
   {
     "id": "sprout-slicing-guide",
+    "tool": "sprite-puppeteer",
+    "spotlight": "Write a Sprout Bot slicing guide",
     "issueUrl": "https://github.com/kendall8388/Keyframe-it/issues/8",
     "repo": "kendall8388/Keyframe-it",
     "title": "Show how to slice Sprout Bot into Idle and Walk in Sprite Puppeteer",
@@ -51,6 +56,8 @@
   },
   {
     "id": "empty-project-focus",
+    "tool": "keyframe-it",
+    "spotlight": "Fix focus in a new project",
     "issueUrl": "https://github.com/kendall8388/Keyframe-it/issues/9",
     "repo": "kendall8388/Keyframe-it",
     "title": "Keep keyboard focus visible after choosing Empty Project",
@@ -76,6 +83,8 @@
   },
   {
     "id": "editor-help-test",
+    "tool": "keyframe-it",
+    "spotlight": "Test keyboard input in Help",
     "createFile": true,
     "issueUrl": "https://github.com/kendall8388/Keyframe-it/issues/10",
     "repo": "kendall8388/Keyframe-it",
@@ -103,6 +112,8 @@
   },
   {
     "id": "gif-delay-coverage",
+    "tool": "keyframe-it",
+    "spotlight": "Test GIF frame timing",
     "issueUrl": "https://github.com/kendall8388/Keyframe-it/issues/2",
     "repo": "kendall8388/Keyframe-it",
     "title": "Cover mixed frame delays in the GIF encoder's regression tests",
@@ -128,6 +139,8 @@
   },
   {
     "id": "godot-walk-guide",
+    "tool": "sprite-puppeteer",
+    "spotlight": "Check the Godot export guide",
     "issueUrl": "https://github.com/kendall8388/Keyframe-it/issues/3",
     "repo": "kendall8388/Keyframe-it",
     "title": "Illustrate and verify the existing Godot 4 sprite export walkthrough",
@@ -155,6 +168,8 @@
   },
   {
     "id": "meshforge-redirect-test",
+    "tool": "meshforge",
+    "spotlight": "Test a redirected download",
     "issueUrl": "https://github.com/kendall8388/meshforge/issues/1",
     "repo": "kendall8388/meshforge",
     "title": "Test that redirected model downloads never forward the provider key",
@@ -181,6 +196,8 @@
   },
   {
     "id": "meshforge-posix-launcher",
+    "tool": "meshforge",
+    "spotlight": "Add a macOS and Linux launcher",
     "issueUrl": "https://github.com/kendall8388/meshforge/issues/2",
     "repo": "kendall8388/meshforge",
     "title": "Add a small macOS/Linux launcher alongside the Windows launcher",

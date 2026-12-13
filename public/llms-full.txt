@@ -614,12 +614,21 @@ View merged PR #6 ↗
 @KushalRaut · PixelForge
 Gave six touch-up tools accessible names so screen readers announce each tool instead of its symbol.
 View merged PR #5 ↗
+Our first 10 Studio contributors
+Our first community PR shipped in PixelForge. Help us reach ten contributors.
+Contributors3
+Stars5
+Forks4
+Studio stats from GitHub · Dec 13, 2026
 Thanks to everyone who writes a guide, tests an export or improves a tool. Tell us in your pull request how you’d like to be credited.
 Good first issues
 ### Pick one little thing.
-Times are estimates after setup. Check the conversation on GitHub and leave a comment before you start.
+Times are estimates after setup. Check recent comments and leave a note on GitHub before you start. Assigned tasks are marked in progress.
 All open Studio starter tasks ↗
 All open MeshForge starter tasks ↗
+All tasks
+Check GitHub for current availability.
+In progress
 Accessibility
 Keyframe.it Studio
 Give the 2D timeline’s seven playback buttons accessible names
@@ -676,10 +685,11 @@ Make starting an already-installed local MeshForge environment a single command 
 Start in start-meshforge.bat
 Beginner · 1–2 hours
 Open issue #2 ↗
+All of these issues have closed. Browse the open issues above for more ways to help.
 Want to help with something else? Describe the idea first so we can agree on a manageable scope.
 Your first pull request
 ### A proposal. A conversation. A better tool.
-You keep your own copy of the code. A pull request is your invitation to bring a change into the official project.
+New to open source? Introduce yourself or ask for help ↗ in our welcome discussion.
 Studio setup and contribution guide ↗Standalone MeshForge contribution guide ↗
 - Choose a taskRead its scope and leave a comment if you’d like to take it on. Check whether someone is already working on it.
 - Make a small changeFork the repository, work on a branch and follow the checks in its contribution guide. Mock providers keep tests free.
