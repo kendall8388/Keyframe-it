@@ -451,13 +451,13 @@ export function Timeline() {
               />
             </label>
             <span className="tl-transport">
-              <button className="mini" disabled={mode !== 'animate'} onClick={() => setPlayhead(0)} title="First frame">⏮</button>
-              <button className="mini" disabled={mode !== 'animate'} onClick={() => jumpKey(-1)} title="Previous keyframe">⏪</button>
-              <button className="mini" disabled={mode !== 'animate'} onClick={() => stepFrame(-1)} title="Previous frame">◁</button>
-              <button className="mini" onClick={() => setPlaying(!playing)} disabled={mode !== 'animate'} title="Play / pause (Space)">{playing ? '⏸' : '▶'}</button>
-              <button className="mini" disabled={mode !== 'animate'} onClick={() => stepFrame(1)} title="Next frame">▷</button>
-              <button className="mini" disabled={mode !== 'animate'} onClick={() => jumpKey(1)} title="Next keyframe">⏩</button>
-              <button className="mini" disabled={mode !== 'animate'} onClick={() => anim && setPlayhead(anim.duration)} title="Last frame">⏭</button>
+              <button className="mini" disabled={mode !== 'animate'} onClick={() => setPlayhead(0)} aria-label="First frame" title="First frame">⏮</button>
+              <button className="mini" disabled={mode !== 'animate'} onClick={() => jumpKey(-1)} aria-label="Previous keyframe" title="Previous keyframe">⏪</button>
+              <button className="mini" disabled={mode !== 'animate'} onClick={() => stepFrame(-1)} aria-label="Previous frame" title="Previous frame">◁</button>
+              <button className="mini" onClick={() => setPlaying(!playing)} disabled={mode !== 'animate'} aria-label={playing ? 'Pause' : 'Play'} title="Play / pause (Space)">{playing ? '⏸' : '▶'}</button>
+              <button className="mini" disabled={mode !== 'animate'} onClick={() => stepFrame(1)} aria-label="Next frame" title="Next frame">▷</button>
+              <button className="mini" disabled={mode !== 'animate'} onClick={() => jumpKey(1)} aria-label="Next keyframe" title="Next keyframe">⏩</button>
+              <button className="mini" disabled={mode !== 'animate'} onClick={() => anim && setPlayhead(anim.duration)} aria-label="Last frame" title="Last frame">⏭</button>
             </span>
             <TimeReadout fps={FPS} />
             <button
