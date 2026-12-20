@@ -1,31 +1,28 @@
 // Generate public/llms-full.txt: llms.txt plus the full text of every static content
-// page, in one fetch. AI crawlers (GPTBot, ClaudeBot, PerplexityBot) execute zero
-// JavaScript, so this is the only way they see the whole product in one pass — and
-// generating it means it can never drift from the pages it summarizes.
+// page and references for interactive tools. The sitemap drives both files so
+// clients without JavaScript can discover all public routes.
 //
 // Runs as part of `npm run build` (prebuild hook).
 import { readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 
+import { APPLICATIONS, ORIGIN } from './site-schema.mjs'
+
 const PUBLIC = join(process.cwd(), 'public')
-const PAGES = [
-  ['contribute.html', 'https://www.keyframe.it.com/contribute'],
-  ['updates.html', 'https://www.keyframe.it.com/updates'],
-  ['showcase.html', 'https://www.keyframe.it.com/showcase'],
-  ['spine-alternative.html', 'https://www.keyframe.it.com/spine-alternative'],
-  ['pixi-spine.html', 'https://www.keyframe.it.com/pixi-spine'],
-  ['slot-symbol-animation.html', 'https://www.keyframe.it.com/slot-symbol-animation'],
-]
-for (const group of ['examples', 'guides']) {
-  const entries = JSON.parse(readFileSync(`content/${group}.json`, 'utf8'))
-  const directory = group === 'guides' ? 'learn' : 'examples'
-  PAGES.push([`${directory}.html`, `https://www.keyframe.it.com/${directory}`])
-  for (const entry of entries) PAGES.push([`${directory}/${entry.id}.html`, `https://www.keyframe.it.com/${directory}/${entry.id}`])
-}
+const sitemap = readFileSync(join(PUBLIC, 'sitemap.xml'), 'utf8')
+const pages = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => {
+  const { pathname, origin } = new URL(url)
+  if (origin !== ORIGIN) throw Error('Unexpected sitemap origin')
+  const app = APPLICATIONS.find(a => a.path === pathname)
+  const file = pathname === '/' ? 'index.html' : pathname === '/player' ? 'player.html' : join(PUBLIC, pathname + (app ? '/index.html' : '.html'))
+  const html = readFileSync(file, 'utf8')
+  const title = (html.match(/<title>([^<]+)<\/title>/)?.[1] || pathname).replaceAll('&amp;', '&')
+  return { url, title, html, app }
+})
 
 /** Crude but sufficient HTML -> text: keep headings/list structure, drop markup. */
 function pageText(html) {
-  const body = html.split('<main>')[1]?.split('</main>')[0] ?? html
+  const body = html.split(/<main\b[^>]*>/i)[1]?.split('</main>')[0] ?? html
   return body
     .replace(/<style[\s\S]*?<\/style>/gi, '')
     .replace(/<script[\s\S]*?<\/script>/gi, '')
@@ -34,6 +31,7 @@ function pageText(html) {
     .replace(/<li[^>]*>/gi, '\n- ')
     .replace(/<\/(p|div|ul|ol|tr|h1|h2|li|pre)>/gi, '\n')
     .replace(/<td[^>]*>|<th[^>]*>/gi, ' | ')
+    .replace(/<br\s*\/?>|<\/a>|<\/span>/gi, ' ')
     .replace(/<[^>]+>/g, '')
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
@@ -41,18 +39,20 @@ function pageText(html) {
     .replace(/\n{3,}/g, '\n\n')
 }
 
-const parts = [readFileSync(join(PUBLIC, 'llms.txt'), 'utf8').trim()]
-parts.push('\n\n---\n\n# Full page content\n')
-parts.push(
-  'The sections below are the complete text of the site\'s content pages, inlined so an\n' +
-  'assistant can answer questions about Keyframe.it from a single fetch.\n',
-)
-for (const [file, url] of PAGES) {
-  const html = readFileSync(join(PUBLIC, file), 'utf8')
-  const title = html.match(/<title>([^<]+)<\/title>/)?.[1] ?? file
-  parts.push(`\n---\n\n# ${title}\nSource: ${url}\n\n${pageText(html)}\n`)
+const summaryPath = join(PUBLIC, 'llms.txt')
+const marker = '## Public page index'
+const summary = readFileSync(summaryPath, 'utf8').split(marker)[0].trimEnd()
+const index = pages.map(({title,url}) => `- [${title}](${url})`).join('\n')
+const short = summary + '\n\n' + marker + '\n\n' + index + '\n'
+writeFileSync(summaryPath, short)
+const parts = [short, '\n---\n\n# Public pages and tool references\n']
+for (const { title, url, html, app } of pages) {
+  // Use app descriptions and the complete guides below instead of hidden dialogs and form defaults.
+  const reference = app ? [app.description, ...app.features.map(f => '- ' + f), 'Guide: ' + ORIGIN + '/docs/' + app.slug].join('\n') : ''
+  const body = app && app.path !== '/' ? reference : [reference, pageText(html)].filter(Boolean).join('\n\n')
+  parts.push(`\n---\n\n# ${title}\nSource: ${url}\n\n${body}\n`)
 }
 
 const out = parts.join('\n')
 writeFileSync(join(PUBLIC, 'llms-full.txt'), out)
-console.log(`llms-full.txt: ${(out.length / 1024).toFixed(1)} KB (llms.txt + ${PAGES.length} pages)`)
+console.log(`llms-full.txt: ${(out.length / 1024).toFixed(1)} KB (llms.txt + ${pages.length} pages)`)

@@ -116,6 +116,17 @@
           <label class="check"><input id="clipLoop" type="checkbox">Loop this clip</label>
           <div class="btns"><button class="btn primary" id="bClipApply">Apply clip</button><button class="btn" id="bClipReset">Reset clip edits</button></div>
           <div class="clip-filmstrip" id="clipFrames" aria-label="Playback frame thumbnails"></div><p class="hint" id="clipThumbNote"></p>
+          <div class="btns"><button class="btn" id="frameEarlier">← Earlier</button><button class="btn" id="frameLater">Later →</button><button class="btn" id="frameRestore">Original order</button></div>
+          <label class="check"><input type="checkbox" id="sheetOnion">Ghost adjacent frames when paused</label>
+          <h2>Foot placement</h2>
+          <div class="grid2"><label class="field">Offset X (px)<input id="offsetX" type="number" step="1"></label><label class="field">Offset Y (px)<input id="offsetY" type="number" step="1"></label></div>
+          <div class="btns"><button class="btn" id="alignFrame">Align frame</button><button class="btn" id="alignLoop">Match ends</button></div>
+          <p class="hint" id="loopHint"></p>
+          <div id="stridePanel">
+            <h2>Movement</h2>
+            <div class="grid2"><label class="field">Stride (px/cycle)<input id="stridePx" min="0" type="number" step="0.1"></label><label class="field">Travel speed (%)<input id="travelPct" min="0" max="300" type="number" step="1"></label></div>
+            <button class="btn" id="setStride">Apply movement</button><p class="hint" id="strideHint"></p>
+          </div>
           <p id="clipCurrent" class="hint"></p><label class="field">Hold this source frame (milliseconds)<input id="clipHold" type="number" min="10" max="60000" step="10" value="100"></label><button class="btn" id="bClipHold">Apply frame hold</button>
         </div>
         <div data-tab="boxes" class="card">
@@ -152,6 +163,7 @@
             <select id="selFormat"><option value="sheet">Sprite sheet + JSON (Aseprite-style)</option><option value="godot">Godot 4 (SpriteFrames + scene)</option><option value="unity">Unity (sliced sheet + clips)</option><option value="gm">GameMaker (strips + GML)</option><option value="frames">PNG frames</option><option value="spine">Spine skeleton (JSON + atlas)</option></select>
           </label>
           <p class="hint" id="fmtNote"></p>
+          <div class="check-report"><button class="btn" id="checkClips">Check game readiness</button><p class="hint" id="checkSummary" role="status"></p><div id="checkDetails"></div></div>
           <div id="exportEstimate" class="export-estimate" role="status" aria-live="polite"></div>
           <label class="check"><input type="checkbox" id="cExpFx" checked>Include dust, debris &amp; sparks</label>
           <label class="check"><input type="checkbox" id="cBoxes">Show hit and hurt boxes on the stage</label>
@@ -316,9 +328,14 @@
         </div>
         <div data-tab="describe" class="card" id="aiCard">
           <h2>Describe a move</h2>
-          <label class="field" for="aiText"><span>What should the character do?</span><textarea id="aiText" rows="3" placeholder="A spinning overhead sword slam that lands in a low crouch"></textarea></label>
+          <label class="field" for="aiText"><span>What should the character do?</span><textarea maxlength="1200" id="aiText" rows="3" placeholder="A spinning overhead sword slam that lands in a low crouch"></textarea></label>
+          <div id="falOptions">
+            <label class="field">Model<select id="falModel"><option value="google/gemini-3.8-flash">Gemini 3.8 Flash</option><option value="anthropic/claude-sonnet-5.5">Claude Sonnet 5.5</option></select></label>
+            <label class="field">Your fal.ai API key<input id="falKey" type="password" autocomplete="off" placeholder="Paste a key for this draft"></label>
+            <p class="hint">Optional paid request. Draft sends your description and rig instructions through <a href="https://fal.ai/models/openrouter/router" target="_blank" rel="noopener">fal.ai</a>. Your artwork stays here. The key clears on submit. Stopping may still incur charges.</p>
+          </div>
           <div class="btns"><button class="btn primary" id="bAi">Draft keyframes</button><button class="btn" id="bAiStop" hidden>Stop</button></div>
-          <p class="note" id="aiNote">Claude drafts the keys; you refine them by dragging joints.</p>
+          <p class="note" id="aiNote" role="status">Refine the draft by dragging joints or undo to discard it.</p>
         </div>
       </div>
 
@@ -327,8 +344,19 @@
         <div data-tab="arena" class="card">
           <h2>Arena</h2>
           <div class="field"><span>Stage</span><div class="seg" id="segArena"><button data-v="room" aria-pressed="true">Training room</button><button data-v="platforms" aria-pressed="false">Platforms</button><button data-v="topdown" aria-pressed="false">Top-down</button></div></div>
-          <label class="check"><input type="checkbox" id="cRival">Sparring partner: a copy of your character that fights back</label>
+          <label class="check"><input type="checkbox" id="cRival">Sparring partner</label>
+          <label class="field">Opponent<select id="opponent"><option value="">Mirror match</option></select></label>
+          <p class="hint" id="opponentNote" role="status"></p>
           <p class="hint" id="arenaHint"></p>
+        </div>
+        <div data-tab="arena" class="card">
+          <h2>Combat lab</h2>
+          <div class="field"><span>Match speed</span><div class="seg" id="matchSpeed"><button data-rate="0.25" aria-pressed="false">¼×</button><button data-rate="0.5" aria-pressed="false">½×</button><button data-rate="1" aria-pressed="true">1×</button></div></div>
+          <div id="combatTimeline" aria-label="Current move timing"></div>
+          <p class="hint" id="combatNote"></p>
+          <div class="grid2"><label class="field">Opener<select id="comboFirst"></select></label><label class="field">Follow-up<select id="comboNext"></select></label></div>
+          <div class="btns"><button class="btn" id="tryCombo">Try combo</button><button class="btn" id="tryDodge">Dodge</button><button class="btn" id="instantReplay">Instant replay</button></div>
+          <p class="hint" id="matchNote" role="status"></p>
         </div>
         <div data-tab="controls" class="card">
           <h2>Controls</h2>
@@ -398,8 +426,10 @@
 <dialog id="dlgGridImport" class="dlg grid-import" aria-labelledby="gridImportTitle">
   <div class="dlg-head"><h2 id="gridImportTitle">Slice a PNG sprite sheet</h2><button class="tbtn" id="bGridClose" aria-label="Close importer">×</button></div>
   <p class="hint">Choose a grid, then name its clips. Your current character stays open until you import.</p>
+  <label class="field">Suggested grids<select id="gridGuess"></select></label>
   <div class="grid-settings"><label class="field">Columns<input id="gridCols" type="number" min="1" value="4"></label><label class="field">Rows<input id="gridRows" type="number" min="1" value="1"></label><label class="field">Margin (px)<input id="gridMargin" type="number" min="0" value="0"></label><label class="field">Spacing (px)<input id="gridGap" type="number" min="0" value="0"></label><label class="field">Frame rate<input id="gridFps" type="number" min="1" max="120" value="12"></label></div>
   <div class="sheet-canvas-wrap"><canvas id="gridPreview" aria-label="Numbered sprite grid preview"></canvas></div><p class="note" id="gridNote" role="status"></p>
+  <div class="grid-watch"><canvas id="gridWatch" width="112" height="112" aria-label="Animation preview"></canvas><label class="field">Preview clip<select id="gridWatchClip"></select><span id="gridBlanks"></span></label><button id="gridPause" class="btn">Pause</button></div>
   <p class="hint">Animation name · first cell · last cell · direction · loop</p><div id="gridClips"></div>
   <div class="btns"><button class="btn" id="bGridRows">Make one clip per row</button><button class="btn" id="bGridAdd">Add clip</button><button class="btn primary" id="bGridCreate">Import character</button></div>
 </dialog>
@@ -426,6 +456,7 @@
   </div>
   <input type="file" id="fProj" accept=".json,application/json" hidden>
 </dialog>
+<script src="js/app/rival.js"></script>
 <script src="js/data/golem.js"></script>
 <script src="js/core/util.js"></script>
 <script src="js/core/sprite.js"></script>
@@ -467,6 +498,9 @@
 <script src="js/app/zoom.js"></script>
 <script src="js/app/workflow.js"></script>
 <script src="js/app/sheet-tools.js"></script>
+<script src="js/app/cleanup.js"></script>
+<script src="js/app/combat.js"></script>
+<script src="js/app/checks.js"></script>
 <script src="js/app/grid-import.js"></script>
 <script src="js/app/export-preview.js"></script>
 <script src="js/app/agent.js"></script>

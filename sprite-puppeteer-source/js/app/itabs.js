@@ -20,7 +20,7 @@ function syncITabs() {
   for (const c of document.querySelectorAll('#inspector .card[data-tab]')) c.classList.toggle('itab-off', !!cur && c.dataset.tab !== cur);
 }
 /* open a group from code (for example after a load that needs the Sprite card) */
-function showITab(id) { if (id !== 'boxes' && typeof BOX_TOOL === 'object') { BOX_TOOL.armed = false; BOX_TOOL.drag = null; $('bDrawBox').setAttribute('aria-pressed', 'false'); } if ((id === 'boxes' || id === 'clips') && APP.S) { seek(studio.t); if (id === 'boxes') { SET.boxes = true; $('cBoxes').checked = true; } } ITAB_CUR[APP.mode] = id; try { localStorage.setItem('sp-itabs', JSON.stringify(ITAB_CUR)); } catch (e) { } syncITabs(); }
+function showITab(id) { if (id !== 'boxes' && typeof BOX_TOOL === 'object') { BOX_TOOL.armed = false; BOX_TOOL.drag = null; $('bDrawBox').setAttribute('aria-pressed', 'false'); } if ((id === 'boxes' || id === 'clips') && APP.S) { seek(studio.t); if (id === 'boxes') { SET.boxes = true; $('cBoxes').checked = true; } } ITAB_CUR[APP.mode] = id; try { if (!window.sparringOnly) localStorage.setItem('sp-itabs', JSON.stringify(ITAB_CUR)); } catch (e) { } syncITabs(); }
 $('itabs').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; showITab(b.dataset.t); $('inspector').scrollTop = 0; });
 $('itabs').addEventListener('keydown', e => {
   if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;

@@ -120,5 +120,5 @@ function applyTouchUps(A) {
   const inner = A.pose;
   return Object.assign({}, A, { touched: T, pose(t, I) { const P = inner(t, I); const off = touchOffset(T, t); for (const k in off) P[k] = (P[k] ?? 0) + off[k]; return P; } });
 }
-function saveCustomLocal() { try { localStorage.setItem('sprite-puppeteer:custom', JSON.stringify({ custom: CUSTOM.list, touch: TOUCH })); } catch (e) { } }
+function saveCustomLocal() { if (window.sparringOnly) return; try { localStorage.setItem('sprite-puppeteer:custom', JSON.stringify({ custom: CUSTOM.list, touch: TOUCH })); } catch (e) { } }
 try { const s = JSON.parse(localStorage.getItem('sprite-puppeteer:custom') || 'null'); if (s) { if (Array.isArray(s.custom)) CUSTOM.list = s.custom; if (s.touch) Object.assign(TOUCH, s.touch); } } catch (e) { }

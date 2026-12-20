@@ -286,7 +286,7 @@ function makeFlipAnim(set, id, mv, direction = FLIP.dir) {
   const lifts = () => { const s = flipCur(); return s && s.anims[id] ? flipLifts(s, id) : []; };
   A.pose = t => { const l = lifts(); return { y: -(l[sourceFrame(A, flipIndex(A, t))] || 0) / U }; };
   if (Math.max(0, ...flipLifts(set, id)) > 2) A.airborne = t => (lifts()[sourceFrame(A, flipIndex(A, t))] || 0) > 2;
-  if (FLIP_SPEED[id]) A.move = () => FLIP_SPEED[id] * GOLEM_BH / A.dur;   // body heights per cycle → golem units a second
+  if (FLIP_SPEED[id]) A.move = () => travelDistance(set, id) / U / A.dur;   // body heights per cycle → golem units a second
   A.events = flipEvents(set, id, n, fps, a.notes, A.flip.proj);
   return applyAnimationEvents(applySheetPlan(A, set, id, row), direction);
 }
@@ -353,7 +353,8 @@ function flipProjState(ctl, A, set, rd, te) {
   const fps = A.flip.fps, tr = frameTime(A, P.rel), tc = P.back != null ? frameTime(A, P.back) : A.dur + 1e-6;
   if (te < tr - 1e-6 || te >= tc) return null;
   const u = clamp((te - tr) / (tc - tr), 0, 1), rl = flipReleaseLocal(set, A.flip.id, rd.row, P.sourceRel ?? P.rel), [px, py] = flipPivot(set, A.flip.id);
-  const sx = rd.mirror ? Math.round(ctl.place.x + px) - 1 - rl[0] : Math.round(ctl.place.x - px) + rl[0], sy = Math.round(ctl.place.y - py) + rl[1];
+  const [dx,dy] = sheetOffset(A,P.rel,flipWant(ctl));
+  const sx = dx + (rd.mirror ? Math.round(ctl.place.x + px) - 1 - rl[0] : Math.round(ctl.place.x - px) + rl[0]), sy = Math.round(ctl.place.y - py) + rl[1]+dy;
   let [vx, vy] = dirVec(rd.want);
   if (flipAdj(set).side) { vx = Math.sign(vx) || (ctl.face < 0 ? -1 : 1); vy = 0; } else vy *= 0.75;   // top-down depth is foreshortened
   const R = APP.S.body.h * FLIP_THROW, d = P.back != null ? R * Math.sin(Math.PI * u) : R * 2.2 * u;
@@ -373,6 +374,7 @@ function flipScene(buf, ctl, env) {
   if (A !== ctl._pa || ctl.te < (ctl._pt ?? -1) - 1e-6) ctl._pn = (ctl._pn || 0) + 1;   // a new swing, throw or loop
   ctl._pa = A; ctl._pt = ctl.te;
   const rd = flipResolveLook(set, A.flip.id, flipWant(ctl)), i = flipIndex(A, ctl.te), f = flipRaw(set, A.flip.id, rd.row, sourceFrame(A, i)), alpha = P.alpha == null ? 1 : P.alpha;
+  if (ctl === studio.ctl && !studio.playing && !env.export && $('sheetOnion').checked) drawSheetGhosts(buf, ctl, rd, i);
   if (env.shadow && alpha > 0 && !A.projectile) {
     const B = S.body, lift = flipLiftOf(set, f), k = clamp(1 - lift / (B.h * 0.55), 0.35, 1);
     ellipse(buf, ctl.place.x, ctl.place.y - 0.5, B.w * 0.42 * k, Math.max(2, B.h * (flipAdj(set).side ? 0.03 : 0.07) * k), pack(0, 0, 0), 0.45 * k);
@@ -383,7 +385,8 @@ function flipScene(buf, ctl, env) {
   if (pj && pj.behind) drawProj();
   if (f && f.bb && alpha > 0) {
     const [px, py] = flipPivot(set, A.flip.id), lift = A.projectile && !env.export ? Math.round(S.body.h * 0.55) : 0;   // a projectile previews in the air
-    const o = flipBlit(buf, f, ctl.place.x, ctl.place.y - lift, px, py, rd.mirror, alpha, env.tint);
+    const [dx, dy] = sheetOffset(A, i, flipWant(ctl));
+    const o = flipBlit(buf, f, ctl.place.x + dx, ctl.place.y + dy - lift, px, py, rd.mirror, alpha, env.tint);
     ctl.lastFlip = { A, f, set, i, ox: o.ox, oy: o.oy, mx: o.mx, mirror: rd.mirror, proj: null };
   }
   if (pj && !pj.behind) drawProj();
@@ -454,7 +457,7 @@ async function flipLoadStyle(style, append = false) {
 }
 /* the idle frame as a still sprite: it sizes the stage, scales the effects and names the character */
 function flipPoster() {
-  const set = flipCur(), id = flipIdle(set), f = flipRaw(set, id, canonRow(set), 0);
+  const set = flipCur(), id = flipIdle(set), f = flipRaw(set, id, flipResolveLook(set,id,canonRow(set)).row, 0);
   if (!f || !f.bb) throw new Error('The idle frame is empty.');
   const c = document.createElement('canvas'); c.width = f.w; c.height = f.h; const x = c.getContext('2d'); const im = x.createImageData(f.w, f.h); new Uint32Array(im.data.buffer).set(f.u32); x.putImageData(im, 0, 0);
   return c;

@@ -17,6 +17,9 @@ function sheetPlan(set, id, row) {
   const candidate = e.order || L.playbacks?.[row], order = ['forward', 'reverse', 'pingpong', 'pingpong_reverse'].includes(candidate) ? candidate : 'forward';
   if (order === 'reverse' || order === 'pingpong_reverse') sequence.reverse();
   if (order.startsWith('pingpong') && sequence.length > 2) sequence = sequence.concat(sequence.slice(1, -1).reverse());
+  // Preserve repeated frame references (including ping-pong) when dragging thumbnails.
+  if (Array.isArray(e.sequence) && e.sequence.length === sequence.length &&
+      e.sequence.every(i => Number.isInteger(i) && i >= start && i <= end)) sequence = e.sequence.slice();
   const durations = sequence.map(i => { const ms = +(e.holds?.[i] ?? L.durations?.[row]?.[i]); return Number.isFinite(ms) && ms > 0 ? ms : 1000 / (a.fps || FLIP.fps); });
   let total = 0; const starts = durations.map(ms => { const t = total; total += ms / 1000; return t; });
   return { sequence, durations, starts, total, order, start, end, n, row };
@@ -51,7 +54,7 @@ function frameEdit(A, index, dir) {
   const rd = flipResolveLook(flipCur(), A.id, dir || FLIP.dir); if (!rd.mirror) return;
   const data = edits[frameEditKey(A, index, rd.row)]; if (!data) return;
   const mirror = b => [-b[0] - b[2], b[1], b[2], b[3]];
-  return { ...data, ...(data.hurt ? { hurt: mirror(data.hurt) } : {}), ...(data.hit ? { hit: data.hit.map(mirror) } : {}), ...(data.events ? { events: data.events.map(e => ({ ...e, x: -(e.x || 0) })) } : {}) };
+  return { ...data, ...(data.shift ? { shift: [-data.shift[0], data.shift[1]] } : {}), ...(data.hurt ? { hurt: mirror(data.hurt) } : {}), ...(data.hit ? { hit: data.hit.map(mirror) } : {}), ...(data.events ? { events: data.events.map(e => ({ ...e, x: -(e.x || 0) })) } : {}) };
 }
 function applyAnimationEvents(A, dir) {
   const base = A.events.slice(); A.events = [];

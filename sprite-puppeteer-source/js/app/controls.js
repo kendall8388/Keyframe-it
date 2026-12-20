@@ -4,6 +4,13 @@
 function setMode(m) {
   if (typeof BOX_TOOL === 'object') { BOX_TOOL.armed = false; BOX_TOOL.drag = null; $('bDrawBox').setAttribute('aria-pressed', 'false'); }
   if (APP.mode === 'play' && m !== 'play' && typeof arenaLeave === 'function') arenaLeave();
+  if (m !== 'play' && typeof COMBAT === 'object') {
+    COMBAT.frames = []; COMBAT.replay = null;
+    if (rivalFrame || $('opponent').value) {
+      ++rivalLoad; rivalFrame?.remove(); rivalFrame = null;
+      $('opponent').value = ''; ARENA.guest = null; ARENA.rival = null;
+    }
+  }
   APP.mode = m; SET.mode = m; saveSettings(); document.body.dataset.mode = m;
   document.querySelectorAll('.modes button').forEach(b => b.setAttribute('aria-selected', b.dataset.mode === m ? 'true' : 'false'));
   $('panel-animate').hidden = m !== 'animate'; $('panel-rig').hidden = m !== 'rig'; $('panel-play').hidden = m !== 'play'; $('panel-edit').hidden = m !== 'edit';

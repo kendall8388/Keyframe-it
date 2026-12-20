@@ -41,7 +41,7 @@ js/app/             the interface
   history.js        undo and redo
   editor.js         Edit tab: pose by dragging joints, keys, touch-ups, onion skin, motion paths
   pixels.js         pixel fixes painted onto single frames
-  ai.js             "Describe a move" (asks Claude for keyframes; works on claude.ai)
+  ai.js             "Describe a move" (optional fal.ai key or Claude host)
   face.js           blinks, open mouths, winces and swap-art layers
   outfits.js        outfits (saved layer sets), recolours and the all-looks export
   views.js          side, front, back and ¾ views; 4- and 8-direction export
@@ -80,7 +80,7 @@ The **Edit** tab poses any frame by dragging the coloured joints.
 - On built-in moves a drag records a touch-up that blends into the frames around it. Use **Copy as a new move** to take a built-in move apart freely.
 - **Mirror** flips a pose left to right (front-facing art). **Swap sides** exchanges left and right limbs (side-view cycles).
 - Onion skin and motion paths help you spot pops and bad arcs. Undo and redo cover rig, paint and edit changes (Ctrl+Z, Ctrl+Shift+Z).
-- **Describe a move** asks Claude to draft keyframes from a sentence. It needs the tool running on claude.ai; opened from this folder the button stays off.
+- **Describe a move** drafts keyframes from a sentence. Use your own fal.ai key for a paid request or the built-in Claude host on claude.ai. Only text and pose channels are submitted.
 
 Your moves and touch-ups are kept in this browser and saved inside rig files.
 

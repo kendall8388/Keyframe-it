@@ -241,6 +241,26 @@ body[data-mode="edit"] .stylebar{display:none}
 .clip-filmstrip{display:flex;gap:6px;overflow-x:auto;padding:10px 0;max-width:100%}
 .clip-filmstrip button{flex:0 0 66px;border:1px solid var(--line);border-radius:7px;background:var(--panel-2);padding:4px;cursor:pointer;display:grid;justify-items:center;font-size:9px}
 .clip-filmstrip button[aria-current=true]{border-color:var(--accent);background:var(--accent-soft)}
+.grid-watch{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:var(--panel-2);border-radius:12px}
+.grid-watch .field{flex:1;min-width:110px;margin:0}.grid-watch canvas{image-rendering:pixelated;max-width:30%;height:auto}
+#gridBlanks{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+#sheetOnion{margin-block:10px}
+#stridePanel,#loopHint,#clipCurrent,#combatNote,#falOptions{margin-block:12px}
+#alignFrame,#alignLoop,#setStride,#bClipHold{margin-top:8px}
+#falKey{width:100%;padding:9px;border:1px solid var(--line);background:var(--panel-2);border-radius:7px}
+#falOptions a{color:var(--accent)}
+#clipFrames button{cursor:grab}#clipFrames button:active{cursor:grabbing}
+#combatTimeline{position:relative;display:flex;height:12px;margin:16px 0 8px;background:var(--line);border-radius:5px}
+#combatTimeline span{background:var(--line-2)}
+#combatTimeline span[title=Startup]{background:#e6a232}
+#combatTimeline span[title=Active]{background:#e5573d}
+#combatTimeline span[title=Recovery]{background:#5094bd}
+#combatTimeline:after{content:"";background:var(--ink);position:absolute;top:-4px;bottom:-4px;width:2px;left:var(--frame);box-shadow:0 0 0 1px var(--panel)}
+#comboFirst,#comboNext,#opponent,#gridWatchClip,.grid2 .field{min-width:0;max-width:100%}
+.check-report{margin:12px 0;padding:10px;border-radius:10px;background:var(--panel-2)}
+#checkDetails{max-height:170px;overflow:auto}
+#checkDetails button{display:block;width:100%;text-align:left;padding:8px 2px;border:0;background:none;border-top:1px solid var(--line);font-size:12px;color:var(--ink);cursor:pointer}
+#checkDetails button:hover{text-decoration:underline}
 .clip-filmstrip canvas{image-rendering:pixelated}.box-numbers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .field input[type=number]{width:100%;min-width:0;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2)}
 .export-choices{max-height:220px;overflow-y:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:10px 0}.export-choices label{overflow-wrap:anywhere}

@@ -42,6 +42,11 @@ The core Keyframe.it editor runs in a modern browser for game developers and 2D 
   pixel-art sprites: rig one image or play drawn sprite sheets (side, isometric, top-down,
   up to 8 directions), play-test in an arena, export sheet+JSON, Godot, Unity, GameMaker,
   PNG frames, Spine and GIF. Agents drive it through the same MCP server (puppeteer_* tools).
+  Slice PNG sheet suggests grids and previews clips. Clips supports reordering, ghosts,
+  foot alignment and stride tuning. Play offers saved opponents, combo tests, timing and replay.
+  Export checks directions, blank frames, pivot jumps, loops and hitboxes. Edit → Describe
+  drafts editable rigged moves through a paid fal.ai key. Agents should use moveGuide and
+  createMove directly. Never request API keys in chat or put them in project files.
   The two tools are connected: the editor's Menu → Send to Sprite Puppeteer renders your
   clips as sprite sheets and opens them there as a character; Sprite Puppeteer's
   Export → Open in Keyframe.it brings a rigged sprite into the editor as bones and clips
@@ -83,7 +88,7 @@ The core Keyframe.it editor runs in a modern browser for game developers and 2D 
 
 ## Pricing
 
-Free to use in the browser. Optional AI features use the user's own Anthropic API key (billed to them); donations are optional.
+Free to use in the browser. Optional AI features use the visitor’s own Anthropic or fal.ai key and may incur provider charges. Donations are optional.
 
 ## MCP server (easiest setup for MCP clients)
 
@@ -575,3 +580,39 @@ an optional self-check where the model looks at frames of its own result).
 - Sprite Puppeteer (pixel-art sprites, rigged or sprite-sheet): https://www.keyframe.it.com/sprite-puppeteer
 - MeshForge (image/prompt → 3D model → rig → sprite sheets, bring your own fal.ai key): https://www.keyframe.it.com/meshforge
 - Live demo deep links: https://www.keyframe.it.com/?example=noir (also: monkey, cat, gem, coin, seven, bell, cherry)
+
+## Public page index
+
+- [Keyframe.it — Runtime Player](https://www.keyframe.it.com/player)
+- [Help build the Studio · Keyframe.it Studio](https://www.keyframe.it.com/contribute)
+- [What’s new · Keyframe.it Studio](https://www.keyframe.it.com/updates)
+- [Made with the Studio · Keyframe.it Studio](https://www.keyframe.it.com/showcase)
+- [Feedback for the Studio · Keyframe.it Studio](https://www.keyframe.it.com/feedback)
+- [Keyframe.it Studio — 2D animation, pixel art, sprites and 3D characters for games](https://www.keyframe.it.com/)
+- [The Keyframe Crew · Keyframe.it Studio](https://www.keyframe.it.com/crew)
+- [Free Spine Alternative in the Browser — Keyframe.it](https://www.keyframe.it.com/spine-alternative)
+- [Author pixi-spine Animations Free in the Browser — Keyframe.it](https://www.keyframe.it.com/pixi-spine)
+- [Slot Symbol Animation Tool — Idle, Win & Destroy Clips Free — Keyframe.it](https://www.keyframe.it.com/slot-symbol-animation)
+- [Animation examples you can make your own · Keyframe.it Studio](https://www.keyframe.it.com/examples)
+- [Learn game art and animation · Keyframe.it Studio](https://www.keyframe.it.com/learn)
+- [Sprite Puppeteer — rig, animate and play-test pixel-art sprites](https://www.keyframe.it.com/sprite-puppeteer)
+- [MeshForge — image to 3D model, rigged, animated and turned into sprites](https://www.keyframe.it.com/meshforge)
+- [PixelForge — turn pictures and animations into pixel art](https://www.keyframe.it.com/pixelforge)
+- [Docs · Keyframe.it Studio](https://www.keyframe.it.com/docs)
+- [Keyframe.it docs · Keyframe.it Studio](https://www.keyframe.it.com/docs/keyframe-it)
+- [Sprite Puppeteer docs · Keyframe.it Studio](https://www.keyframe.it.com/docs/sprite-puppeteer)
+- [MeshForge docs · Keyframe.it Studio](https://www.keyframe.it.com/docs/meshforge)
+- [PixelForge docs · Keyframe.it Studio](https://www.keyframe.it.com/docs/pixelforge)
+- [FAQ · Keyframe.it Studio](https://www.keyframe.it.com/docs/faq)
+- [Breathing monkey — editable animation example · Keyframe.it Studio](https://www.keyframe.it.com/examples/monkey)
+- [Gem win animation — editable animation example · Keyframe.it Studio](https://www.keyframe.it.com/examples/gem)
+- [Coin animation pack — editable animation example · Keyframe.it Studio](https://www.keyframe.it.com/examples/coin)
+- [Cat character — editable animation example · Keyframe.it Studio](https://www.keyframe.it.com/examples/cat)
+- [Noir character — editable animation example · Keyframe.it Studio](https://www.keyframe.it.com/examples/noir)
+- [Cherry animation pack — editable animation example · Keyframe.it Studio](https://www.keyframe.it.com/examples/cherry)
+- [Give a character a breathing idle · Keyframe.it Studio](https://www.keyframe.it.com/learn/animate-a-character)
+- [Take a game symbol from Keyframe to PixiJS · Keyframe.it Studio](https://www.keyframe.it.com/learn/export-to-pixijs)
+- [Build and review an animation with an AI agent · Keyframe.it Studio](https://www.keyframe.it.com/learn/animate-with-an-agent)
+- [Turn a PNG sprite sheet into a Godot character · Keyframe.it Studio](https://www.keyframe.it.com/learn/sprite-sheet-to-godot)
+- [Give an animation one steady pixel-art palette · Keyframe.it Studio](https://www.keyframe.it.com/learn/pixel-art-animation)
+- [Render a 3D character into sprites for your game · Keyframe.it Studio](https://www.keyframe.it.com/learn/model-to-game-sprites)
