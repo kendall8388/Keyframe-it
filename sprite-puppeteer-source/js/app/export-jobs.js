@@ -26,6 +26,8 @@ async function runExportJob(fn, format = SET.format, show = true) {
   try {
     if (show) { $('exportProgress').value = 0; $('exportProgressText').textContent = job.label; dialog.showModal(); }
     if (typeof preflightExport === 'function') preflightExport(format);
+    const warnings = format === 'preview' ? 0 : checkGame(format);
+    if (warnings && show) toast(warnings + ' export warnings. Review them in Export.', 5000);
     await exportCheckpoint('Preparing frames…', 0, true);
     const result = await fn();
     checkExport();

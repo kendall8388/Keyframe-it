@@ -42,6 +42,7 @@ function playStart(id, blend = 0.12) {
   if (typeof ARENA === 'object') ARENA.swing++;
 }
 function trigger(id) {
+  if (COMBAT.replay) return;
   const st = play.state, c = play.ctl; if (!ANIM[id]) return;
   if (st === 'death' || st === 'assemble' || st === 'dissolve' || st === 'knockdown') return;
   if (INTERRUPT.has(id)) return playStart(id, 0.03);
@@ -131,9 +132,14 @@ function dummyHit(range, dir, c, push) {
   const sim = c.sim; for (let i = 0; i < 8; i++) sim.add({ type: 'rock', x: dm.x, y: dm.ground - dm.art.h * (0.3 + play.rng() * 0.5), vx: dir * (40 + play.rng() * 120) * U, vy: -(60 + play.rng() * 140) * U, s: 1 + Math.floor(play.rng() * 2), col: pack(126, 116, 102), age: 0, life: 1.1 });
 }
 function playTick(dt) {
+  if (COMBAT.replay) return drawReplay(dt);
+  const elapsed = dt;
+  dt *= COMBAT.rate;
   let step = dt;
   if (SET.stepped && !play.ctl.anim?.flip) { play.acc += dt; const f = 1 / SET.fps; if (play.acc < f) return; const n = Math.min(3, Math.floor(play.acc / f)); play.acc -= Math.floor(play.acc / f) * f; step = n * f; }
+  tickDodge(step);
   playLogic(step);
+  const shown = play.ctl.anim, frame = frameAt(shown,play.t);
   const c = play.ctl; let sh;
   if (typeof arenaOn === 'function' && arenaOn()) { if (ARENA.rival) rivalLogic(step); sh = arenaRender(); }
   else {
@@ -153,6 +159,7 @@ function playTick(dt) {
     vctx.fillStyle = p.big ? '#FFB060' : '#FFF1DA'; vctx.fillText(p.txt, p.x * s, y);
   }
   vctx.restore();
+  captureMatch(elapsed,shown,frame);
 }
 window.addEventListener('keydown', e => {
   if (e.target?.closest('dialog') || (e.target?.closest('button') && [' ', 'Enter'].includes(e.key))) return;

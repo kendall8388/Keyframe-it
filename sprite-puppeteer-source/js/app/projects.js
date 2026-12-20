@@ -25,7 +25,7 @@ const IDB = (() => {
 })();
 const PROJ = { id: null, name: '', sig: null, dirty: false, saving: false, savedAt: 0, ok: true, busy: false };
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { } };
+const lsSet = (k, v) => { if (window.sparringOnly) return; try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { } };
 const niceName = t => { const s = String(t || 'Character').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim(); return (s[0] || 'C').toUpperCase() + s.slice(1, 40); };
 const newProjectId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -118,7 +118,7 @@ function projectThumb() {
   } catch (e) { return ''; }
 }
 async function saveProjectNow(force) {
-  if (!APP.S || PROJ.busy || EXPORT_JOB) return false;
+  if (window.sparringOnly || !APP.S || PROJ.busy || EXPORT_JOB) return false;
   if (PROJ.saving) { await PROJ.pending; return saveProjectNow(force); }
   const rec = projectRecord(), sig = recordSig(rec);
   if (!force && sig === PROJ.sig) { PROJ.dirty = false; PROJ.ok = true; syncProjectChip(); return true; }
@@ -145,7 +145,7 @@ const markDirty = () => { if (PROJ.busy || EXPORT_JOB) return; PROJ.dirty = true
 setInterval(() => { if (!PROJ.dirty || PROJ.saving || PROJ.busy || EXPORT_JOB || Date.now() < (PROJ.retryAt || 0) || APP.mode === 'play' || (typeof EDIT !== 'undefined' && EDIT.drag) || (typeof PIXED !== 'undefined' && PIXED.down)) return; saveProjectNow(false); }, 2000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && PROJ.dirty) saveProjectNow(false); });
 window.addEventListener('beforeunload', event => {
-  if (!APP.S) return;
+  if (window.sparringOnly || !APP.S) return;
   let unsaved = PROJ.saving;
   try { unsaved = unsaved || recordSig(projectRecord()) !== PROJ.sig; } catch (_) { unsaved = PROJ.dirty; }
   if (unsaved) { event.preventDefault(); event.returnValue = ''; }

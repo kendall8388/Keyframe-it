@@ -135,16 +135,18 @@ function attackList() { return ANIMS.filter(A => A.events.some(e => (e.type === 
 function makeRival() {
   const d = APP.dims, c = makeCtl(31); c.face = -1; c.view = VIEWS.cur;
   c.place = SET.arena === 'topdown' ? { x: Math.round(d.W * 0.75), y: Math.round((tdBounds().y0 + d.ground) / 2) } : { x: Math.round(d.W * 0.72), y: d.ground };
-  c.anim = ANIM.idle;
+  c.anim = ARENA.guest?.moves.idle || ANIM.idle;
   return { ctl: c, state: 'idle', t: 0, stateT: 0, hp: 100, cd: 1.2, rng: mulberry(17), boxes: null, hitDone: new Set(), swing: 0 };
 }
 function rivalStart(id, blend = 0.12) {
-  const R = ARENA.rival, c = R.ctl, set = animsFor(c.view); if (!set[id]) return;
+  const R = ARENA.rival, c = R.ctl, set = ARENA.guest?.moves || animsFor(c.view);
+  if (!set[id] && ARENA.guest) { if (!R.hp) R.hp = 100; id = 'idle'; }
+  if (!set[id]) return;
   if (c.pose && blend > 0) { c.prevPose = { ...c.pose }; c.blendDur = blend; c.blendT = 0; } else c.prevPose = null;
   c.anim = set[id]; R.t = 0; R.stateT = 0; c.lastT = -1e-6; R.state = id; R.swing++;
 }
 function rivalLogic(dt) {
-  const R = ARENA.rival; if (!R) return; const c = R.ctl, p = play.ctl, B = APP.S.body, td = SET.arena === 'topdown';
+  const R = ARENA.rival; if (!R) return; if (ARENA.guest) return guestLogic(R, dt); const c = R.ctl, p = play.ctl, B = APP.S.body, td = SET.arena === 'topdown';
   useView(c.view);
   const A = c.anim, done = (!A.loop && R.t >= A.dur) || loopDone(A, R.state, R.stateT), dx = p.place.x - c.place.x, dy = td ? p.place.y - c.place.y : 0, dist = Math.abs(dx);
   const reach = B.w * 0.85, lined = !td || Math.abs(dy) < B.h * 0.08, playerDown = ['death', 'dissolve', 'assemble', 'knockdown'].includes(play.state);
@@ -181,7 +183,7 @@ function resolveArenaHits() {
   const Q = { ctl: R.ctl, boxes: R.boxes, swing: R.swing, done: R.hitDone, state: R.state, player: false };
   for (const [atk, def] of [[P, Q], [Q, P]]) {
     const rowOk = !td || Math.abs(atk.ctl.place.y - def.ctl.place.y) <= B.h * 0.12;
-    if (['death', 'dissolve', 'assemble'].includes(def.state)) continue;
+    if ((def.player && COMBAT.dodge > 0) || ['death', 'dissolve', 'assemble'].includes(def.state)) continue;
     for (const h of atk.boxes.hit) {
       if (!rowOk && h.type !== 'projectile') continue;
       const key = `${atk.swing}:${h.ev}`; if (atk.done.has(key) || !boxHit(h.box, def.boxes.hurt)) continue;
@@ -191,7 +193,8 @@ function resolveArenaHits() {
       const hpKey = def.player ? ARENA : R; hpKey.hp = Math.max(0, hpKey.hp - dmg);
       play.pops.push({ x: h.box[0] + h.box[2] / 2, y: h.box[1], txt: blocking ? `${dmg} · block` : String(dmg), age: 0, big: dmg >= 30 });
       def.ctl.place.x = clamp(def.ctl.place.x + dir * B.w * (blocking ? 0.05 : 0.14) * (h.push || 1), B.w * 0.45, APP.dims.W - B.w * 0.45);
-      const react = hpKey.hp <= 0 ? (ANIM.death ? 'death' : 'hurt') : !blocking && dmg >= 30 && ANIM.knockdown ? 'knockdown' : blocking ? null : 'hurt';
+      const moves = def.player ? ANIM : ARENA.guest?.moves || ANIM;
+      const react = hpKey.hp <= 0 ? (moves.death ? 'death' : 'hurt') : !blocking && dmg >= 30 && moves.knockdown ? 'knockdown' : blocking ? null : 'hurt';
       if (react) { if (def.player) playStart(react, 0.03); else rivalStart(react, 0.03); if (def.player && react === 'death') ARENA.hp = 0; }
       if (def.player && react === 'death') setTimeout(() => { ARENA.hp = 100; }, 2600);
       if (!def.player && react === 'death') { const cheer = ['celebrate', 'victory', 'cheer'].find(id => ANIM[id] && !ANIM[id].driven); if (cheer) play.queue = cheer; }
@@ -234,7 +237,7 @@ function drawBars() {
     vctx.fillStyle = '#2a2530'; vctx.fillRect(x, top, bw, bh); vctx.fillStyle = col; const w = bw * hp / 100; vctx.fillRect(right ? x + bw - w : x, top, w, bh);
     vctx.font = `600 ${11 * d}px 'Instrument Sans', sans-serif`; vctx.fillStyle = '#F1ECF7'; vctx.textAlign = right ? 'right' : 'left'; vctx.fillText(`${label} · ${Math.ceil(hp)}`, right ? x + bw : x, top + bh + 13 * d);
   };
-  vctx.save(); vctx.setTransform(1, 0, 0, 1, 0, 0); bar(pad, ARENA.hp, '#6ED39A', 'You', false); bar(W - pad - bw, ARENA.rival.hp, '#EC6E60', 'Sparring partner', true); vctx.restore();
+  vctx.save(); vctx.setTransform(1, 0, 0, 1, 0, 0); bar(pad, ARENA.hp, '#6ED39A', 'You', false); bar(W - pad - bw, ARENA.rival.hp, '#EC6E60', ARENA.guest ? $('opponent').selectedOptions[0].text.slice(0,24) : 'Sparring partner', true); vctx.restore();
 }
 /* draw every actor, farthest first, and take each one's boxes as it is drawn */
 function arenaRender() {
@@ -246,6 +249,7 @@ function arenaRender() {
   BUF.u32.fill(0); BUF.gn = 0;
   for (const it of items) {
     if (it.kind === 'dummy') { drawDummy(BUF, dm); continue; }
+    if (it.kind === 'rival' && ARENA.guest) { drawGuest(R); continue; }
     const c = it.ctl, isP = it.kind === 'player'; useView(c.view);
     c.te = isP ? play.t : R.t; c.pose = evalPose(c, c.te, SET.I);
     renderScene(BUF, c, { ...envPlay(), keep: true, dummy: null, tint: isP ? null : RIVAL_TINT });
@@ -278,6 +282,7 @@ function arenaReset() {
   $('arenaHint').textContent = (sheetTd ? `Arrow keys or WASD move in eight directions, drawn from the ${esc(flipCur().label.toLowerCase())} sheets.` : ARENA_HINT[SET.arena]) + (SET.arena === 'platforms' && !ARENA.jump ? ' This character has no jump, so the ledges are out of reach.' : '');
   $('segArena').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === SET.arena ? 'true' : 'false'));
   $('cRival').checked = !!SET.rival;
+  if (!window.sparringOnly) resetCombat();
 }
 $('segArena').querySelectorAll('button').forEach(b => b.onclick = () => { if (SET.arena === b.dataset.v) return; SET.arena = b.dataset.v; saveSettings(); arenaLeave(); setMode('play'); });
 $('cRival').onchange = e => { SET.rival = e.target.checked; saveSettings(); ARENA.rival = SET.rival ? makeRival() : null; ARENA.hp = 100; };

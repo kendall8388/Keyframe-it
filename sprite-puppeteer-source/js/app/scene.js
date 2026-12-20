@@ -12,7 +12,7 @@ try { const s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); if (s && 
 SET.v = 2;
 function syncAnimOpts() { ANIM_OPTS.hitStop = SET.hitStop; ANIM_OPTS.overshoot = SET.overshoot; }
 syncAnimOpts();
-function saveSettings() { try { localStorage.setItem(STORE_KEY, JSON.stringify({ ...SET, styles: VSEL })); } catch (e) { } }
+function saveSettings() { if (window.sparringOnly) return; try { localStorage.setItem(STORE_KEY, JSON.stringify({ ...SET, styles: VSEL })); } catch (e) { } }
 
 function pivot() { const B = APP.S.body; return [Math.round((B.x0 + B.x1) / 2), APP.S.ground]; }
 function stageDims(mode, cont) {

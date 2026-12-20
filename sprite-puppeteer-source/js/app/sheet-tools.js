@@ -6,7 +6,8 @@ frameBoxes = function (ctl, A, te) {
   const out = originalFrameBoxes(ctl, A, te), data = frameEdit(A, frameAt(A, te), A.flip ? flipWant(ctl) : undefined);
   if (ctl === studio.ctl && BOX_TOOL.drag?.box) { const kind = $('boxKind').value, b = BOX_TOOL.drag.box, box = [ctl.place.x + b[0], ctl.place.y + b[1], b[2], b[3]]; if (kind === 'hurt') out.hurt = box; else out.hit = [{ box, type: 'impact', ev: 0 }]; return out; }
   if (!data) return out;
-  const abs = b => [ctl.place.x + (!A.flip && ctl.face < 0 ? -b[0] - b[2] : b[0]), ctl.place.y + b[1], b[2], b[3]];
+  const [dx,dy] = data.shift || [0,0];
+  const abs = b => [ctl.place.x + dx + (!A.flip && ctl.face < 0 ? -b[0] - b[2] : b[0]), ctl.place.y + dy + b[1], b[2], b[3]];
   if (data.hurt !== undefined) out.hurt = data.hurt ? abs(data.hurt) : null;
   if (data.hit !== undefined) out.hit = data.hit.map((box, i) => ({ box: abs(box), type: 'impact', damage: [16, 26], ev: 100000 + i + 1000 * (ctl._pn || 0) }));
   return out;
@@ -32,14 +33,15 @@ function syncSheetTools() {
     const strip = $('clipFrames'); strip.replaceChildren();
     const max = Math.min(A.flip.frames, 256);
     for (let i = 0; i < max; i++) {
-      const button = document.createElement('button'); button.type = 'button'; button.dataset.frame = i; button.title = `Playback ${i + 1} · source ${sourceFrame(A, i) + 1} · ${Math.round(frameDuration(A, i) * 1000)} ms`;
+      const button = document.createElement('button'); button.type = 'button'; button.dataset.frame = i; button.draggable = true; button.title = `Playback ${i + 1} · source ${sourceFrame(A, i) + 1} · ${Math.round(frameDuration(A, i) * 1000)} ms`;
       button.setAttribute('aria-label', button.title);
       const canvas = document.createElement('canvas'); canvas.width = canvas.height = 56;
       const rd = flipResolveLook(set, A.id, FLIP.dir), f = flipRaw(set, A.id, rd.row, sourceFrame(A, i));
       if (f?.bb) { const src = document.createElement('canvas'); src.width = f.w; src.height = f.h; const im = new ImageData(new Uint8ClampedArray(f.u32.buffer), f.w, f.h); src.getContext('2d').putImageData(im, 0, 0); const x = canvas.getContext('2d'), sc = Math.min(52 / f.w, 52 / f.h); x.imageSmoothingEnabled = false; if (rd.mirror) { x.translate(56, 0); x.scale(-1, 1); } x.drawImage(src, (56 - f.w * sc) / 2, (56 - f.h * sc) / 2, f.w * sc, f.h * sc); }
       const text = document.createElement('span'); text.textContent = `${i + 1} · ${Math.round(frameDuration(A, i) * 1000)}ms`; button.append(canvas, text); strip.append(button);
     }
-    $('clipThumbNote').textContent = max < A.flip.frames ? `Showing the first ${max} thumbnails. The timeline still reaches all ${A.flip.frames} frames.` : 'Click a frame to inspect its hold, boxes and events.';
+    $('clipThumbNote').textContent = max < A.flip.frames ? `Showing the first ${max} thumbnails. The timeline still reaches all ${A.flip.frames} frames.` : 'Drag to reorder or select a frame and use Earlier or Later.';
+    syncAlignment(A);
   }
   syncExportChoices(); sheetFrameTick(A, frameAt(A, studio.t));
 }
@@ -51,6 +53,7 @@ function sheetFrameTick(A, index) {
   $('boxFrom').max = $('boxTo').max = frameCount(A);
   if (document.activeElement !== $('boxFrom') && document.activeElement !== $('boxTo')) $('boxFrom').value = $('boxTo').value = index + 1;
   if (A.flip) {
+    syncOffsets(A, index);
     $('clipCurrent').textContent = `Playback frame ${index + 1} · source ${sourceFrame(A, index) + 1}`;
     if (document.activeElement !== $('clipHold')) $('clipHold').value = Math.round(frameDuration(A, index) * 1000);
     for (const b of $('clipFrames').children) b.setAttribute('aria-current', +b.dataset.frame === index ? 'true' : 'false');
@@ -66,6 +69,8 @@ $('bClipApply').onclick = () => {
   if (!FLIP.on || EXPORT_JOB) return;
   const a = flipCur().anims[studio.ctl.anim.id], n = studio.ctl.anim.flip.n, start = +$('clipStart').value - 1, end = +$('clipEnd').value - 1;
   if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || end >= n) return toast('Choose a valid first and last source frame.');
+  const p = studio.ctl.anim.flip;
+  if (a.edit && (p.start !== start || p.end !== end || p.order !== $('clipOrder').value)) delete a.edit.sequence;
   a.edit = { ...a.edit, start, end, order: $('clipOrder').value, loop: $('clipLoop').checked }; sheetChanged();
 };
 $('bClipHold').onclick = () => {
@@ -83,7 +88,7 @@ function editFrameRange(change) {
   for (let i = from; i <= to; i++) { const key = frameEditKey(A, i); const data = APP.frameEdits[key] ||= {}; change(data, i); if (!Object.keys(data).length) delete APP.frameEdits[key]; }
   sheetChanged(frameAt(A, studio.t)); SET.boxes = true; $('cBoxes').checked = true;
 }
-function applyBox(box) { if (!studio.ctl.anim.flip && studio.ctl.face < 0) box = [-box[0] - box[2], box[1], box[2], box[3]]; const kind = $('boxKind').value; editFrameRange(data => { data[kind] = kind === 'hurt' ? box : [box]; }); }
+function applyBox(box) { if (!studio.ctl.anim.flip && studio.ctl.face < 0) box = [-box[0] - box[2], box[1], box[2], box[3]]; const kind = $('boxKind').value; editFrameRange(data => { const b = box.slice(); if (data.shift) { b[0] -= data.shift[0]; b[1] -= data.shift[1]; } data[kind] = kind === 'hurt' ? b : [b]; }); }
 $('bBoxPick').onclick = () => {
   seek(studio.t); requestAnimationFrame(() => { const c = studio.ctl, boxes = frameBoxes(c, c.anim, c.te), box = $('boxKind').value === 'hurt' ? boxes.hurt : boxes.hit[0]?.box;
     if (!box) return toast('There is no box of this kind on the current frame. Draw one or enter its coordinates.');
