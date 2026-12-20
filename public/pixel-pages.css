@@ -1,0 +1,29 @@
+.pixel-page{max-width:1120px;margin:auto;padding:20px clamp(18px,4vw,48px) 76px;overflow-wrap:anywhere}
+.pixel-page h1{font-size:clamp(36px,5vw,62px);max-width:20ch;line-height:1.04;letter-spacing:-.045em;margin:12px 0 22px}
+.pixel-page h2{font-size:clamp(22px,3vw,30px);line-height:1.2;margin:28px 0 12px;letter-spacing:-.025em}
+.pixel-page p,.pixel-page li{max-width:70ch;color:var(--body)}
+.pixel-page li{margin-bottom:12px}
+.pixel-page .eyebrow{color:var(--gold);margin-top:42px}
+.pixel-page .actions{margin:20px 0;display:flex;gap:10px;flex-wrap:wrap}
+.pixel-page .px-pair,.pixel-page .px-cards{display:grid;gap:22px;grid-template-columns:repeat(2,minmax(0,1fr));margin:32px 0}
+.px-stage,#convert,.px-card,.px-board{border:1px solid var(--line);padding:22px;border-radius:18px;background:var(--panel);margin:0}
+.px-stage,.px-card{text-align:center}
+.px-stage img,.px-card img,#convert img{object-fit:contain;display:block;width:100%;height:205px;margin:12px auto}
+.pixel-page .pixelated,#convert img{image-rendering:pixelated}
+.px-stage figcaption,.px-card p{font-size:14px;color:var(--muted)}
+.px-card a{font-weight:700;font-size:20px}
+.pixel-page [hidden]{display:none!important}
+.pixel-page fieldset{border:0;margin:0;padding:0;min-width:0}
+.pixel-page label{display:block;font-weight:600;margin:0 0 12px}
+.pixel-page input,.pixel-page select,.pixel-page button{background:var(--paper);border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:10px;max-width:100%;cursor:pointer}
+.pixel-page input,.pixel-page select{display:block;width:100%;margin-top:4px}
+.pixel-page button[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+.pixel-page output{display:block;margin-top:12px}
+.pixel-page .px-swatches{display:flex;max-width:420px;margin:16px auto;overflow:hidden;border-radius:8px}
+.px-swatches span{flex:1;height:32px}
+.px-board{overflow-x:auto}
+.px-board table{width:100%;text-align:left;border-collapse:collapse}
+.px-board td,.px-board th{padding:10px;border-bottom:1px solid var(--line)}
+.pixel-page .px-strip{width:100%;max-width:768px;image-rendering:pixelated}
+.pixel-page .px-related{border-top:1px solid var(--line);margin-top:44px;padding-top:24px;display:flex;gap:12px 24px;flex-wrap:wrap;font-size:15px}
+@media(max-width:680px){.pixel-page .px-pair,.pixel-page .px-cards{grid-template-columns:1fr}.px-stage img,.px-card img{height:158px}.pixel-page .px-pair:has(form) form{order:-1}}

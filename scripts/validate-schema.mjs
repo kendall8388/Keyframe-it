@@ -25,6 +25,11 @@ try {
     const path = '/' + file.replaceAll('\\','/').replace(/(^|\/)index\.html$/, '').replace(/\.html$/, '')
     if (!urls.includes(SITE_ORIGIN + path)) throw Error('Missing public page in sitemap: ' + path)
   }
+  const images = new Set()
+  for (const [,src] of sitemap.matchAll(/<image:loc>([^<]+)<\/image:loc>/g)) {
+    const image = new URL(src)
+    if (image.origin !== SITE_ORIGIN || !existsSync(resolve(publicRoot, '.'+image.pathname))) throw Error('Missing sitemap image '+src)
+  }
   const pages = urls.map(url => {
     const parsed = new URL(url)
     if (parsed.origin !== SITE_ORIGIN || parsed.search || parsed.hash) throw new Error(`Invalid sitemap URL: ${url}`)
@@ -35,7 +40,12 @@ try {
       : [resolve(publicRoot, `.${pathname}.html`), resolve(publicRoot, `.${pathname}/index.html`)]
     const file = candidates.find(existsSync)
     if (!file) throw new Error(`No generated HTML found for ${url}: ${candidates.join(', ')}`)
-    return { url, html: readFileSync(file, 'utf8'), file }
+    const html = readFileSync(file,'utf8')
+    const card = html.match(/<meta property="og:image" content="([^"]+)"/)?.[1]
+    if (!card?.startsWith(SITE_ORIGIN+'/social/') || images.has(card) ||
+        !existsSync(resolve(publicRoot, '.'+new URL(card).pathname))) throw Error('Missing or duplicate preview '+url)
+    images.add(card)
+    return { url, html, file }
   })
   const result = validateSchemaArtifacts({ pages, applicationIds: [
     `${SITE_ORIGIN}/#app-keyframe-it`,

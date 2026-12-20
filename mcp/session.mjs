@@ -14,7 +14,7 @@ function callApi(page, global, method, args) {
     catch (e) { return { ok: false, error: String(e?.message ?? e) } }
   }, { global, method, args })
 }
-/* One persistent Chrome profile with up to three pages: the Keyframe.it editor, Sprite Puppeteer and MeshForge. */
+/* One persistent Chrome profile with one reusable page per Studio tool. */
 export class EditorSession {
   constructor(chromium, env = process.env) {
     this.chromium = chromium
@@ -29,7 +29,7 @@ export class EditorSession {
   async ensureContext() {
     if (!this.context) {
       this.context = await this.chromium.launchPersistentContext(this.profile, { channel: 'chrome', headless: this.headless, viewport: { width: 1440, height: 900 } })
-      this.context.on('close', () => { this.context = null; this.page = null; this.pp = null; this.mf = null })
+      this.context.on('close', () => { this.context = null; this.page = null; this.pp = null; this.mf = null; this.pf = null })
     }
     return this.context
   }
@@ -121,5 +121,19 @@ export class EditorSession {
     await this.mf.bringToFront()
     return { ok: true, ...saved, url: this.mf.url(), visible: true, profile: this.profile, note: 'MeshForge is open in the connector\'s Chrome window. Its library lives in this dedicated profile; use meshforge_export to take a model to your usual browser (+ Import GLB).' }
   }
+  async openPixelforge() {
+    await this.ensureContext()
+    const url = new URL('/pixelforge', this.url).href
+    const active = p => !p.isClosed() && p.url().split(/[?#]/)[0].replace(/\/$/, '') === url
+    if (!this.pf || !active(this.pf)) {
+      this.pf = this.context.pages().find(active) || await this.context.newPage()
+      if (!active(this.pf)) await this.pf.goto(url, { waitUntil:'domcontentloaded' })
+    }
+    await this.pf.waitForFunction(() => !!globalThis.pixelforge)
+    const status = await this.invokePixelforge('ready')
+    if (status?.ok === false) throw Error(status.error)
+    return this.pf
+  }
+  invokePixelforge(method, args = []) { return callApi(this.pf, 'pixelforge', method, args) }
   async close() { try { await this.save(); await this.savePuppeteer(); await this.saveMeshforge() } finally { await this.context?.close() } }
 }

@@ -1,5 +1,9 @@
 # keyframe-mcp
 
+## PixelForge
+
+Use `pixelforge_open` to resume the browser project and `pixelforge_methods` for settings. For example, use `pixelforge_load` with a local image path, `pixelforge_look` with `{"id":"outlined"}`, then `pixelforge_preview` to check the result. Inspect animation timing with `pixelforge_contact_sheet` and `pixelforge_open`. Change frame two with `pixelforge_frame` and `{"index":1,"delay":220}`. Use `pixelforge_export` with `{"kind":"sheet"}` for PNG and JSON, or omit kind for a ZIP. Edits save in the connector profile.
+
 Create, inspect and export 2D skeletal animations in [Keyframe.it](https://www.keyframe.it.com/), rig, animate, play-test and export pixel-art sprites in [Sprite Puppeteer](https://www.keyframe.it.com/sprite-puppeteer), and rig and animate 3D models in [MeshForge](https://www.keyframe.it.com/meshforge), from any MCP client.
 
 ## Install

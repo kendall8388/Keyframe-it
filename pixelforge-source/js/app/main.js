@@ -10,6 +10,7 @@ import { readFiles, decodeImage, cut, guessGrid, sliceGrid, IMAGE_RE, PALETTE_RE
 import { Viewer } from './view.js';
 import { frameCanvas, canvasPng, download, buildSheet, gifBlob, zipAll, paletteZip, slug } from './exporter.js';
 import { putHandoff, takeHandoff, completeHandoff, failHandoff, openPendingTab, bundleFiles, puppeteerSheets, puppeteerImage, PUPPETEER_URL } from './handoff.js';
+import { installLab, detectSheet, sliceDialog, editFrame, shiftFrame, tileFile, duration } from './lab.js';
 import { initAgent } from './agent.js';
 import { initProjects } from './projects.js';
 let projects = null;
@@ -307,39 +308,15 @@ async function loadSampleAnimation() {
 // Slicing a sheet ------------------------------------------------
 function maybeSlice() {
   const f = S.doc.frames[0];
-  const g = guessGrid(f);
+  const g = detectSheet(f);
   if (g.cols * g.rows > 1) openSlice(g, `This looks like a sprite sheet: ${g.cols}×${g.rows} cells.`);
 }
-function openSlice(g = null, note = 'Cut the sheet into an even grid of frames.') {
+function openSlice() {
   if (!S.doc) return;
-  const f = S.doc.frames[S.cur];
-  g ||= guessGrid(f);
-  $('slCols').value = g.cols; $('slRows').value = g.rows; $('slCount').value = 0;
-  $('sliceNote').textContent = note;
-  const dlg = $('sliceDlg');
-  const draw = () => {
-    const c = $('slPreview'), x = c.getContext('2d');
-    const k = Math.min(c.width / f.w, c.height / f.h);
-    x.clearRect(0, 0, c.width, c.height);
-    x.imageSmoothingEnabled = k < 1;
-    x.drawImage(srcCanvas(S.cur), 0, 0, f.w * k, f.h * k);
-    const cols = Math.max(1, +$('slCols').value | 0), rows = Math.max(1, +$('slRows').value | 0);
-    x.strokeStyle = getComputedStyle(document.body).getPropertyValue('--accent') || '#f0679e'; x.lineWidth = 1;
-    for (let i = 0; i <= cols; i++) { const xx = Math.round(i * f.w / cols * k) + 0.5; x.beginPath(); x.moveTo(xx, 0); x.lineTo(xx, f.h * k); x.stroke(); }
-    for (let j = 0; j <= rows; j++) { const yy = Math.round(j * f.h / rows * k) + 0.5; x.beginPath(); x.moveTo(0, yy); x.lineTo(f.w * k, yy); x.stroke(); }
-  };
-  for (const id of ['slCols', 'slRows']) $(id).oninput = draw;
-  draw();
-  dlg.onclose = async () => {
-    if (dlg.returnValue !== 'ok') return;
-    const cols = Math.max(1, +$('slCols').value | 0), rows = Math.max(1, +$('slRows').value | 0), count = Math.max(0, +$('slCount').value | 0);
-    const frames = sliceGrid(f, cols, rows, count);
-    if (frames.length < 2) { toast('That gives one frame: nothing to slice.'); return; }
-    const d = S.doc;
-    await setDoc({ ...d, kind: 'animation', frames, tags: [], groups: [], fps: d.fps || 12 }, { note: `${frames.length} frames. Press play to check them.` });
-  };
-  dlg.returnValue = '';
-  dlg.showModal();
+  stopPlay();
+  sliceDialog(S.doc.frames[S.cur], srcCanvas(S.cur), async (frames,tags) => {
+    await setDoc({...S.doc, kind:'animation', frames,tags,groups:[]}, {note:'Sheet sliced. Edit holds and alignment under Finish.'});
+  },toast);
 }
 
 // ---------------------------------------------------------------- settings: change, history, controls
@@ -509,7 +486,7 @@ function bindControls() {
   $('palSelect').append(...PALETTES.map((p) => new Option(`${p.name} (${p.colors.length})`, p.id)));
   $('olAuto').onchange = () => change((s) => { s.outline.color = $('olAuto').checked ? null : (s.outline.color || '#000000'); }, 'outline.color');
   $('olColor').oninput = () => change((s) => { s.outline.color = $('olColor').value; }, 'outline.color');
-  $('fps').onchange = () => { if (S.doc) { S.doc.fps = Math.max(1, Math.min(60, +$('fps').value || 12)); $('fps').value = S.doc.fps; } };
+  $('fps').onchange = () => { if (S.doc) { S.doc.fps = Math.max(1, Math.min(60, +$('fps').value || 12)); $('fps').value = S.doc.fps; S.docVer++; } };
   $('docName').onchange = () => { if (S.doc) { S.doc.name = $('docName').value.trim() || 'sprite'; srcInfo(); } };
   $('kindSeg').onclick = (e) => {
     const b = e.target.closest('button');
@@ -526,7 +503,8 @@ const palCache = { ver: -1, map: new Map(), pal: null };
 
 function takeResult(m, key) {
   const prev = S.result;
-  S.result = { palette: m.palette, frames: m.frames, background: m.background, key: key || placeKey() };
+  const map=S.settings.palette.mapColors || {};
+  S.result = { base:m.palette, palette: m.palette.map(c=>parseHex(map[toHex(c)] || '') || c), frames: m.frames, background: m.background, key: key || placeKey() };
   S.ver++;
   resCache = [];
   // touch-ups belong to a placement: a new size hides them, going back brings them back
@@ -535,11 +513,13 @@ function takeResult(m, key) {
       ? 'Back to an earlier size: your touch-ups for it are back.'
       : 'Your touch-ups are kept with the previous size and come back if you return to it.', 4200);
   }
-  if (S.sel >= m.palette.length) S.sel = -1;
-  if (S.sel < 0 || !sameColor(m.palette[S.sel], S.color)) {
-    const i = m.palette.findIndex((c) => sameColor(c, S.color));
+  const palette = S.result.palette;
+  if (S.sel >= palette.length) S.sel = -1;
+  if (S.sel >= 0 && map[toHex(m.palette[S.sel])]) S.color = palette[S.sel];
+  if (S.sel < 0 || !sameColor(palette[S.sel], S.color)) {
+    const i = palette.findIndex((c) => sameColor(c, S.color));
     S.sel = i >= 0 ? i : 0;
-    S.color = m.palette[S.sel] || [0, 0, 0];
+    S.color = palette[S.sel] || [0, 0, 0];
   }
   buildSwatches();
   buildStrip();
@@ -566,14 +546,16 @@ export function finalFrame(i) {
   const f = S.result && S.result.frames[i];
   if (!f) return null;
   const e = editsOf(i);
-  if (!e) return f;
-  const idx = new Int16Array(f.idx);
+  const src = S.doc.frames[i];
+  const shifted = shiftFrame(f,src);
+  if (!e) return {...shifted,delay:duration(src,S.doc.fps)};
+  const idx = new Int16Array(shifted.idx);
   for (let p = 0; p < idx.length; p++) {
     const v = e[p];
     if (v === -1) continue;
     idx[p] = v === -2 ? -1 : nearestIn(v);
   }
-  return { w: f.w, h: f.h, idx };
+  return { w: f.w, h: f.h, idx, delay:duration(src,S.doc.fps) };
 }
 export const finalFrames = () => S.result ? S.result.frames.map((_, i) => finalFrame(i)) : [];
 
@@ -602,7 +584,8 @@ function frameInfo() {
   const r = S.result.frames[i], f = S.doc.frames[i];
   if (!r || !f) return null;
   const { t, L, pad } = placement(i);
-  return { W: r.w, H: r.h, res: resCanvas(i), src: srcCanvas(i), srcRect: { sx: t.x + L.sx, sy: t.y + L.sy, sw: L.sw, sh: L.sh }, dstRect: { x: L.dx + pad, y: L.dy + pad, w: L.dw, h: L.dh } };
+  return { W: r.w, H: r.h, res: resCanvas(i), ghosts: !S.playing && $('pfGhost').checked && S.doc.kind==='animation' ?
+    [...new Set([(i+S.doc.frames.length-1)%S.doc.frames.length,(i+1)%S.doc.frames.length])].filter(j=>j!==i).map(resCanvas) : [], src: srcCanvas(i), srcRect: { sx: t.x + L.sx, sy: t.y + L.sy, sw: L.sw, sh: L.sh }, dstRect: { x: L.dx + pad, y: L.dy + pad, w: L.dw, h: L.dh } };
 }
 
 // touch-up tools ------------------------------------------------
@@ -837,6 +820,14 @@ function buildStrip() {
       const t = S.doc.tags.find((t) => t.from === i);
       if (t) { const m = document.createElement('span'); m.className = 'tagmark'; m.textContent = t.name.replace(/_/g, ' '); b.appendChild(m); }
       b.onclick = () => { stopPlay(); setFrame(i); };
+      b.draggable = true;
+      b.ondragstart = ev => ev.dataTransfer.setData('application/x-pf-frame', String(i));
+      b.ondragover = ev => ev.preventDefault();
+      b.ondrop = ev => {
+        ev.preventDefault();
+        const from = ev.dataTransfer.getData('application/x-pf-frame');
+        if (from !== '') labEdit({index:+from,to:i}).catch(err=>toast(err.message));
+      };
       strip.appendChild(b);
     }
   }
@@ -855,6 +846,7 @@ function updateStripThumb(i) {
   x.drawImage(src, 0, 0);
 }
 function markStrip() {
+  if (S.doc && !S.playing) showFrameValues();
   const kids = $('strip').children;
   for (let i = 0; i < kids.length; i++) kids[i].setAttribute('aria-selected', String(i === S.cur));
   const k = kids[S.cur];
@@ -871,13 +863,14 @@ export function setFrame(i) {
 let playT = 0, playRaf = 0;
 function play() {
   if (!S.doc || S.doc.frames.length < 2) return;
+  cancelAnimationFrame(playRaf);
   S.playing = true; $('bPlay').textContent = '❚❚'; $('bPlay').setAttribute('aria-label', 'Pause');
   playT = performance.now();
   const tick = (now) => {
     if (!S.playing) return;
-    const step = 1000 / (S.doc.fps || 12);
+    const step = duration(S.doc.frames[S.cur],S.doc.fps);
     if (now - playT >= step) {
-      playT = now - ((now - playT) % step);
+      playT = Math.max(now - 250,playT + step);
       const [a, b] = S.range || [0, S.doc.frames.length - 1];
       let n = S.cur + 1;
       if (n > b || n < a) n = a;
@@ -888,7 +881,7 @@ function play() {
   };
   playRaf = requestAnimationFrame(tick);
 }
-function stopPlay() { S.playing = false; cancelAnimationFrame(playRaf); $('bPlay').textContent = '▶'; $('bPlay').setAttribute('aria-label', 'Play'); }
+function stopPlay() { const wasPlaying = S.playing; S.playing = false; if (S.doc && wasPlaying) { showFrameValues(); viewer.draw(); } cancelAnimationFrame(playRaf); $('bPlay').textContent = '▶'; $('bPlay').setAttribute('aria-label', 'Play'); }
 function buildTags() {
   const box = $('tags');
   box.textContent = '';
@@ -934,6 +927,7 @@ export async function exportFile(kind) {
   await ready();
   const base = slug(S.doc.name), k = scale();
   const frames = finalFrames(), pal = S.result.palette;
+  if (kind === 'tile') return tileFile(frames[S.cur],pal,base);
   if (kind === 'png') { const blob = await canvasPng(frameCanvas(frames[S.cur], pal, k)); return { blob, name: `${base}${frames.length > 1 ? `_${String(S.cur).padStart(3, '0')}` : ''}${k > 1 ? `@${k}x` : ''}.png` }; }
   if (kind === 'gif') return { blob: gifBlob(frames, pal, { fps: S.doc.fps, scale: k }), name: `${base}${k > 1 ? `@${k}x` : ''}.gif` };
   if (kind === 'sheet') {
@@ -1194,14 +1188,31 @@ drawLogo();
 setTool('move');
 syncControls();
 syncHistory();
-initAgent({ S, run, showUI, paintPixels, touchedFrames, setDoc, change, settled, finalFrame, finalFrames, exportFile, sendToPuppeteer, setFrame, settingsCode, readCode, openFiles, toast, LOOKS, applyLook, PALETTES, DEFAULTS, normalize, frameCanvas, resCanvas, srcCanvas, frameInfo, layout, viewer, setView, play, stopPlay });
+const lab = { S,setDoc,settled,setFrame,stopPlay,viewer,toast,change,finalFrame,finalFrames,ready };
+const labEdit = args => editFrame(lab,args);
+function showFrameValues() {
+  const f=S.doc.frames[S.cur];
+  if (!f) return;
+  $('pfHold').value=duration(f,S.doc.fps);
+  $('pfX').value=f.x||0; $('pfY').value=f.y||0;
+  $('pfFrame').textContent='Frame '+(S.cur+1)+' of '+S.doc.frames.length;
+}
+installLab(lab,labEdit);
+initAgent({ S, editFrame:labEdit, startup:async()=>{await startup;await lab.controls}, saveProject:()=>projects.save(true), run, showUI, paintPixels, touchedFrames, setDoc, change, settled, finalFrame, finalFrames, exportFile, sendToPuppeteer, setFrame, settingsCode, readCode, openFiles, toast, LOOKS, applyLook, PALETTES, DEFAULTS, normalize, frameCanvas, resCanvas, srcCanvas, frameInfo, layout, viewer, setView, play, stopPlay });
 projects = initProjects({ S, setDoc, settled, toast, resCanvas, normalize, run });
-(async () => {
+const startup = (async () => {
   if (await takeIncoming()) return;
   const starter = new URL(location.href).searchParams.get('starter');
   if (starter === 'sprout') {
     await window.pixelforge.loadSheet('/starters/sprout-sheet.png', { json: '/starters/sprout-sheet.json', name: 'Studio sprout' });
-    await projects.save(true); const url = new URL(location.href); url.searchParams.delete('starter'); history.replaceState(null, '', url); return;
+    const url = new URL(location.href);
+    const look = url.searchParams.get('look');
+    if (LOOKS.some(l => l.id === look)) {
+      await window.pixelforge.setSettings({ size: { width:32, lock:true, pad:0, trim:false } });
+      await window.pixelforge.applyLook(look);
+      url.searchParams.delete('look');
+    }
+    await projects.save(true); url.searchParams.delete('starter'); history.replaceState(null, '', url); return;
   }
   if (location.hash === '#sample' || location.hash === '#knight') {
     const hash = location.hash; history.replaceState(null, '', location.pathname + location.search);

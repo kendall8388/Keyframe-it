@@ -101,6 +101,7 @@
         <section class="card" id="cardLooks" hidden>
           <h2>Looks</h2>
           <div class="looks" id="looks"></div>
+          <button class="btn wide" id="pfCompare">Compare all looks ↗</button>
         </section>
         <section class="card" id="cardSize" hidden>
           <h2>Size</h2>
@@ -173,6 +174,13 @@
             <input type="color" id="swPicker" tabindex="-1" aria-hidden="true">
           </div>
         </section>
+        <section class="card">
+          <h2>Palette Studio</h2>
+          <p class="hint">Choose a swatch above to recolour its pixels across all frames.</p>
+          <div class="row"><input type="color" id="pfColor" aria-label="Replacement colour" value="#ec597d"><button class="btn" id="pfReplace">Replace</button><button class="btn" id="pfRamp">Add shades</button></div>
+          <div class="row"><button class="btn" id="pfSwap">Swap palette…</button><button class="btn" id="pfVariants">Variants ZIP</button></div>
+          <p class="hint">Save warm, cool and dusk versions of the whole sheet.</p>
+        </section>
         <section class="card" id="cardDither" hidden>
           <h2>Dither</h2>
           <label class="field"><span>Pattern</span>
@@ -211,10 +219,16 @@
           </div>
         </section>
         <section class="card" id="cardAnim" hidden>
+          <h2 id="pfFrame">Frame</h2>
+          <p class="hint">Drag thumbnails to reorder. Offsets move the artwork inside the frame. Pixels outside its edges are cropped.</p>
+          <div class="row pf-inputs"><label>Hold (ms)<input id="pfHold" type="number" min="10" max="60000"></label><label>X (px)<input id="pfX" type="number"></label><label>Y (px)<input id="pfY" type="number"></label></div>
+          <div class="row"><button class="btn accent" id="pfApply">Apply</button><button class="btn" id="pfDup">Duplicate</button><button class="btn" id="pfLeft" aria-label="Earlier">←</button><button class="btn" id="pfRight" aria-label="Later">→</button></div>
+          <label class="check"><input type="checkbox" id="pfGhost"> Onion skin when paused</label>
           <h2>Animation</h2>
-          <label class="field"><span>Speed</span><input type="number" id="fps" min="1" max="60" step="1"><span class="unit">fps</span></label>
+          <label class="field"><span>Default speed</span><input type="number" id="fps" min="1" max="60" step="1"><span class="unit">fps</span></label>
           <label class="field" title="A pixel that barely changed since the last frame keeps its colour, so flat areas don't flicker"><span>Steadiness</span><input type="range" data-k="animation.stable" min="0" max="0.1" step="0.005"><output></output></label>
           <div class="tags" id="tags"></div>
+          <button class="mini" id="pfUniform">Use default speed for all frames</button>
         </section>
       </div>
       <div class="tabpanel" id="tab-file" role="tabpanel" aria-labelledby="tb-file" data-tab="file" hidden>
@@ -242,6 +256,7 @@
             <button class="btn" id="exSheet" title="All frames on one sprite sheet + Aseprite-style JSON (frame tags, timing)">Sprite sheet</button>
             <button class="btn" id="exZip" title="Every frame as a PNG, the sheet, its JSON, the palette and your settings, in one ZIP">Everything (ZIP)</button>
           </div>
+          <button class="btn wide" id="pfTiles">Create a tileset…</button>
           <button class="btn accent wide" id="exPuppeteer" title="Open the result in Sprite Puppeteer, to play-test it in the arena and export for Godot, Unity or GameMaker">🕹 Open in Sprite Puppeteer ↗</button>
           <a class="hint" id="exPuppeteerLink" href="/sprite-puppeteer#from-keyframe" target="_blank" rel="opener" hidden>Your browser blocked the new tab: open Sprite Puppeteer here ↗</a>
           <p class="hint coffee">PixelForge is free, with no ads. If it helped your game, <a href="https://buymeacoffee.com/0daygames" target="_blank" rel="noopener">buy me a coffee ☕</a></p>
@@ -268,14 +283,29 @@
       <label class="field"><span>Rows</span><input type="number" id="slRows" min="1" max="128" value="1"></label>
       <label class="field"><span>Frames</span><input type="number" id="slCount" min="0" max="4096" value="0" title="0 = every cell that isn't empty"></label>
     </div>
+    <div class="row"><label class="field">Margin<input type="number" min="0" id="pfMargin"></label><label class="field">Gap<input type="number" min="0" id="pfGap"></label></div>
     <canvas id="slPreview" width="480" height="280"></canvas>
+    <div class="row"><canvas id="pfClip" width="100" height="100"></canvas><label>Preview row <select id="pfRow"></select></label><button type="button" class="mini" id="pfPause">Pause</button></div>
+    <label>Move names, one per row (comma separated)<input id="pfNames" placeholder="idle, walk, attack"></label>
+    <p class="hint" id="pfCells"></p>
     <div class="dlg-acts">
-      <button value="cancel" class="btn ghost" id="slKeep">Keep as one picture</button>
+      <button value="cancel" formnovalidate class="btn ghost" id="slKeep">Keep as one picture</button>
       <button value="ok" class="btn accent" id="slOk">Slice</button>
     </div>
   </form>
 </dialog>
 
+<dialog id="pfDialog"><div class="dlg">
+  <div class="row"><h3 id="pfTitle"></h3><button class="btn" id="pfClose">Close</button></div>
+  <p id="pfExplain" class="hint"></p>
+  <div id="pfChoices"></div>
+  <div id="pfTileTools">
+    <label>Tile size <select id="pfTileSize"><option>16</option><option selected>32</option><option>48</option><option>64</option></select> px</label>
+    <label>Terrain <select id="pfLand"><option>Grass</option><option>Stone</option><option>Sand</option><option>Snow</option></select></label>
+    <div class="pf-grid"><figure><canvas id="pfRepeat"></canvas><figcaption>Seamless tile · 3 × 3</figcaption></figure><figure><canvas id="pfTerrain"></canvas><figcaption>Terrain · 16 edge combinations</figcaption></figure></div>
+    <div class="row"><button class="btn" id="pfGetTile">Save tile PNG</button><button class="btn accent" id="pfGetTerrain">Save terrain ZIP</button></div>
+  </div>
+</div></dialog>
 <dialog id="aiDlg" aria-labelledby="aiTitle">
   <div class="dlg">
     <h3 id="aiTitle">🤖 Use PixelForge with an AI agent</h3>

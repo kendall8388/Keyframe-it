@@ -186,6 +186,11 @@ export class Viewer {
     const drawRes = (x) => {
       if (!f.res) return;
       ctx.imageSmoothingEnabled = false;
+      if (f.ghosts?.length) {
+        ctx.save(); ctx.globalAlpha=.32;
+        for (const ghost of f.ghosts) if (ghost) ctx.drawImage(ghost,x,y,w,h);
+        ctx.restore();
+      }
       ctx.drawImage(f.res, x, y, w, h);
     };
     const drawSrc = (x) => {

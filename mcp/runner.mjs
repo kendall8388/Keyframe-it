@@ -52,6 +52,7 @@ export class ToolRunner {
     const definition = registered.get(name)
     if (!definition) throw new Error(`Unknown tool: ${name}`)
     if (!definition.validate(args)) throw new Error(`Invalid arguments: ${ajv.errorsText(definition.validate.errors)}`)
+    if (definition.target === 'pixelforge') return this.dispatchPixelforge(name,definition,args)
     if (definition.target === 'puppeteer') return this.dispatchPuppeteer(name, definition, args)
     if (definition.target === 'meshforge') return this.dispatchMeshforge(name, definition, args)
     const page = await this.session.open(name === 'keyframe_open' ? args.url : undefined)
@@ -107,6 +108,34 @@ export class ToolRunner {
       if (info?.dirty) out = { ...result, unsaved: 'Changes are in the viewer only: meshforge_save keeps them in the library.' }
     }
     return toContent(name === 'meshforge_open' ? { ...out, profile: this.session.profile, visible: !this.session.headless, handoffTool: 'meshforge_open_result' } : out)
+  }
+  async dispatchPixelforge(name, definition, args) {
+    await this.session.openPixelforge()
+    let method = definition.method || args.method, params = definition.args(args)
+    if (name === 'pixelforge_load') {
+      const {path,cols,rows,json} = args
+      if (!/\.(png|gif|webp|jpe?g)$/i.test(path)) throw Error('Choose a PNG, GIF, WebP or JPEG')
+      if (!!cols !== !!rows) throw Error('Supply both columns and rows')
+      method = json || cols ? 'loadSheet' : 'loadImage'
+      params = [await artDataUrl(path), {name:basename(path,extname(path)), cols,rows,json}]
+    }
+    const result = await this.session.invokePixelforge(method, params)
+    if (result?.ok === false) return toContent(result)
+    if (name === 'pixelforge_export') {
+      if (!result.dataUrl) throw Error('Export too large for this connector version. Use a smaller scale.')
+      const out = await this.writeArtifact({artifact: result})
+      if (!result.json) return out
+      const meta = await this.writeArtifact({artifact:{name:result.name.replace(/\.png$/,'.json'),dataUrl:'data:application/json;base64,' + Buffer.from(JSON.stringify(result.json)).toString('base64')}})
+      out.content.push(...meta.content)
+      out.structuredContent.jsonPath = meta.structuredContent.path
+      return out
+    }
+    if (['loadImage','loadFrames','loadSheet','setSettings','applyLook','editFrame','paint','setPalette','useSettingsCode'].includes(method)) {
+      const saved = await this.session.invokePixelforge('saveProject')
+      if (saved?.ok === false) return toContent({...saved, applied:true})
+    }
+    if (typeof result === 'string' && result.startsWith('data:image/')) return toContent({dataUrl:result})
+    return toContent(result)
   }
   async writeArtifact(result) {
     const artifact = result.artifact
