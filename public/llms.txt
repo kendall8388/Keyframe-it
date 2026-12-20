@@ -581,8 +581,28 @@ an optional self-check where the model looks at frames of its own result).
 - MeshForge (image/prompt → 3D model → rig → sprite sheets, bring your own fal.ai key): https://www.keyframe.it.com/meshforge
 - Live demo deep links: https://www.keyframe.it.com/?example=noir (also: monkey, cat, gem, coin, seven, bell, cherry)
 
+## PixelForge agent workflow
+
+Use keyframe-mcp 0.9.0 or later. Resume with pixelforge_open, inspect pixelforge_methods,
+load once with pixelforge_load, compare pixelforge_look and pixelforge_preview, and inspect
+pixelforge_contact_sheet. Frame indices are zero-based and delays are milliseconds.
+Use pixelforge_frame, pixelforge_save and pixelforge_export (kind sheet for PNG plus JSON).
+Examples and measured conversions: https://www.keyframe.it.com/gallery and https://www.keyframe.it.com/pixel-art-benchmarks
+
 ## Public page index
 
+- [Image to pixel art converter · Keyframe.it Studio](https://www.keyframe.it.com/image-to-pixel-art)
+- [GIF to pixel art converter · Keyframe.it Studio](https://www.keyframe.it.com/gif-to-pixel-art)
+- [Free sprite sheet maker · Keyframe.it Studio](https://www.keyframe.it.com/sprite-sheet-maker)
+- [Photo to 3D model with MeshForge · Keyframe.it Studio](https://www.keyframe.it.com/photo-to-3d-model)
+- [Free sprite animator · Keyframe.it Studio](https://www.keyframe.it.com/sprite-animator)
+- [A free browser alternative to Aseprite · Keyframe.it Studio](https://www.keyframe.it.com/aseprite-alternative)
+- [Free pixel art sprite gallery · Keyframe.it Studio](https://www.keyframe.it.com/gallery)
+- [Sprout Bot · Game Boy sprite pack · Keyframe.it Studio](https://www.keyframe.it.com/gallery/sprout-gameboy)
+- [Sprout Bot · PICO-8 sprite pack · Keyframe.it Studio](https://www.keyframe.it.com/gallery/sprout-pico8)
+- [Sprout Bot · Outlined sprite pack · Keyframe.it Studio](https://www.keyframe.it.com/gallery/sprout-outlined)
+- [Sprout Bot · Retro 8 sprite pack · Keyframe.it Studio](https://www.keyframe.it.com/gallery/sprout-retro8)
+- [Pixel art conversion benchmarks · Keyframe.it Studio](https://www.keyframe.it.com/pixel-art-benchmarks)
 - [Keyframe.it — Runtime Player](https://www.keyframe.it.com/player)
 - [Help build the Studio · Keyframe.it Studio](https://www.keyframe.it.com/contribute)
 - [What’s new · Keyframe.it Studio](https://www.keyframe.it.com/updates)

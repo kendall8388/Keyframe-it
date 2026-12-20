@@ -18,8 +18,8 @@ export const APPLICATIONS = [
     description: 'Browser tool for rigging and animating 3D characters and rendering sprite sheets. The viewer, rigging, animation and exports are free. Generating a 3D model from a photo or prompt uses your own paid fal.ai key; optional AI services use your provider key.',
     features: ['Image or prompt to textured 3D models using your fal.ai key', 'Free browser rigging, animation and model viewing', '3D model exports', 'Directional sprite-sheet rendering', 'Send sprite sheets to Sprite Puppeteer or PixelForge'] },
   { slug: 'pixelforge', name: 'PixelForge', path: '/pixelforge', id: `${ORIGIN}/pixelforge#app`, category: 'Pixel art creation',
-    description: 'Free browser tool for turning pictures, renders, GIFs and sprite sheets into pixel art. Choose palettes, dithering and outlines, edit pixels, and export animations with consistent colors. Optional AI features use your own provider key.',
-    features: ['Convert images, GIFs and sprite sheets to pixel art', 'Classic and custom palettes, dithering and outlines', 'Consistent palettes across animation frames', 'Pixel editing and PNG, GIF or sprite-sheet exports', 'Send artwork to Sprite Puppeteer'] },
+    description: 'Free browser tool for turning pictures, renders, GIFs and sprite sheets into pixel art. Choose palettes, dithering and outlines, edit pixels, and export animations with consistent colors and per-frame timing.',
+    features: ['Convert images, GIFs and sprite sheets to pixel art', 'Classic and custom palettes, dithering and outlines', 'Consistent palettes across animation frames', 'Pixel editing and PNG, GIF or sprite-sheet exports', 'Send artwork to Sprite Puppeteer', 'Compare looks and export palette variants', 'Create seamless tiles and terrain sheets', 'Edit frame timing, order and alignment with onion skins'] },
 ]
 
 function application(app) {
@@ -51,7 +51,7 @@ export function breadcrumbTrail(path, title) {
   const trail = [{ path: '/', name: 'Keyframe.it Studio' }]
   if (path === '/') return trail
   const parts = path.split('/').filter(Boolean)
-  if (parts.length > 1) trail.push({ path: `/${parts[0]}`, name: { docs: 'Docs', learn: 'Learn', examples: 'Examples' }[parts[0]] || parts[0] })
+  if (parts.length > 1) trail.push({ path: `/${parts[0]}`, name: { docs: 'Docs', learn: 'Learn', examples: 'Examples', gallery: 'Sprite gallery' }[parts[0]] || parts[0] })
   const app = APPLICATIONS.find(app => app.path === path)
   trail.push({ path, name: app?.name || title })
   return trail
@@ -63,7 +63,7 @@ export function breadcrumbHtml(path, title) {
 }
 
 /** One linked graph per canonical page; the same entities retain the same IDs and details. */
-export function schemaForPage({ path, title, description, faq = [] }) {
+export function schemaForPage({ path, title, description, faq = [], gallery }) {
   if (!path.startsWith('/') || path.includes('?') || path.includes('#') || (path !== '/' && path.endsWith('/'))) throw new Error(`Expected a clean canonical path: ${path}`)
   const url = ORIGIN + path, pageId = `${url}#webpage`
   const app = APPLICATIONS.find(app => app.path === path)
@@ -72,7 +72,7 @@ export function schemaForPage({ path, title, description, faq = [] }) {
   const guideApp = APPLICATIONS.find(app => app.slug === guide?.tool) || APPLICATIONS[0]
   const example = examples.find(example => path === `/examples/${example.id}`)
   const marketing = ['/spine-alternative', '/pixi-spine', '/slot-symbol-animation'].includes(path)
-  const collections = ['/', '/docs', '/learn', '/examples', '/showcase', '/updates']
+  const collections = ['/', '/docs', '/learn', '/examples', '/showcase', '/updates', '/gallery']
   const page = {
     '@type': collections.includes(path) ? 'CollectionPage' : path === '/crew' ? 'AboutPage' : path === '/docs/faq' ? 'FAQPage' : 'WebPage',
     '@id': pageId, name: title, description, url, inLanguage: 'en', isPartOf: ref(WEBSITE_ID), publisher: ref(ORGANIZATION_ID),
@@ -82,7 +82,10 @@ export function schemaForPage({ path, title, description, faq = [] }) {
     page.breadcrumb = ref(`${url}#breadcrumb`)
     nodes.push({ '@type': 'BreadcrumbList', '@id': `${url}#breadcrumb`, itemListElement: breadcrumbTrail(path, title).map((crumb, index) => ({ '@type': 'ListItem', position: index + 1, name: crumb.name, item: ORIGIN + crumb.path })) })
   }
-  const relevant = path === '/' || path === '/docs' ? APPLICATIONS : app ? [app] : docApp ? [docApp] : guide ? [guideApp] : example || marketing ? [APPLICATIONS[0]] : []
+  const tool = path === '/photo-to-3d-model' ? APPLICATIONS[2] : path === '/sprite-animator' ? APPLICATIONS[1] :
+    ['/image-to-pixel-art','/gif-to-pixel-art','/sprite-sheet-maker','/pixel-art-benchmarks','/aseprite-alternative','/gallery'].includes(path) || path.startsWith('/gallery/') ? APPLICATIONS[3] : null
+  if (tool) page.about = ref(tool.id)
+  const relevant = tool ? [tool] : path === '/' || path === '/docs' ? APPLICATIONS : app ? [app] : docApp ? [docApp] : guide ? [guideApp] : example || marketing ? [APPLICATIONS[0]] : []
   nodes.push(...relevant.map(application))
   if (app && path !== '/') { page.mainEntity = ref(app.id); page.about = ref(app.id) }
   if (path === '/crew') page.about = ref(ORGANIZATION_ID)
@@ -99,7 +102,7 @@ export function schemaForPage({ path, title, description, faq = [] }) {
     nodes.push({ '@type': 'CreativeWork', '@id': `${url}#example`, name: example.name, description: example.summary, url,
       genre: example.category, inLanguage: 'en', mainEntityOfPage: ref(pageId), publisher: ref(ORGANIZATION_ID), about: ref(APPLICATIONS[0].id) })
   }
-  let entries
+  let entries = gallery?.map(item => ({ name: item.title, id: `${ORIGIN}${item.path}#webpage` }))
   if (path === '/') entries = APPLICATIONS.map(app => ({ name: app.name, id: app.id }))
   if (path === '/docs') entries = [...APPLICATIONS.map(app => ({ name: `${app.name} docs`, id: `${ORIGIN}/docs/${app.slug}#webpage` })), { name: 'FAQ', id: `${ORIGIN}/docs/faq#webpage` }]
   if (path === '/learn') entries = guides.map(guide => ({ name: guide.title, id: `${ORIGIN}/learn/${guide.id}#webpage` }))

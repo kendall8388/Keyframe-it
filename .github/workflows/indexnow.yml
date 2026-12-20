@@ -1,0 +1,45 @@
+name: Notify IndexNow
+on: deployment_status
+permissions:
+  contents: read
+  deployments: read
+concurrency:
+  group: indexnow-${{ github.event.deployment.environment }}
+  cancel-in-progress: false
+jobs:
+  production:
+    if: github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Compare successful production deployments
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LIVE: ${{ github.event.deployment.sha }}
+          DEPLOYMENT: ${{ github.event.deployment.id }}
+        run: |
+          set -euo pipefail
+          if [[ "$(git rev-parse HEAD)" != "$LIVE" ]]; then
+            echo "Skipping an outdated deployment"
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/deployments?environment=Production&per_page=50" \
+            --jq '.[] | [.id,.sha] | @tsv' > "$RUNNER_TEMP/deployments"
+          while read -r id sha; do
+            if (( id >= DEPLOYMENT )); then continue; fi
+            ok=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" --jq 'any(.[]; .state == "success")')
+            if [[ "$ok" == "true" ]]; then
+              node scripts/ping-indexnow.mjs --base="$sha"
+              exit 0
+            fi
+          done < "$RUNNER_TEMP/deployments"
+          echo "::error::Could not determine the previous production deployment"
+          exit 1

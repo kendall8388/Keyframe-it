@@ -20,8 +20,25 @@ function fakeSession() {
     return { ok: true, method, args }
   } }
 }
-test('69 tools advertise strict input schemas and reject bad requests before browser use', async () => {
-  assert.equal(advertisedTools.length, 69)
+test('PixelForge validates edits and returns a sheet and metadata', async () => {
+  const dir = await mkdtemp(join(tmpdir(),'pixel-test-'))
+  const calls = []
+  const runner = new ToolRunner({openPixelforge: async()=>{}, invokePixelforge:async (method,args)=>{
+    calls.push(method)
+    if (method==='exportFile') return {name:'art.png',dataUrl:'data:image/png;base64,YWJj',json:{frames:[{duration:220}]}}
+    return {ok:true}
+  }},dir)
+  try {
+    assert.ok((await runner.call('pixelforge_frame',{index:0,delay:-1})).isError)
+    await runner.call('pixelforge_frame',{index:0,delay:220})
+    assert.deepEqual(calls,['editFrame','saveProject'])
+    const {structuredContent: files} = await runner.call('pixelforge_export',{kind:'sheet'})
+    assert.equal(JSON.parse(await readFile(files.jsonPath)).frames[0].duration,220)
+  } finally { await rm(dir,{recursive:true,force:true}) }
+})
+
+test('80 tools advertise strict input schemas and reject bad requests before browser use', async () => {
+  assert.equal(advertisedTools.length, 80)
   assert.ok(advertisedTools.every(t => !('target' in t) && !('method' in t)))
   const session = fakeSession(), runner = new ToolRunner(session)
   const result = await runner.call('keyframe_build_animation', { spec: { name: 'idle', duration: -2, poses: [] } })
@@ -62,7 +79,7 @@ test('MCP client can discover named tools and receives protocol-valid errors', a
   const [a, b] = InMemoryTransport.createLinkedPair()
   await Promise.all([server.connect(a), client.connect(b)])
   try {
-    assert.equal((await client.listTools()).tools.length, 69)
+    assert.equal((await client.listTools()).tools.length, 80)
     assert.equal((await client.callTool({ name: 'keyframe_call', arguments: { method: 'bad' } })).isError, true)
   } finally { await client.close(); await server.close() }
 })

@@ -120,4 +120,19 @@ definitions.push(
   mf('meshforge_screenshot', 'Show the MeshForge page. Prefer meshforge_contact_sheet or meshforge_render_rig to judge work.'),
   mf('meshforge_open_result', 'Save (if changed) and show MeshForge in visible Chrome with the connector profile, so the user can keep working.'),
 )
+const pf = (name, description, schema, method, args = () => []) =>
+  ({ ...tool('pixelforge_' + name, description, schema, method, args), target: 'pixelforge' })
+definitions.push(
+  pf('open', 'Open PixelForge and inspect the current picture, moves, delays and palette.', object(), 'ready'),
+  pf('methods', 'List PixelForge commands and conversion options.', object(), 'help'),
+  pf('load', 'Load a local PNG, GIF, WebP or JPEG. For sheets supply a grid or Aseprite JSON object.', object({path:str, cols:integer(1,128), rows:integer(1,128), json:{type:'object'}}, ['path']), 'loadImage'),
+  pf('look', 'Apply a named look such as clean, outlined or gameboy.', object({id:str}, ['id']), 'applyLook', a=>[a.id]),
+  pf('settings', 'Adjust size, outlines, palette or animation settings. See pixelforge_methods.', object({settings:{type:'object'}},['settings']), 'setSettings', a=>[a.settings]),
+  pf('preview', 'Inspect converted pixels beside the original.', object({frame:integer(0,4095),compare:bool}), 'renderPreview', a=>[{compare:true,...a}]),
+  pf('contact_sheet', 'Inspect multiple animation frames in a numbered grid.', object({max:integer(1,64)}), 'renderContactSheet', a=>[a]),
+  pf('frame', 'Set frame duration or pixel offset, duplicate or reorder. Zero-based indices.', object({index:integer(0,4095),delay:integer(10,60000),x:integer(-1024,1024),y:integer(-1024,1024),duplicate:bool,to:integer(0,4095)},['index']), 'editFrame', a=>[a]),
+  pf('save', 'Save the active project locally.', object(), 'saveProject'),
+  pf('export', 'Write a PNG, GIF, sheet plus JSON, tile, palette or complete ZIP to disk.', object({kind:{enum:['png','gif','sheet','zip','palette','tile']}}), 'exportFile', a=>[a.kind || 'zip',{download:false,embed:true}]),
+  pf('call', 'Call a PixelForge API method with positional arguments. See pixelforge_methods.', object({method:str,args:{type:'array'}},['method']), null, a=>a.args || [])
+)
 export const advertisedTools = definitions.map(({ method, args, target, ...definition }) => definition)

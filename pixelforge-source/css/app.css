@@ -159,6 +159,18 @@ a.hint{color:var(--accent)}
 
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:0;box-shadow:var(--shadow);max-width:min(560px,calc(100vw - 32px))}
 dialog::backdrop{background:rgba(10,10,14,.45)}
+#pfDialog{width:min(760px,95vw)}
+#pfChoices,.pf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:12px}
+#pfChoices button{display:grid;gap:6px;height:auto;white-space:normal;padding:8px}
+#pfChoices canvas{aspect-ratio:1;object-fit:contain}
+.pf-grid figure{margin:14px 0;font-size:12px}
+.pf-inputs label,#sliceDlg label{min-width:0;flex:1}
+.pf-inputs input,#pfNames,#sliceDlg input[type=number]{display:block;width:100%;min-width:0;padding:7px;background:var(--panel-2);color:var(--ink);border:1px solid var(--line);border-radius:7px}
+#pfClip{width:92px}#pfDialog .row,#cardAnim .row{flex-wrap:wrap}
+#pfDialog .row{justify-content:space-between}
+#pfDialog select,#sliceDlg select{max-width:100%;background:var(--panel-2);color:var(--ink);padding:6px;border-radius:6px}
+#pfCompare,#pfTiles{margin-block:9px}
+#strip [draggable]{cursor:grab}
 .dlg{display:flex;flex-direction:column;gap:12px;padding:18px}
 .dlg h3{margin:0;font-family:var(--f-display);font-weight:400;font-size:15px}
 .dlg p{margin:0}

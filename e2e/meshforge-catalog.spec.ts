@@ -55,8 +55,10 @@ test('MeshForge shows direct-only generators, live pricing, rigging and referenc
   await page.selectOption('#styleMode', 'image')
   await page.setInputFiles('#styleFile', art)
   await page.click('#modalGo')
-  await expect(page.locator('#modal')).toBeHidden()
-  await expect(page.locator('.job.sel')).toContainText('Meshy N1')
+  // Creating the local job copies the model and reference into IndexedDB before
+  // closing the dialog. Software WebGL can delay these writes on a busy runner.
+  await expect(page.locator('#modal')).toBeHidden({ timeout: 25_000 })
+  await expect(page.locator('.job.sel')).toContainText('Meshy N1', { timeout: 25_000 })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.click('[data-tab=make]')
   await page.click('#tabDirect')

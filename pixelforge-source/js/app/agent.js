@@ -20,6 +20,8 @@ const HELP = `PixelForge agent API (window.pixelforge). All calls are async unle
   setFrame(i) / play() / pause()
   exportFile(kind, {download})    kind: png | gif | sheet | zip | palette; returns { name, size, dataUrl? (≤2 MB) }
   sendToPuppeteer()               open the result in Sprite Puppeteer (this tab): an animation as sheets, a still to rig
+  editFrame({index, delay, x, y, duplicate, to}) zero-based, delay in ms, offsets in result pixels
+  saveProject()                   save the open project in this browser
   settingsCode() (sync) / useSettingsCode(code)
 
 Settings (defaults in brackets):
@@ -60,6 +62,7 @@ export function initAgent(api) {
   const hex = (c) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
   const merge = (a, b) => {
     for (const [k, v] of Object.entries(b || {})) {
+      if (['__proto__','constructor','prototype'].includes(k)) continue;
       if (v && typeof v === 'object' && !Array.isArray(v) && a[k] && typeof a[k] === 'object' && !Array.isArray(a[k])) merge(a[k], v);
       else a[k] = v;
     }
@@ -68,7 +71,9 @@ export function initAgent(api) {
 
   const pf = {
     version: 1,
-    async ready() { await api.settled(); return pf.getState(); },
+    async ready() { await api.startup(); await api.settled(); return pf.getState(); },
+    async saveProject() { if (!S.doc || !await api.saveProject()) throw Error('Could not save the picture'); return {ok:true} },
+    async editFrame(args) { await api.editFrame(args); return pf.getState(); },
     help() { return HELP.replace('${LOOKS}', api.LOOKS.map((l) => l.id).join(', ')) + `\nPalettes: ${api.PALETTES.map((p) => `${p.id} (${p.colors.length})`).join(', ')}`; },
     getState() {
       const d = S.doc, r = S.result;
@@ -77,6 +82,7 @@ export function initAgent(api) {
         sourceSize: d ? [d.frames[S.cur].w, d.frames[S.cur].h] : null,
         resultSize: r && r.frames[S.cur] ? [r.frames[S.cur].w, r.frames[S.cur].h] : null,
         palette: r ? r.palette.map(hex) : [], fps: d ? d.fps : null,
+        delays: d ? d.frames.map(f=>f.delay || Math.round(1000/d.fps)) : [],
         tags: d ? d.tags.map((t) => ({ ...t })) : [], settings: JSON.parse(JSON.stringify(S.settings)), look: S.look,
         touchedFrames: api.touchedFrames(), busy: S.running || S.pending, lastError: S.lastError || null,
       };
@@ -191,14 +197,14 @@ export function initAgent(api) {
     setFrame(i) { api.setFrame(i); return S.cur; },
     play() { api.play(); },
     pause() { api.stopPlay(); },
-    async exportFile(kind = 'png', { download = true } = {}) {
+    async exportFile(kind = 'png', { download = true, embed = false } = {}) {
       const r = await api.exportFile(kind);
       if (download) {
         const { download: dl } = await import('./exporter.js');
         dl(r.blob, r.name);
         if (r.json) dl(r.json, r.jsonName);
       }
-      return { name: r.name, size: r.blob.size, type: r.blob.type, dataUrl: r.blob.size <= 2e6 ? await blobToDataUrl(r.blob) : undefined, json: r.json ? JSON.parse(await r.json.text()) : undefined };
+      return { name: r.name, size: r.blob.size, type: r.blob.type, dataUrl: r.blob.size <= (embed ? 64e6 : 2e6) ? await blobToDataUrl(r.blob) : undefined, json: r.json ? JSON.parse(await r.json.text()) : undefined };
     },
     async sendToPuppeteer() { return api.sendToPuppeteer({ sameTab: true }); },
     settingsCode() { return api.settingsCode(); },

@@ -87,7 +87,7 @@ export function buildSheet(frames, palette, { name = 'sprite', tags = [], fps = 
     keyOf[i] = key;
     json.frames[key] = {
       frame: { x: col * cw * scale, y: row * ch * scale, w: cw * scale, h: ch * scale }, rotated: false, trimmed: false,
-      spriteSourceSize: { x: 0, y: 0, w: cw * scale, h: ch * scale }, sourceSize: { w: cw * scale, h: ch * scale }, duration: dur,
+      spriteSourceSize: { x: 0, y: 0, w: cw * scale, h: ch * scale }, sourceSize: { w: cw * scale, h: ch * scale }, duration: f.delay || dur,
     };
   }));
   // JSON frames in frame order (tags count frames by their order in the hash)
@@ -107,7 +107,7 @@ export function paletteCanvas(palette, scale = 8) {
 
 export function gifBlob(frames, palette, { fps = 12, scale = 1 } = {}) {
   const W = Math.max(...frames.map((f) => f.w)), H = Math.max(...frames.map((f) => f.h));
-  const bytes = encodeGif(frames.map((f) => padTo(f, W, H)), palette, { delays: 1000 / (fps || 12), scale });
+  const bytes = encodeGif(frames.map((f) => padTo(f, W, H)), palette, { delays: frames.map(f => f.delay || 1000 / (fps || 12)), scale });
   return new Blob([bytes], { type: 'image/gif' });
 }
 

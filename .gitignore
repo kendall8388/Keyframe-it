@@ -27,6 +27,8 @@ public/meshforge/
 
 # PixelForge: public/ copy is generated from pixelforge-source/ by scripts/sync-pixelforge.mjs
 public/pixelforge/
+/public/social/
+/public/sprout/
 
 # Deployment credentials, private local projects and private audit artifacts
 .env
